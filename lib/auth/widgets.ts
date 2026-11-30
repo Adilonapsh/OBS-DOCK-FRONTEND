@@ -22,6 +22,7 @@ export const WIDGET_CATALOG = [
   { key: 'lyrics', title: 'Lyrics', category: 'info' },
   { key: 'info-slides', title: 'Info Slides', category: 'info' },
   { key: 'ticker', title: 'Ticker', category: 'info' },
+  { key: 'subtitle', title: 'Realtime Subtitle', category: 'info' },
   { key: 'social-rotator', title: 'Social Rotator', category: 'info' },
   { key: 'view-counter', title: 'View Counter', category: 'info' },
   { key: 'music', title: 'Music Request', category: 'info' },

@@ -117,6 +117,7 @@ const GALLERY: GalleryItem[] = [
   { id: 'music-request', title: 'Song Request Brutalist', desc: 'Viewer request lagu via chat, antrean lagu tampil langsung di layar.', category: 'media', size: '420×220', href: '/widgets/music?theme=brutalist', badge: 'brutalist', embed: '/widgets/music/display?theme=brutalist&simulate=1&obs=1' },
   { id: 'timer-brutalist', title: 'Timer Brutalist', desc: 'Hitung mundur untuk giveaway, subathon & fokus sesi stream.', category: 'utility', size: '360×340', href: '/widgets/timer?theme=brutalist', badge: '7 tema', embed: '/widgets/timer/display?theme=brutalist&simulate=1&obs=1' },
   { id: 'ticker-brutalist', title: 'Ticker Brutalist', desc: 'Teks berjalan untuk pengumuman, sponsor & info penting di stream.', category: 'utility', size: '640×120', href: '/widgets/ticker?theme=brutalist', badge: 'brutalist', embed: '/widgets/ticker/display?theme=brutalist&simulate=1&obs=1' },
+  { id: 'subtitle-emerald', title: 'Realtime Subtitle', desc: 'Subtitle speech-to-text live dari mikrofon, lengkap dengan avatar PNGTuber reaktif suara.', category: 'utility', size: '1280×220', href: '/widgets/subtitle?theme=standard', badge: '7 tema', embed: '/widgets/subtitle/display?theme=standard&mode=box&avatar=cat&avatarPos=left&simulate=1&obs=1' },
   { id: 'clock', title: 'Clock', desc: 'Jam digital yang menampilkan waktu saat ini.', category: 'dock', size: '1280×720', href: '/widgets/clock?theme=brutalist', badge: 'Clock', embed: '/widgets/clock/display?theme=brutalist&brutalistCompact=1&simulate=1&obs=1&autoscale=0' },
 ];
 

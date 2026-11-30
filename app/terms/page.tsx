@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { ArrowLeft, FileText } from "lucide-react";
+import { buildMetadata } from "@/lib/seo";
 
-export const metadata = {
+export const metadata = buildMetadata({
     title: "Syarat & Ketentuan - Keluno",
     description: "Syarat dan ketentuan penggunaan Keluno: akun, penggunaan wajar, dan batasan layanan.",
-};
+    path: "/terms",
+});
 
 function Section({ no, title, children }: { no: string; title: string; children: React.ReactNode }) {
     return (

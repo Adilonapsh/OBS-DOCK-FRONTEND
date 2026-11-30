@@ -47,6 +47,7 @@
   - `lyrics` - 11 tema sama, lirik synced LRCLIB + pilih sumber `media-player` (SMTC) atau `music` (Song Request socket) `app/widgets/lyrics/*`
   - `timer` - 4 tema (Focus/Minimal/Glass/Subathon), `focusMinutes 1-120` + `totalSessions`, `subathonMode powerup/sleep/locked/paused`, semua tema respect `accent/bg/bgOpacity/textColor/fontSize` via `resolveBg`/`resolveTextColor`, registry `getTimerTheme` untuk tambah tema 3 langkah `app/widgets/timer/*`
   - `task` - 2 tema (Focus/Minimal), shared timer core `app/widgets/task/*`
+  - `subtitle` - Realtime Subtitle, speech-to-text live via Web Speech API, mode `word` (pop per kata) / `box` (per kalimat), 7 tema (Standard/Brutalist/Headline/Slant/Journal/Puffy/Neon), avatar PNGTuber reaktif volume mic (cat/bot/ghost/frog) + posisi, `bgOpacity/timeout/maxWidth/align/lang/autostart`, transparan `?obs=1` + simulasi `?simulate=1` `app/widgets/subtitle/*`
   - `display` - legacy full-combined (chat+gift+pinned/like/counter/goal/ticker) `app/widgets/display/page.tsx:699`
   - `editor` - theme editor + `CssEditor` + Monaco `app/widgets/editor/page.tsx:1157`
 - **Dock:** connect TikTok `connect-tiktok`, mock-events, gift/like/member preview `app/dock/*`

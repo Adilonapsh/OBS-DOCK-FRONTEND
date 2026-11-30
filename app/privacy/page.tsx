@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { ArrowLeft, ShieldCheck } from "lucide-react";
+import { buildMetadata } from "@/lib/seo";
 
-export const metadata = {
+export const metadata = buildMetadata({
     title: "Kebijakan Privasi - Keluno",
     description: "Kebijakan privasi Keluno: data yang dikumpulkan, login Google, pihak ketiga, dan hak pengguna.",
-};
+    path: "/privacy",
+});
 
 function Section({ no, title, children }: { no: string; title: string; children: React.ReactNode }) {
     return (

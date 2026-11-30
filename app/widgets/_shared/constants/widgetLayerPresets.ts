@@ -118,6 +118,16 @@ const STREAM_BAR_THEMES: [string, string][] = [
   ['brutalist', 'Brutalist - Yellow Poster'],
 ];
 
+const SUBTITLE_THEMES: [string, string][] = [
+  ['standard', 'Standard - Studio Emerald'],
+  ['brutalist', 'Brutalist - Blok Kontras'],
+  ['headline', 'Bold Headline - Berita'],
+  ['slant', 'Promo Slant - Pita Miring'],
+  ['journal', 'Journal Sketch - Tulisan Tangan'],
+  ['puffy', 'Puffy Vlog - Hand Lettering'],
+  ['neon', 'Neon - Glow Glass'],
+];
+
 export const WIDGET_LAYER_PRESETS: WidgetLayerPreset[] = [
   {
     key: 'chat', title: 'Chat Overlay', category: 'chat', path: '/widgets/chat/display',
@@ -245,6 +255,21 @@ export const WIDGET_LAYER_PRESETS: WidgetLayerPreset[] = [
     ],
   },
   {
+    key: 'subtitle', title: 'Realtime Subtitle', category: 'info', path: '/widgets/subtitle/display',
+    size: { w: 80, h: 18 },
+    params: { theme: 'standard', pos: 'center', mode: 'box', fontSize: '38', avatar: 'cat', avatarPos: 'left', align: 'center' },
+    fields: [
+      themes(SUBTITLE_THEMES), fontSize(12, 120), accent(),
+      select('mode', 'Mode tampilan', [o('word', 'Per kata (Pop)'), o('box', 'Per kotak (Kalimat)')]),
+      select('avatar', 'Avatar', [o('none', 'Tanpa avatar'), o('cat', 'Kucing'), o('bot', 'Mecha Bot'), o('ghost', 'Ghosty'), o('frog', 'Froggy')]),
+      select('avatarPos', 'Posisi avatar', [o('left', 'Kiri'), o('center', 'Center'), o('right', 'Kanan')]),
+      select('lang', 'Bahasa', [o('id-ID', 'Indonesia'), o('en-US', 'English (US)'), o('en-GB', 'English (UK)'), o('ja-JP', 'Japanese'), o('ko-KR', 'Korean'), o('ar-SA', 'Arabic')]),
+      select('align', 'Rata teks', [o('left', 'Kiri'), o('center', 'Center'), o('right', 'Kanan')]),
+      num('bgOpacity', 'Opasitas kotak (%)', 0, 100), num('timeout', 'Auto hilang (detik)', 1, 60), num('maxWidth', 'Lebar maksimal (vw)', 40, 100),
+      bool('autostart', 'Auto start mic'), pos(),
+    ],
+  },
+  {
     key: 'social-rotator', title: 'Social Rotator', category: 'info', path: '/widgets/social-rotator/display',
     size: { w: 32, h: 10 },
     params: { theme: 'pill', pos: 'center', fontSize: '14', duration: '4' },
@@ -330,6 +355,7 @@ export const WIDGET_SETTINGS_KEYS: Record<WidgetLayerKey, string> = {
   lyrics: 'lyrics-settings',
   'info-slides': 'info-slides-settings',
   ticker: 'ticker-settings',
+  subtitle: 'subtitle-settings',
   'social-rotator': 'social-rotator-settings',
   'view-counter': 'view-counter-settings',
   music: 'music-settings',

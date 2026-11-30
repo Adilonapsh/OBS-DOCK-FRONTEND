@@ -5,6 +5,13 @@ import Toaster from "./components/Toaster";
 import ThemeProvider from "./components/ThemeProvider";
 import GoogleAnalytics from "./components/GoogleAnalytics";
 import RoleProvider from "./components/auth/RoleProvider";
+import {
+  SITE_DESCRIPTION,
+  SITE_LOCALE,
+  SITE_NAME,
+  SITE_TITLE,
+  SITE_URL,
+} from "@/lib/seo";
 
 const plusJakartaSans = Plus_Jakarta_Sans({
   variable: "--font-plus-jakarta-sans",
@@ -17,15 +24,26 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL(
-    process.env.NEXT_PUBLIC_SITE_URL || "https://obsdock.chrono.web.id"
-  ),
+  metadataBase: new URL(SITE_URL),
   title: {
-    default: "Keluno - Kontrol OBS & Widget Stream dari Browser",
-    template: "%s | Keluno",
+    default: SITE_TITLE,
+    template: `%s | ${SITE_NAME}`,
   },
-  description:
-    "Keluno: kontrol OBS Studio Mode & scene switcher dari browser/HP, plus 14+ widget dan overlay real-time (chat, poll, goals, gift, media player + lirik) via WebSocket privat.",
+  description: SITE_DESCRIPTION,
+  applicationName: SITE_NAME,
+  openGraph: {
+    type: "website",
+    siteName: SITE_NAME,
+    locale: SITE_LOCALE,
+    url: "/",
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+  },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

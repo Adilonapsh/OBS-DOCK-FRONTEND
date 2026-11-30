@@ -1,21 +1,18 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import LandingPage from "./landing-page";
+import {
+  buildMetadata,
+  SITE_DESCRIPTION,
+  SITE_TITLE,
+  SITE_URL,
+} from "@/lib/seo";
 
-// Ganti dengan domain produksi bila sudah live (dipakai canonical + Open Graph).
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://app.obsdock.com";
-
-const TITLE = "Keluno - Kontrol OBS & 14+ Widget Stream dari Browser";
-const DESCRIPTION =
-  "Kontrol OBS Studio Mode, ganti scene, atur audio, dan pasang 14+ widget interaktif (chat, poll, goals, overlay gift, media player + lirik, timer, ticker, QR) langsung dari browser. Terhubung via Browser Source & WebSocket privat. Gratis, setup 60 detik.";
+const TITLE = SITE_TITLE;
+const DESCRIPTION = SITE_DESCRIPTION;
 
 export const metadata: Metadata = {
-  metadataBase: new URL(SITE_URL),
-  title: {
-    default: TITLE,
-    template: "%s | Keluno",
-  },
-  description: DESCRIPTION,
+  ...buildMetadata({ title: TITLE, description: DESCRIPTION, path: "/" }),
   keywords: [
     "Keluno",
     "OBS Studio control",
@@ -33,31 +30,6 @@ export const metadata: Metadata = {
   authors: [{ name: "Keluno" }],
   creator: "Keluno",
   category: "Streaming Tools",
-  alternates: {
-    canonical: "/",
-  },
-  openGraph: {
-    type: "website",
-    url: "/",
-    siteName: "Keluno",
-    locale: "id_ID",
-    title: TITLE,
-    description: DESCRIPTION,
-    images: [
-      {
-        url: "/assets/dock-preview.png",
-        width: 1200,
-        height: 630,
-        alt: "Keluno Controller Interface",
-      },
-    ],
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: TITLE,
-    description: DESCRIPTION,
-    images: ["/assets/dock-preview.png"],
-  },
   robots: {
     index: true,
     follow: true,
