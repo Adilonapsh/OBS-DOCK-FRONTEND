@@ -9,9 +9,11 @@ import {
   SUBTITLE_MODES,
   SUBTITLE_THEMES,
   SUBTITLE_THEME_PRESETS,
+  SUBTITLE_TYPES,
   type SubtitleSettings,
 } from '../config';
 import { PositionPicker } from '../../_shared/components/PositionPicker';
+import { BrutalistSettingsSection } from '../../_shared/components/BrutalistSettingsSection';
 
 export function SubtitleSettingsForm({
   state,
@@ -39,16 +41,27 @@ export function SubtitleSettingsForm({
       <div className="space-y-3">
         <h2 className="text-white font-black uppercase text-[11px] tracking-widest flex items-center gap-2"><Palette className="w-4 h-4 text-white" /> Tema & Tampilan</h2>
         <div className="space-y-3 bg-white/5 border border-white/10 rounded-2xl p-3">
-          <label className="block">
-            <span className="text-[11px] font-bold text-gray-300">Tema</span>
-            <select value={state.theme} onChange={(e) => update('theme', e.target.value)} className="mt-1 w-full h-9 bg-black/40 border border-white/10 rounded-xl px-3 text-sm text-white">
-              {SUBTITLE_THEMES.map((t) => <option key={t.value} value={t.value} className="bg-white text-zinc-900 dark:bg-zinc-900 dark:text-white">{t.label}</option>)}
-            </select>
-          </label>
           <div className="grid grid-cols-2 gap-3">
             <label className="block">
-              <span className="text-[11px] font-bold text-gray-300">Mode Tampilan</span>
-              <select value={state.mode} onChange={(e) => update('mode', e.target.value)} className="mt-1 w-full h-9 bg-black/40 border border-white/10 rounded-xl px-3 text-sm text-white">
+              <span className="text-[11px] font-bold text-gray-300">Tipe Tampilan</span>
+              <select value={state.type} onChange={(e) => update('type', e.target.value)} className="mt-1 w-full h-9 bg-black/40 border border-white/10 rounded-xl px-3 text-sm text-white">
+                {SUBTITLE_TYPES.map((t) => <option key={t.value} value={t.value} className="bg-white text-zinc-900 dark:bg-zinc-900 dark:text-white">{t.label}</option>)}
+              </select>
+            </label>
+            <label className="block">
+              <span className="text-[11px] font-bold text-gray-300">Gaya Bubble</span>
+              <select value={state.theme} onChange={(e) => update('theme', e.target.value)} className="mt-1 w-full h-9 bg-black/40 border border-white/10 rounded-xl px-3 text-sm text-white">
+                {SUBTITLE_THEMES.map((t) => <option key={t.value} value={t.value} className="bg-white text-zinc-900 dark:bg-zinc-900 dark:text-white">{t.label}</option>)}
+              </select>
+            </label>
+          </div>
+          <p className="text-[10px] text-gray-500 leading-relaxed">
+            <span className="text-white font-bold">Standard</span> tampil di bawah layar, <span className="text-white font-bold">Ticker</span> satu baris berjalan, <span className="text-white font-bold">Fullscreen</span> bubble random di seluruh layar. Gaya bubble berlaku untuk ketiganya.
+          </p>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="block">
+              <span className={`text-[11px] font-bold ${state.type === 'standard' ? 'text-gray-300' : 'text-gray-500'}`}>Mode Tampilan</span>
+              <select value={state.mode} onChange={(e) => update('mode', e.target.value)} disabled={state.type !== 'standard'} className="mt-1 w-full h-9 bg-black/40 border border-white/10 rounded-xl px-3 text-sm text-white disabled:opacity-40">
                 {SUBTITLE_MODES.map((m) => <option key={m.value} value={m.value} className="bg-white text-zinc-900 dark:bg-zinc-900 dark:text-white">{m.label}</option>)}
               </select>
             </label>
@@ -61,6 +74,7 @@ export function SubtitleSettingsForm({
           </div>
           <label className="block"><span className="text-[11px] font-bold text-gray-300">Ukuran Teks - {state.fontSize}px</span><input type="range" min={20} max={72} value={state.fontSize} onChange={(e) => update('fontSize', parseInt(e.target.value) || 38)} className="mt-1 w-full accent-white" /></label>
           <label className="block"><span className="text-[11px] font-bold text-gray-300">Opasitas Kotak - {state.bgOpacity}%</span><input type="range" min={0} max={100} value={state.bgOpacity} onChange={(e) => update('bgOpacity', parseInt(e.target.value) || 0)} className="mt-1 w-full accent-white" /></label>
+          <label className="block"><span className="text-[11px] font-bold text-gray-300">Padding Bubble - {state.paddingScale}%</span><input type="range" min={50} max={200} value={state.paddingScale} onChange={(e) => update('paddingScale', parseInt(e.target.value) || 100)} className="mt-1 w-full accent-white" /><span className="text-[10px] text-gray-500">Mengatur tebal tipis ruang di dalam bubble (berlaku untuk semua gaya & tipe).</span></label>
           <label className="block"><span className="text-[11px] font-bold text-gray-300">Hilang Otomatis - {state.timeout} dtk</span><input type="range" min={1} max={15} value={state.timeout} onChange={(e) => update('timeout', parseInt(e.target.value) || 4)} className="mt-1 w-full accent-white" /><span className="text-[10px] text-gray-500">Subtitle memudar setelah tidak ada suara selama durasi ini.</span></label>
           <label className="block"><span className="text-[11px] font-bold text-gray-300">Lebar Maksimal - {state.maxWidth}vw</span><input type="range" min={40} max={100} value={state.maxWidth} onChange={(e) => update('maxWidth', parseInt(e.target.value) || 88)} className="mt-1 w-full accent-white" /></label>
         </div>
@@ -101,9 +115,18 @@ export function SubtitleSettingsForm({
               {SUBTITLE_AVATAR_POSITIONS.map((p) => <option key={p.value} value={p.value} className="bg-white text-zinc-900 dark:bg-zinc-900 dark:text-white">{p.label}</option>)}
             </select>
           </label>
-          <p className="text-[10px] text-gray-500 leading-relaxed">Avatar hanya tampil di mode <span className="text-white font-bold">Per Kotak (Kalimat)</span> dan mulutnya bergerak mengikuti volume mikrofon.</p>
+          <p className="text-[10px] text-gray-500 leading-relaxed">Avatar hanya tampil di tipe <span className="text-white font-bold">Standard</span> + mode <span className="text-white font-bold">Per Kotak (Kalimat)</span>, dan mulutnya bergerak mengikuti volume mikrofon.</p>
         </div>
       </div>
+
+      {/* Brutalist - Neo Brutalist (sama seperti widget Chat) */}
+      {state.theme === 'brutalist' && (
+        <BrutalistSettingsSection
+          state={state as unknown as Record<string, unknown>}
+          update={update as unknown as (k: string, v: unknown) => void}
+          showBadge={false}
+        />
+      )}
 
       {/* Warna */}
       <div className="space-y-3">

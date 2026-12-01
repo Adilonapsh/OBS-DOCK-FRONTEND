@@ -4,8 +4,10 @@
 import type { ComponentType } from "react";
 import type { SubtitleThemeProps } from "./types";
 import BrutalistTheme from "./Brutalist";
+import DanmakuTheme from "./Danmaku";
 import HeadlineTheme from "./Headline";
 import JournalTheme from "./Journal";
+import MarqueeTheme from "./Marquee";
 import NeonTheme from "./Neon";
 import PuffyTheme from "./Puffy";
 import SlantTheme from "./Slant";
@@ -13,8 +15,10 @@ import StandardTheme from "./Standard";
 
 export const subtitleThemeComponents: Record<string, ComponentType<SubtitleThemeProps>> = {
   "brutalist": BrutalistTheme,
+  "danmaku": DanmakuTheme,
   "headline": HeadlineTheme,
   "journal": JournalTheme,
+  "marquee": MarqueeTheme,
   "neon": NeonTheme,
   "puffy": PuffyTheme,
   "slant": SlantTheme,
@@ -23,8 +27,10 @@ export const subtitleThemeComponents: Record<string, ComponentType<SubtitleTheme
 
 export const SUBTITLE_THEME_OPTIONS = [
   { value: "brutalist", label: "Brutalist - Blok Kontras" },
+  { value: "danmaku", label: "Fullscreen Random Ticker" },
   { value: "headline", label: "Bold Headline - Berita" },
   { value: "journal", label: "Journal Sketch - Tulisan Tangan" },
+  { value: "marquee", label: "Ticker Train (Marquee)" },
   { value: "neon", label: "Neon - Glow Glass" },
   { value: "puffy", label: "Puffy Vlog - Hand Lettering" },
   { value: "slant", label: "Promo Slant - Pita Miring" },

@@ -4,6 +4,8 @@ import { BRUTALIST_PRESETS } from '../constants/brutalist';
 type Props = {
   state: Record<string, unknown>;
   update: (k: string, v: unknown) => void;
+  /** Sembunyikan opsi Badge untuk widget tanpa username/badge (mis. Subtitle). */
+  showBadge?: boolean;
 };
 
 interface ColorFieldProps {
@@ -37,7 +39,7 @@ function ColorField({ label, value, onChange }: ColorFieldProps) {
   );
 }
 
-export function BrutalistSettingsSection({ state, update }: Props) {
+export function BrutalistSettingsSection({ state, update, showBadge = true }: Props) {
   const bg = (state.brutalistBg as string) || '#FFFFFF';
   const textColor = (state.brutalistTextColor as string) || '#000000';
   const badgeBg = (state.brutalistBadgeBg as string) || '#FFFFFF';
@@ -59,7 +61,7 @@ export function BrutalistSettingsSection({ state, update }: Props) {
               const active =
                 bg.toLowerCase() === preset.bg.toLowerCase() &&
                 textColor.toLowerCase() === preset.text.toLowerCase() &&
-                badgeBg.toLowerCase() === preset.badge.toLowerCase() &&
+                (!showBadge || badgeBg.toLowerCase() === preset.badge.toLowerCase()) &&
                 borderColor.toLowerCase() === preset.border.toLowerCase();
               return (
                 <button
@@ -68,8 +70,8 @@ export function BrutalistSettingsSection({ state, update }: Props) {
                   onClick={() => {
                     update('brutalistBg', preset.bg);
                     update('brutalistTextColor', preset.text);
-                    update('brutalistBadgeBg', preset.badge);
                     update('brutalistBorderColor', preset.border);
+                    if (showBadge) update('brutalistBadgeBg', preset.badge);
                   }}
                   title={`Bubble ${preset.bg} • Text ${preset.text} • Badge ${preset.badge} • Border ${preset.border}`}
                   className="p-2 text-[10px] font-black border-2 hover:opacity-90 transition-transform hover:-translate-y-0.5"
@@ -104,12 +106,14 @@ export function BrutalistSettingsSection({ state, update }: Props) {
             onChange={(val) => update('brutalistTextColor', val)}
           />
         </div>
-        <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
-          <ColorField
-            label="Badge BG"
-            value={badgeBg}
-            onChange={(val) => update('brutalistBadgeBg', val)}
-          />
+        <div className={`grid gap-2.5 sm:gap-3 ${showBadge ? 'grid-cols-2' : 'grid-cols-1'}`}>
+          {showBadge && (
+            <ColorField
+              label="Badge BG"
+              value={badgeBg}
+              onChange={(val) => update('brutalistBadgeBg', val)}
+            />
+          )}
           <ColorField
             label="Border Color"
             value={borderColor}

@@ -7,7 +7,9 @@ import { getPositionStyle } from '../../_shared/constants/positions';
 import { loadGoogleFont } from '../../_shared/utils/font';
 import { subtitleThemeComponents } from '../themes/registry';
 import StandardTheme from '../themes/Standard';
-import { SUBTITLE_DEFAULTS, SUBTITLE_THEME_PRESETS } from '../config';
+import MarqueeTheme from '../themes/Marquee';
+import DanmakuTheme from '../themes/Danmaku';
+import { SUBTITLE_DEFAULTS, SUBTITLE_THEME_PRESETS, resolveSubtitleTheme } from '../config';
 import type { SubtitleMode } from '../themes/types';
 import { SubtitleAvatar, type SubtitleAvatarName } from '../components/SubtitleAvatar';
 
@@ -51,7 +53,9 @@ function SubtitleInner() {
     getBoolParam(params, 'demo', false) ||
     getBoolParam(params, 'test', false);
 
-  const theme = getStringParam(params, 'theme', SUBTITLE_DEFAULTS.theme);
+  const themeParam = getStringParam(params, 'theme', SUBTITLE_DEFAULTS.theme);
+  const typeParam = getStringParam(params, 'type', '');
+  const { type: displayType, bubble } = resolveSubtitleTheme(themeParam, typeParam);
   const mode = (getStringParam(params, 'mode', SUBTITLE_DEFAULTS.mode) === 'box' ? 'box' : 'word') as SubtitleMode;
   const fontSize = Math.max(12, Math.min(120, getIntParam(params, 'fontSize', SUBTITLE_DEFAULTS.fontSize)));
   const bgOpacity = Math.max(0, Math.min(100, getIntParam(params, 'bgOpacity', SUBTITLE_DEFAULTS.bgOpacity)));
@@ -64,19 +68,49 @@ function SubtitleInner() {
   const textColorParam = getStringParam(params, 'textColor', '');
   const interimColorParam = getStringParam(params, 'interimColor', '');
   const maxWidth = Math.max(30, Math.min(100, getIntParam(params, 'maxWidth', SUBTITLE_DEFAULTS.maxWidth)));
+  const paddingScale = Math.max(40, Math.min(250, getIntParam(params, 'pad', SUBTITLE_DEFAULTS.paddingScale)));
+  const brutalistBg = getStringParam(params, 'brutalistBg', '');
+  const brutalistTextColor = getStringParam(params, 'brutalistTextColor', '');
+  const brutalistBorderColor = getStringParam(params, 'brutalistBorderColor', '');
+  const brutalistShadow = Math.max(0, Math.min(14, getIntParam(params, 'brutalistShadow', 6)));
+  const brutalistHalftone = getBoolParam(params, 'brutalistHalftone', true);
+  const brutalistTail = getBoolParam(params, 'brutalistTail', true);
+  const brutalistItalic = getBoolParam(params, 'brutalistItalic', true);
+  const brutalistUppercase = getBoolParam(params, 'brutalistUppercase', true);
   const autostart = getBoolParam(params, 'autostart', SUBTITLE_DEFAULTS.autostart);
   const pos = getStringParam(params, 'pos', SUBTITLE_DEFAULTS.pos);
 
-  const preset = SUBTITLE_THEME_PRESETS[theme] || SUBTITLE_THEME_PRESETS.standard;
+  const preset = SUBTITLE_THEME_PRESETS[bubble] || SUBTITLE_THEME_PRESETS.standard;
   const textColor = textColorParam || preset.text;
   const interimColor = interimColorParam || preset.interim;
 
-  const Theme = subtitleThemeComponents[theme] || StandardTheme;
-  const showAvatar = avatar !== 'none' && mode === 'box';
+  const BubbleTheme = subtitleThemeComponents[bubble] || StandardTheme;
+  const isTickerTheme = displayType !== 'standard';
+  const showAvatar = avatar !== 'none' && mode === 'box' && !isTickerTheme;
   const alignClass = align === 'left' || align === 'right' ? align : 'center';
+
+  const bubbleProps = {
+    fontSize,
+    textColor,
+    interimColor,
+    bgOpacity,
+    accent,
+    align: alignClass,
+    paddingScale,
+    brutalistBg,
+    brutalistTextColor,
+    brutalistBorderColor,
+    brutalistShadow,
+    brutalistHalftone,
+    brutalistTail,
+    brutalistItalic,
+    brutalistUppercase,
+  } as const;
 
   const [finalText, setFinalText] = useState(simulate ? 'Halo semuanya!' : '');
   const [interimText, setInterimText] = useState(simulate ? 'Ini preview subtitle realtime.' : '');
+  const [finalChunk, setFinalChunk] = useState(simulate ? 'Halo semuanya!' : '');
+  const [finalChunkId, setFinalChunkId] = useState(simulate ? 1 : 0);
   const [visible, setVisible] = useState(simulate);
   const [listening, setListening] = useState(false);
   const [talking, setTalking] = useState(simulate);
@@ -167,19 +201,24 @@ function SubtitleInner() {
     }
   }, [avatar]);
 
+  const clearSubtitleText = useCallback(() => {
+    setVisible(false);
+    if (innerClearTimerRef.current) window.clearTimeout(innerClearTimerRef.current);
+    innerClearTimerRef.current = window.setTimeout(() => {
+      finalBufferRef.current = '';
+      setFinalText('');
+      setInterimText('');
+    }, 260);
+  }, []);
+
   const resetClearTimer = useCallback(() => {
-    if (demoActiveRef.current) return;
     if (clearTimerRef.current) window.clearTimeout(clearTimerRef.current);
     if (innerClearTimerRef.current) window.clearTimeout(innerClearTimerRef.current);
+    if (demoActiveRef.current || isTickerTheme) return;
     clearTimerRef.current = window.setTimeout(() => {
-      setVisible(false);
-      innerClearTimerRef.current = window.setTimeout(() => {
-        finalBufferRef.current = '';
-        setFinalText('');
-        setInterimText('');
-      }, 260);
+      clearSubtitleText();
     }, timeoutMsRef.current);
-  }, []);
+  }, [clearSubtitleText, isTickerTheme]);
 
   const ensureRecognition = useCallback(() => {
     if (recognitionRef.current) return recognitionRef.current;
@@ -218,10 +257,17 @@ function SubtitleInner() {
       }
 
       if (newFinal) {
-        finalBufferRef.current = trimTextIfNeeded(`${(finalBufferRef.current + newFinal).trim()} `);
+        const merged = `${(finalBufferRef.current + newFinal).trim()} `;
+        // Ticker tidak memotong depan teks agar kereta tidak bergeser/glitch.
+        finalBufferRef.current = displayType === 'ticker' ? merged : trimTextIfNeeded(merged);
+        const chunk = newFinal.trim();
+        if (chunk) {
+          setFinalChunk(chunk);
+          setFinalChunkId((v) => v + 1);
+        }
       }
 
-      const displayFinal = trimTextIfNeeded(finalBufferRef.current).trim();
+      const displayFinal = (displayType === 'ticker' ? finalBufferRef.current : trimTextIfNeeded(finalBufferRef.current)).trim();
       setFinalText(displayFinal);
       setInterimText(interim.trim());
 
@@ -262,7 +308,7 @@ function SubtitleInner() {
 
     recognitionRef.current = recog;
     return recog;
-  }, [lang, markTalking, resetClearTimer, startMicMonitor, stopMicMonitor]);
+  }, [lang, markTalking, resetClearTimer, startMicMonitor, stopMicMonitor, displayType]);
 
   const startListening = useCallback(() => {
     setError('');
@@ -273,6 +319,8 @@ function SubtitleInner() {
       finalBufferRef.current = '';
       setFinalText('');
       setInterimText('');
+      setFinalChunk('');
+      setFinalChunkId((v) => v + 1);
       setVisible(false);
     }
     const recog = ensureRecognition();
@@ -301,6 +349,8 @@ function SubtitleInner() {
       setMicMode(false);
       setFinalText('Halo semuanya!');
       setInterimText('Ini preview subtitle realtime.');
+      setFinalChunk('Halo semuanya!');
+      setFinalChunkId((v) => v + 1);
       setVisible(true);
     }
   }, [simulate, stopMicMonitor]);
@@ -337,6 +387,36 @@ function SubtitleInner() {
       setTalking(false);
     };
   }, [simulate, micMode]);
+
+  // Simulasi tema ticker: suplai kalimat contoh supaya preview terus hidup.
+  useEffect(() => {
+    if (!simulate || !isTickerTheme) return;
+    const samples = [
+      'Halo semuanya!',
+      'Selamat datang di stream malam ini.',
+      'Jangan lupa follow dan share ya.',
+      'Terima kasih sudah mampir!',
+    ];
+    let i = 0;
+    const push = () => {
+      const text = samples[i % samples.length];
+      i += 1;
+      if (displayType === 'ticker') {
+        setFinalText(text);
+        setInterimText('');
+        setVisible(true);
+      } else {
+        setFinalChunk(text);
+        setFinalChunkId((v) => v + 1);
+      }
+    };
+    const first = window.setTimeout(push, 1600);
+    const timer = window.setInterval(push, 4600);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(timer);
+    };
+  }, [simulate, isTickerTheme, displayType]);
 
   // Cleanup saat unmount.
   useEffect(() => {
@@ -424,7 +504,7 @@ function SubtitleInner() {
         }
         .subtitle-controls {
           position: fixed; top: 14px; left: 50%; transform: translateX(-50%);
-          display: flex; align-items: center; gap: 10px; z-index: 20;
+          display: flex; align-items: center; gap: 10px; z-index: 80;
           max-width: min(94vw, 900px);
           padding: 8px 12px; border-radius: 999px;
           background: rgba(10, 15, 25, 0.88); border: 1px solid rgba(255, 255, 255, 0.14);
@@ -460,11 +540,18 @@ function SubtitleInner() {
         }
         .subtitle-lang { font-size: 10px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #94a3b8; }
         .subtitle-error { font-size: 10.5px; font-weight: 600; color: #fecaca; max-width: 460px; line-height: 1.35; }
+        .subtitle-obs-error {
+          position: fixed; top: 16px; left: 50%; transform: translateX(-50%); z-index: 30;
+          padding: 8px 14px; border-radius: 12px; background: rgba(69, 10, 10, 0.92);
+          border: 1px solid rgba(248, 113, 113, 0.55); color: #fecaca;
+          font-size: 11px; font-weight: 600; line-height: 1.35; text-align: center;
+          max-width: min(90vw, 560px); box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+        }
       `}</style>
 
-      {(!simulate || showControls || micMode) && (
+      {showControls && (
         <div
-          className={`subtitle-controls${controlsQuiet ? ' is-quiet' : ''}${obsMode && !showControls ? ' is-obs' : ''}${error ? ' has-error' : ''}`}
+          className={`subtitle-controls${controlsQuiet ? ' is-quiet' : ''}${error ? ' has-error' : ''}`}
         >
           <span className={`subtitle-dot${listening ? ' is-live' : ''}`} />
           <button type="button" onClick={listening ? stopListening : startListening} className={listening ? 'is-stop' : ''}>
@@ -475,10 +562,14 @@ function SubtitleInner() {
         </div>
       )}
 
+      {!simulate && !showControls && error && (
+        <div className="subtitle-obs-error">{error}</div>
+      )}
+
       <div className={`subtitle-stage${visible ? ' is-visible' : ''}`}>
         <div
           className={`subtitle-stack align-${alignClass}${showAvatar ? ` avatar-${avatarPos === 'right' ? 'right' : avatarPos === 'center' ? 'center' : 'left'}` : ''}`}
-          style={{ fontSize: `${fontSize}px`, maxWidth: `${maxWidth}vw` }}
+          style={{ fontSize: `${fontSize}px`, maxWidth: isTickerTheme ? '100vw' : `${maxWidth}vw` }}
         >
           {showAvatar && (
             <div className={`subtitle-avatar ${talking ? 'is-talking' : 'is-idle'}`}>
@@ -486,17 +577,38 @@ function SubtitleInner() {
             </div>
           )}
           <div className="subtitle-theme-host" style={{ textAlign: alignClass }}>
-            <Theme
-              finalText={finalText}
-              interimText={interimText}
-              mode={mode}
-              fontSize={fontSize}
-              textColor={textColor}
-              interimColor={interimColor}
-              bgOpacity={bgOpacity}
-              accent={accent}
-              align={alignClass}
-            />
+            {displayType === 'standard' && (
+              <BubbleTheme
+                {...bubbleProps}
+                finalText={finalText}
+                interimText={interimText}
+                mode={mode}
+                finalChunk={finalChunk}
+                finalChunkId={finalChunkId}
+                onRequestClear={clearSubtitleText}
+              />
+            )}
+            {displayType === 'ticker' && (
+              <MarqueeTheme
+                {...bubbleProps}
+                finalText={finalText}
+                interimText={interimText}
+                mode={mode}
+                onRequestClear={clearSubtitleText}
+                Bubble={BubbleTheme}
+              />
+            )}
+            {displayType === 'fullscreen' && (
+              <DanmakuTheme
+                {...bubbleProps}
+                finalText={finalText}
+                interimText={interimText}
+                mode={mode}
+                finalChunk={finalChunk}
+                finalChunkId={finalChunkId}
+                Bubble={BubbleTheme}
+              />
+            )}
           </div>
         </div>
       </div>

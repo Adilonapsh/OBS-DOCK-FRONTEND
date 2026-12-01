@@ -257,15 +257,16 @@ export const WIDGET_LAYER_PRESETS: WidgetLayerPreset[] = [
   {
     key: 'subtitle', title: 'Realtime Subtitle', category: 'info', path: '/widgets/subtitle/display',
     size: { w: 80, h: 18 },
-    params: { theme: 'standard', pos: 'center', mode: 'box', fontSize: '38', avatar: 'cat', avatarPos: 'left', align: 'center' },
+    params: { type: 'standard', theme: 'standard', pos: 'center', mode: 'box', fontSize: '38', avatar: 'cat', avatarPos: 'left', align: 'center' },
     fields: [
+      select('type', 'Tipe tampilan', [o('standard', 'Standard - di bawah layar'), o('ticker', 'Ticker - satu baris berjalan'), o('fullscreen', 'Fullscreen - random ticker')]),
       themes(SUBTITLE_THEMES), fontSize(12, 120), accent(),
       select('mode', 'Mode tampilan', [o('word', 'Per kata (Pop)'), o('box', 'Per kotak (Kalimat)')]),
       select('avatar', 'Avatar', [o('none', 'Tanpa avatar'), o('cat', 'Kucing'), o('bot', 'Mecha Bot'), o('ghost', 'Ghosty'), o('frog', 'Froggy')]),
       select('avatarPos', 'Posisi avatar', [o('left', 'Kiri'), o('center', 'Center'), o('right', 'Kanan')]),
       select('lang', 'Bahasa', [o('id-ID', 'Indonesia'), o('en-US', 'English (US)'), o('en-GB', 'English (UK)'), o('ja-JP', 'Japanese'), o('ko-KR', 'Korean'), o('ar-SA', 'Arabic')]),
       select('align', 'Rata teks', [o('left', 'Kiri'), o('center', 'Center'), o('right', 'Kanan')]),
-      num('bgOpacity', 'Opasitas kotak (%)', 0, 100), num('timeout', 'Auto hilang (detik)', 1, 60), num('maxWidth', 'Lebar maksimal (vw)', 40, 100),
+      num('bgOpacity', 'Opasitas kotak (%)', 0, 100), num('pad', 'Padding bubble (%)', 50, 200), num('timeout', 'Auto hilang (detik)', 1, 60), num('maxWidth', 'Lebar maksimal (vw)', 40, 100),
       bool('autostart', 'Auto start mic'), pos(),
     ],
   },

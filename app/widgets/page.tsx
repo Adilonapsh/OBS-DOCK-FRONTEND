@@ -179,7 +179,7 @@ const WIDGETS: WidgetItem[] = [
   {
     id: "subtitle",
     title: "Realtime Subtitle",
-    desc: "Speech-to-text subtitle live dari mikrofon - mode per kata (pop) / per kotak, 7 tema, avatar PNGTuber reaktif suara, auto-hilang & warna custom. Transparan untuk OBS.",
+    desc: "Speech-to-text subtitle live dari mikrofon - 3 tipe tampilan (Standard, Ticker, Fullscreen) dengan 7 gaya bubble yang bisa dikombinasikan, avatar PNGTuber reaktif suara, auto-hilang & warna custom. Transparan untuk OBS.",
     category: "info",
     tags: ["Subtitle", "Speech", "Mic", "TTS", "OBS"],
     layout: "subtitle",

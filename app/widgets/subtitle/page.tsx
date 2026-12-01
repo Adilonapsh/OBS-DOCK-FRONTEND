@@ -1,12 +1,12 @@
 'use client';
 
-import { useMemo, useState, Suspense } from 'react';
+import { useMemo, useState, useSyncExternalStore, Suspense } from 'react';
 import Link from 'next/link';
 import { Captions, ExternalLink, GripVertical, Monitor, RefreshCw } from 'lucide-react';
 import { useSubtitleSettings } from './hooks/useSubtitleSettings';
 import { useWidgetPageShell } from '../_shared/hooks/useWidgetPage';
 import { WidgetPageModals, toggleShowKey } from '../_shared/components/WidgetPageModals';
-import { buildSubtitleUrl } from './config';
+import { buildSubtitleUrl, SUBTITLE_THEMES, SUBTITLE_TYPES } from './config';
 import { WidgetShell } from '../_shared/components/WidgetShell';
 import { UrlBar } from '../_shared/components/UrlBar';
 import { SubtitleSettingsForm } from './components/SubtitleSettingsForm';
@@ -15,14 +15,21 @@ function SubtitleSettingsInner() {
   const { state, update, reset, privateKey, loadFromUrl } = useSubtitleSettings();
   const shell = useWidgetPageShell(loadFromUrl);
   const [previewNonce, setPreviewNonce] = useState(0);
+  // Origin baru tersedia di client - render awal pakai snapshot kosong supaya
+  // tidak hydration mismatch dengan HTML dari server.
+  const origin = useSyncExternalStore(
+    () => () => {},
+    () => window.location.origin,
+    () => '',
+  );
 
   const widgetUrl = useMemo(
     () =>
       buildSubtitleUrl(
-        typeof window !== 'undefined' ? `${window.location.origin}/widgets/subtitle/display` : '',
+        origin ? `${origin}/widgets/subtitle/display` : '',
         state,
       ) + (privateKey ? `&key=${privateKey}` : ''),
-    [state, privateKey],
+    [state, privateKey, origin],
   );
   const obsUrl = useMemo(() => `${widgetUrl}&obs=1`, [widgetUrl]);
   const previewUrl = useMemo(
@@ -31,6 +38,8 @@ function SubtitleSettingsInner() {
   );
 
   const handleCopy = () => shell.copy(obsUrl);
+  const typeLabel = SUBTITLE_TYPES.find((t) => t.value === state.type)?.label ?? state.type;
+  const bubbleLabel = SUBTITLE_THEMES.find((t) => t.value === state.theme)?.label ?? state.theme;
 
   return (
     <>
@@ -54,7 +63,7 @@ function SubtitleSettingsInner() {
         previewPanel={
           <>
             <div className="flex items-center justify-between mb-3">
-              <div className="text-white font-black uppercase text-[11px] tracking-widest flex items-center gap-2"><Monitor className="w-4 h-4 text-white" /> Preview - {state.theme} • {state.mode === 'word' ? 'per kata' : 'per kotak'}</div>
+              <div className="text-white font-black uppercase text-[11px] tracking-widest flex items-center gap-2"><Monitor className="w-4 h-4 text-white" /> Preview - {bubbleLabel} • {typeLabel.split(' - ')[0]}</div>
               <span className="text-[10px] font-mono text-gray-500 hidden sm:inline">{state.lang} • {state.fontSize}px • OBS = transparan</span>
             </div>
             <div className="flex-1 bg-black border border-white/10 rounded-2xl overflow-hidden relative shadow-2xl min-h-[360px]">
