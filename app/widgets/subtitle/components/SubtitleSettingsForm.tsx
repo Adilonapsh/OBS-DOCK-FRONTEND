@@ -89,11 +89,12 @@ export function SubtitleSettingsForm({
             <select value={state.lang} onChange={(e) => update('lang', e.target.value)} className="mt-1 w-full h-9 bg-black/40 border border-white/10 rounded-xl px-3 text-sm text-white">
               {SUBTITLE_LANGUAGES.map((l) => <option key={l.value} value={l.value} className="bg-white text-zinc-900 dark:bg-zinc-900 dark:text-white">{l.label}</option>)}
             </select>
+            <span className="mt-1 block text-[10px] text-gray-500 leading-relaxed">Auto mengikuti bahasa browser/OS. Web Speech API belum bisa mendeteksi bahasa dari suara secara otomatis.</span>
           </label>
-          <div className="bg-emerald-500/10 border border-emerald-500/20 rounded-xl p-2.5 text-[10px] leading-relaxed text-emerald-100/80">
+          <div className="bg-emerald-500/10 border border-emerald-500/20 rounded-xl p-2.5 text-[10px] leading-relaxed text-emerald-800 dark:text-emerald-100/80">
             Di <span className="font-bold">OBS</span>, mikrofon otomatis aktif begitu Browser Source dibuka - tidak perlu klik apa pun. Di halaman preview, klik <span className="font-bold">Mulai Mic</span> untuk tes suara asli.
           </div>
-          <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-2.5 text-[10px] leading-relaxed text-amber-100/80">
+          <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-2.5 text-[10px] leading-relaxed text-amber-800 dark:text-amber-100/80">
             Web Speech API butuh <span className="font-bold">Chrome / Edge + internet aktif</span>. Kalau OBS memblokir akses mic, klik kanan Browser Source → <span className="font-bold">Interact</span> lalu klik sekali di dalam preview.
           </div>
         </div>
@@ -167,7 +168,7 @@ export function SubtitleSettingsForm({
       {/* Info */}
       <div className="space-y-3">
         <div className="bg-cyan-500/10 border border-cyan-500/20 rounded-2xl p-3">
-          <div className="text-cyan-300 font-black uppercase text-[10px]">Cara Pakai di OBS</div>
+          <div className="text-cyan-700 dark:text-cyan-300 font-black uppercase text-[10px]">Cara Pakai di OBS</div>
           <div className="text-gray-400 text-[11px] leading-relaxed mt-1">
             Copy URL di atas → OBS → Browser Source (lebar 1920 / tinggi 1080, atau full screen). Latar transparan otomatis dengan <code className="bg-white/10 px-1 rounded text-white">?obs=1</code>. Mic langsung aktif otomatis di OBS - tanpa klik tombol.
           </div>
