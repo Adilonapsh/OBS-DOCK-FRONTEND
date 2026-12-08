@@ -42,7 +42,7 @@ function nextDockId(prefix: string): string {
 
 // ------------------------------------------------------- layout factories
 
-/** Layout bawaan: Deck | Control + [Alert|Monitor] | [Chat|Music|Chat Feed] | [Poll|Task|Games|Timer] */
+/** Layout bawaan: Deck | Control + [Alert|Monitor] | [Chat|Music|Chat Feed] | [Poll|Task|Games|Timer|OBS] */
 export function createDefaultDockLayout(): DockLayoutState {
   return {
     version: 1,
@@ -64,7 +64,7 @@ export function createDefaultDockLayout(): DockLayoutState {
           ],
         },
         { type: 'tabs', id: 'tabs_chat', panels: ['chat', 'bgm', 'chatfeed'], active: 'chat' },
-        { type: 'tabs', id: 'tabs_controls', panels: ['poll', 'task', 'games', 'timer'], active: 'poll' },
+        { type: 'tabs', id: 'tabs_controls', panels: ['poll', 'task', 'games', 'timer', 'obs-controller'], active: 'poll' },
       ],
     },
     hidden: [],
@@ -175,6 +175,17 @@ function firstTabs(node: DockNode): Extract<DockNode, { type: 'tabs' }> | null {
   return null;
 }
 
+function findTabsContaining(node: DockNode, ids: string[]): Extract<DockNode, { type: 'tabs' }> | null {
+  if (node.type === 'tabs') {
+    return node.panels.some((p) => ids.includes(p)) ? node : null;
+  }
+  for (const c of node.children) {
+    const f = findTabsContaining(c, ids);
+    if (f) return f;
+  }
+  return null;
+}
+
 function replaceNode(node: DockNode, targetId: string, replacement: DockNode): DockNode {
   if (node.type === 'tabs') return node.id === targetId ? replacement : node;
   return {
@@ -242,8 +253,11 @@ export function sanitizeDockLayout(saved: unknown, knownPanels: string[]): DockL
       if (!clean) {
         clean = { type: 'tabs', id: nextDockId('tabs'), panels: [...missing], active: missing[0] };
       } else if (missing.length === 1) {
-        // Satu panel baru (mis. panel kustom) → cukup ikut tab pertama.
-        const t = firstTabs(clean);
+        // Panel kontrol baru (mis. obs-controller) ikut tab kontrol bila ada; selain itu ikut tab pertama.
+        const t =
+          missing[0] === 'obs-controller'
+            ? findTabsContaining(clean, ['poll', 'task', 'games', 'timer']) ?? firstTabs(clean)
+            : firstTabs(clean);
         if (t) {
           t.panels.push(...missing);
           if (!t.active) t.active = t.panels[0];
@@ -326,6 +340,16 @@ export default function DockableLayout(props: DockableLayoutProps) {
     if (effMobile && effMobile !== mobilePanel) onMobilePanelChange(effMobile);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [effMobile]);
+
+  // Tutup modal konfirmasi saat tekan Escape
+  useEffect(() => {
+    if (!confirmHide) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setConfirmHide(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [confirmHide]);
 
   // ---- hide (restore dilakukan parent via restoreDockPanel + menu Layout)
   const hidePanel = useCallback(
@@ -473,41 +497,6 @@ export default function DockableLayout(props: DockableLayoutProps) {
               );
             })}
           </div>
-          {/* Konfirmasi sembunyikan (anti salah pencet di touch) */}
-          {confirmHide && node.panels.includes(confirmHide) && (
-            <>
-              <button
-                aria-hidden
-                tabIndex={-1}
-                onClick={() => setConfirmHide(null)}
-                onPointerDown={(e) => e.stopPropagation()}
-                className="absolute inset-0 z-[140] cursor-default bg-black/40 border-none p-0"
-              />
-              <div className="absolute top-9 right-1 z-[150] w-52 rounded-xl border border-[var(--border-color)] bg-[var(--panel-bg)] p-3 shadow-xl">
-                <p className="text-[11px] font-bold text-[var(--text-main)]">
-                  Sembunyikan “{String(renderTitle(confirmHide))}”?
-                </p>
-                <p className="mt-1 text-[10px] text-[var(--text-label)]">Bisa dikembalikan kapan saja via menu Layout di header.</p>
-                <div className="mt-2.5 flex gap-2">
-                  <button
-                    onClick={() => setConfirmHide(null)}
-                    className="flex-1 py-2 text-[11px] font-bold uppercase tracking-wider rounded-md bg-[var(--bg-color)] text-[var(--text-main)] cursor-pointer"
-                  >
-                    Batal
-                  </button>
-                  <button
-                    onClick={() => {
-                      hidePanel(confirmHide);
-                      setConfirmHide(null);
-                    }}
-                    className="flex-1 py-2 text-[11px] font-bold uppercase tracking-wider rounded-md bg-red-500 text-white cursor-pointer"
-                  >
-                    Sembunyikan
-                  </button>
-                </div>
-              </div>
-            </>
-          )}
           {/* Bodies: semua tetap mounted, yang non-aktif hidden (iframe tidak reload) */}
           <div className="flex-1 min-h-0 relative">
             {node.panels.map((p) => (
@@ -569,6 +558,47 @@ export default function DockableLayout(props: DockableLayoutProps) {
           style={{ left: ghostPos.x + 12, top: ghostPos.y + 12 }}
         >
           {renderTitle(dragPanel)}
+        </div>
+      )}
+      {/* Modal konfirmasi sembunyikan panel (centered viewport) */}
+      {confirmHide && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setConfirmHide(null)}
+          onPointerDown={(e) => e.stopPropagation()}
+          className="fixed inset-0 z-[250] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-xs rounded-xl border-2 border-[var(--border-color)] bg-[var(--panel-bg)] p-4 shadow-2xl mdock-animate-fade-in"
+          >
+            <p className="text-sm font-bold text-[var(--text-main)]">
+              Sembunyikan “{renderTitle(confirmHide)}”?
+            </p>
+            <p className="mt-1.5 text-xs text-[var(--text-label)]">
+              Bisa dikembalikan kapan saja via menu Layout di header.
+            </p>
+            <div className="mt-4 flex gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmHide(null)}
+                className="flex-1 py-2 px-3 text-xs font-bold uppercase tracking-wider rounded-lg border border-[var(--border-color)] bg-[var(--bg-color)] text-[var(--text-main)] hover:opacity-85 cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  hidePanel(confirmHide);
+                  setConfirmHide(null);
+                }}
+                className="flex-1 py-2 px-3 text-xs font-bold uppercase tracking-wider rounded-lg bg-red-500 hover:bg-red-600 text-white cursor-pointer"
+              >
+                Sembunyikan
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

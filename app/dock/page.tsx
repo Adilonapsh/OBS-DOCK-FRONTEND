@@ -1018,6 +1018,9 @@ export default function Home() {
     // live berubah + resync jarang, bukan tiap poll (hemat bandwidth).
     const lastStreamTimeEmitRef = useRef<{ at: number; active: boolean; seconds: number }>({ at: 0, active: false, seconds: 0 });
     const hasInitialObsConnectRef = useRef(false);
+    // Relay OBS untuk halaman /obs-controller: request dari controller lewat
+    // backend diteruskan ke OBS WebSocket di dock ini.
+    const obsRelayPendingRef = useRef<Map<string, { requesterId: string; requestId: string; timeout: ReturnType<typeof setTimeout> }>>(new Map());
 
     const tkSocketRef = useRef<Socket | null>(null);
     const hasInitialTkConnectRef = useRef(false);
@@ -1045,6 +1048,10 @@ export default function Home() {
     const tkWantedRef = useRef<{ username: string; privateKey: string | null }>({ username: "", privateKey: null });
     const pollSocketRef = useRef<Socket | null>(null);
     const gameSocketRef = useRef<Socket | null>(null);
+    // Room yang sedang terdaftar sebagai OBS relay host (untuk unregister saat ganti key).
+    const obsRelayRoomRef = useRef<string>("");
+    // privateKey terbaru untuk handler socket (closure effect tidak ikut berubah).
+    const privateKeyRef = useRef<string | null>(null);
     // Aksi pin terakhir (pin/unpin) yang perlu dikirim ulang setelah socket
     // reconnect, supaya overlay tetap sinkron walau sempat putus.
     const lastPinActionRef = useRef<{ type: 'pin'; payload: any } | { type: 'unpin'; payload: any } | null>(null);
@@ -1063,6 +1070,11 @@ export default function Home() {
         if (h === 'localhost' || h === '127.0.0.1') return 'http://localhost:3000';
         return window.location.origin;
     };
+    // Room relay OBS: pakai key terbaru (state/URL/storage), fallback global.
+    const getRelayRoom = () =>
+        privateKeyRef.current ||
+        (typeof window !== 'undefined' ? readStoredDockKey(true) : '') ||
+        'global';
 
     // Status koneksi Socket.IO ke backend (bukan OBS/Streamer.bot).
     const [serverConnected, setServerConnected] = useState(false);
@@ -1120,6 +1132,13 @@ export default function Home() {
             setServerConnected(true);
             const room = getRoom();
             s.emit('join-room', room);
+            // Kalau OBS sudah terkoneksi, daftarkan ulang sebagai host relay
+            // setelah Socket.IO reconnect / server restart.
+            if (obsSocketRef.current?.readyState === WebSocket.OPEN) {
+                const relayRoom = getRelayRoom();
+                obsRelayRoomRef.current = relayRoom;
+                s.emit('obs-host-register', { privateKey: relayRoom });
+            }
             s.emit('poll-get', { privateKey: room });
             s.emit('task-get', { privateKey: room });
             s.emit('timer-get', { privateKey: room });
@@ -1138,8 +1157,78 @@ export default function Home() {
             if (pendingPin?.type === 'pin') s.emit('pin-chat', pendingPin.payload);
             else if (pendingPin?.type === 'unpin') s.emit('unpin-chat', pendingPin.payload);
         });
-        s.on('disconnect', () => setServerConnected(false));
+        s.on('disconnect', () => {
+            setServerConnected(false);
+            for (const [, pending] of obsRelayPendingRef.current) {
+                clearTimeout(pending.timeout);
+            }
+            obsRelayPendingRef.current.clear();
+        });
         s.on('connect_error', () => setServerConnected(false));
+
+        // Controller meminta host mendaftar ulang (mis. setelah controller refresh
+        // atau entri host di backend hilang). Cukup re-register tanpa reload.
+        s.on('obs-host-probe', () => {
+            if (obsSocketRef.current?.readyState !== WebSocket.OPEN) return;
+            const relayRoom = getRelayRoom();
+            obsRelayRoomRef.current = relayRoom;
+            s.emit('obs-host-register', { privateKey: relayRoom });
+        });
+
+        // Relay /obs-controller → OBS WebSocket di dock ini.
+        s.on('obs-command', (payload: {
+            requesterId?: string;
+            requestId?: string;
+            requestType?: string;
+            requestData?: Record<string, unknown>;
+        }) => {
+            const requesterId = String(payload?.requesterId || '');
+            const requestId = String(payload?.requestId || '');
+            const requestType = String(payload?.requestType || '');
+            if (!requesterId || !requestId || !requestType) return;
+
+            const obsSocket = obsSocketRef.current;
+            if (!obsSocket || obsSocket.readyState !== WebSocket.OPEN) {
+                s.emit('obs-response', {
+                    requesterId,
+                    requestId,
+                    error: 'OBS tidak terhubung di dock host.',
+                });
+                return;
+            }
+
+            const relayId = `relay_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+            const timeout = setTimeout(() => {
+                obsRelayPendingRef.current.delete(relayId);
+                s.emit('obs-response', {
+                    requesterId,
+                    requestId,
+                    error: 'Request OBS timeout di dock host.',
+                });
+            }, 8000);
+
+            obsRelayPendingRef.current.set(relayId, { requesterId, requestId, timeout });
+
+            try {
+                obsSocket.send(JSON.stringify({
+                    op: 6,
+                    d: {
+                        requestType,
+                        requestData: payload?.requestData,
+                        requestId: relayId,
+                    },
+                }));
+            } catch (error) {
+                clearTimeout(timeout);
+                obsRelayPendingRef.current.delete(relayId);
+                s.emit('obs-response', {
+                    requesterId,
+                    requestId,
+                    error: error instanceof Error ? error.message : String(error),
+                });
+            }
+        });
+
         // Kontrol chat dari Stream Deck plugin (relay backend, room privateKey).
         s.on('auto-pin-get', (p: any) => {
             s.emit('auto-pin-state', { privateKey: getRoom(), enabled: autoPinChatRef.current, requestId: p?.requestId });
@@ -1442,6 +1531,13 @@ export default function Home() {
             try { s.connect(); } catch { }
         };
         const onVisibility = () => { if (document.visibilityState === 'visible') tryResume(); };
+        // Heartbeat host relay: pastikan backend selalu punya entri host terbaru
+        // walau sempat hilang karena reconnect / refresh halaman controller.
+        const hostHeartbeat = setInterval(() => {
+            if (pollSocketRef.current !== s || !s.connected) return;
+            if (obsSocketRef.current?.readyState !== WebSocket.OPEN) return;
+            s.emit('obs-host-heartbeat', { privateKey: getRelayRoom() });
+        }, 10000);
         window.addEventListener('online', tryResume);
         window.addEventListener('focus', tryResume);
         document.addEventListener('visibilitychange', onVisibility);
@@ -1449,6 +1545,7 @@ export default function Home() {
             clearInterval(t);
             clearInterval(watchdog);
             clearInterval(heartbeat);
+            clearInterval(hostHeartbeat);
             if (pingTimeout) clearTimeout(pingTimeout);
             window.removeEventListener('online', tryResume);
             window.removeEventListener('focus', tryResume);
@@ -1458,9 +1555,21 @@ export default function Home() {
         };
     }, []);
     useEffect(() => {
+        privateKeyRef.current = privateKey;
         if (pollSocketRef.current?.connected) {
             const room = privateKey || (typeof window !== 'undefined' ? (readStoredDockKey() || '') : '') || 'global';
             pollSocketRef.current.emit('join-room', room);
+            // Daftarkan ulang host OBS ke room yang benar saat private key berubah
+            // (mis. selesai verifikasi setelah OBS sudah terlanjur connect).
+            if (obsSocketRef.current?.readyState === WebSocket.OPEN) {
+                const relayRoom = getRelayRoom();
+                const prevRoom = obsRelayRoomRef.current;
+                if (prevRoom && prevRoom !== relayRoom) {
+                    pollSocketRef.current.emit('obs-host-unregister', { privateKey: prevRoom });
+                }
+                obsRelayRoomRef.current = relayRoom;
+                pollSocketRef.current.emit('obs-host-register', { privateKey: relayRoom });
+            }
             pollSocketRef.current.emit('poll-get', { privateKey: room });
             pollSocketRef.current.emit('task-get', { privateKey: room });
             pollSocketRef.current.emit('timer-get', { privateKey: room });
@@ -3130,9 +3239,24 @@ export default function Home() {
         }
     };
 
+    const rejectObsRelayPending = (message: string) => {
+        for (const [, pending] of obsRelayPendingRef.current) {
+            clearTimeout(pending.timeout);
+            pollSocketRef.current?.emit("obs-response", {
+                requesterId: pending.requesterId,
+                requestId: pending.requestId,
+                error: message,
+            });
+        }
+        obsRelayPendingRef.current.clear();
+    };
+
     const disconnectOBS = () => {
         obsManualDisconnectRef.current = true;
         obsConfigDirtyRef.current = true;
+        pollSocketRef.current?.emit("obs-host-unregister", { privateKey: privateKey || readStoredDockKey() || "global" });
+        obsRelayRoomRef.current = "";
+        rejectObsRelayPending("OBS diputus dari dock host.");
         if (obsReconnectTimerRef.current) {
             clearTimeout(obsReconnectTimerRef.current);
             obsReconnectTimerRef.current = null;
@@ -3155,6 +3279,9 @@ export default function Home() {
     const reconnectOBS = () => {
         obsManualDisconnectRef.current = false;
         obsConfigDirtyRef.current = false;
+        pollSocketRef.current?.emit("obs-host-unregister", { privateKey: privateKey || readStoredDockKey() || "global" });
+        obsRelayRoomRef.current = "";
+        rejectObsRelayPending("OBS sedang menyambung ulang di dock host.");
         if (obsReconnectTimerRef.current) {
             clearTimeout(obsReconnectTimerRef.current);
             obsReconnectTimerRef.current = null;
@@ -3181,7 +3308,7 @@ export default function Home() {
 
                 if (data.op === 0) {
                     const { authentication, rpcVersion } = data.d ?? {};
-                    const authPayload: Record<string, unknown> = { op: 1, d: { rpcVersion, eventSubscriptions: (1 << 0) | (1 << 2) | (1 << 6) | (1 << 12) } };
+                    const authPayload: Record<string, unknown> = { op: 1, d: { rpcVersion, eventSubscriptions: (1 << 0) | (1 << 2) | (1 << 4) | (1 << 6) | (1 << 7) } };
 
                     if (authentication) {
                         const password = obsConfig.password ?? "";
@@ -3199,6 +3326,10 @@ export default function Home() {
                     setStatus(prev => ({ ...prev, obsStatus: "CONNECTED" }));
                     // Penanda onboarding: OBS benar-benar terautentikasi (bukan cuma config disimpan).
                     try { localStorage.setItem("keluno:obs-connected", "1"); } catch { }
+                    // Daftarkan dock ini sebagai host OBS untuk halaman /obs-controller.
+                    const relayRoom = privateKey || readStoredDockKey() || "global";
+                    obsRelayRoomRef.current = relayRoom;
+                    pollSocketRef.current?.emit("obs-host-register", { privateKey: relayRoom });
                     socket.send(JSON.stringify({ op: 6, d: { requestType: "GetVideoSettings", requestId: "get_fps" } }));
                     socket.send(JSON.stringify({ op: 6, d: { requestType: "GetStudioModeEnabled", requestId: "get_studio_mode" } }));
                     socket.send(JSON.stringify({ op: 6, d: { requestType: "GetVirtualCamStatus", requestId: "get_virtual_cam" } }));
@@ -3220,6 +3351,11 @@ export default function Home() {
                 if (data.op === 5) {
                     const eventType = data.d?.eventType;
                     const eventData = data.d?.eventData ?? {};
+                    // Teruskan event OBS ke /obs-controller lewat backend.
+                    pollSocketRef.current?.emit("obs-event", {
+                        privateKey: privateKey || readStoredDockKey() || "global",
+                        event: data.d,
+                    });
 
                     if (eventType === "StreamStateChanged") {
                         const isLive = !!eventData.outputActive;
@@ -3262,6 +3398,20 @@ export default function Home() {
                 if (data.op === 7) {
                     const requestId = data.d?.requestId;
                     const responseData = data.d?.responseData ?? {};
+
+                    // Request dari /obs-controller (relay): balas ke backend.
+                    const relayPending = requestId ? obsRelayPendingRef.current.get(requestId) : undefined;
+                    if (relayPending) {
+                        clearTimeout(relayPending.timeout);
+                        obsRelayPendingRef.current.delete(requestId);
+                        const ok = data.d?.requestStatus?.code === 100;
+                        pollSocketRef.current?.emit("obs-response", {
+                            requesterId: relayPending.requesterId,
+                            requestId: relayPending.requestId,
+                            response: ok ? responseData : undefined,
+                            error: ok ? undefined : (data.d?.requestStatus?.comment || "OBS request gagal"),
+                        });
+                    }
 
                     if (requestId === "get_fps" && responseData.fpsNumerator && responseData.fpsDenominator) {
                         const fps = responseData.fpsNumerator / responseData.fpsDenominator;
@@ -3449,6 +3599,11 @@ export default function Home() {
         };
 
         socket.onclose = () => {
+            if (obsRelayRoomRef.current) {
+                pollSocketRef.current?.emit("obs-host-unregister", { privateKey: obsRelayRoomRef.current });
+                obsRelayRoomRef.current = "";
+            }
+            rejectObsRelayPending("Koneksi OBS di dock host terputus.");
             if (obsPollIntervalRef.current) {
                 clearInterval(obsPollIntervalRef.current);
                 obsPollIntervalRef.current = null;
@@ -3985,6 +4140,15 @@ export default function Home() {
                             <Radio className="w-3 h-3" />
                             Replay Buffer
                         </button>
+                        <a
+                            href={`/obs-controller${privateKey ? `?key=${encodeURIComponent(privateKey)}` : ""}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            title="Buka OBS Controller (scene & source) di tab baru"
+                            className={headerControlClass}>
+                            <Gamepad2 className="w-3 h-3" />
+                            <span className="hidden xl:inline">OBS Controller</span>
+                        </a>
                     </div>
                 </div>
 
@@ -5109,25 +5273,29 @@ export default function Home() {
                         }`}
                     onClick={closeUpdateTitle}
                 />
-                <div className={`relative title-modal-content bg-[#161616] border border-white/10 rounded-2xl w-full max-w-md overflow-hidden flex flex-col transition-all duration-300 ${layout.updateTitle ? "scale-100 opacity-100" : "scale-95 opacity-0"
+                <div className={`relative title-modal-content bg-[#161616] border border-white/10 rounded-2xl w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-hidden flex flex-col transition-all duration-300 ${layout.updateTitle ? "scale-100 opacity-100" : "scale-95 opacity-0"
                     }`}>
-                    <div className="px-6 py-4 border-b border-white/10 bg-gradient-to-r from-blue-900/20 to-transparent flex items-center justify-between">
-                        <div className="flex items-center gap-3">
-                            <div className="p-2 bg-blue-500/20 rounded-lg">
+                    <div className="px-5 sm:px-6 py-4 border-b border-white/10 bg-gradient-to-r from-blue-900/20 to-transparent flex items-center justify-between gap-3 shrink-0">
+                        <div className="flex min-w-0 items-center gap-3">
+                            <div className="p-2 bg-blue-500/20 rounded-lg shrink-0">
                                 <Edit3 className="w-5 h-5 text-blue-400" />
                             </div>
-                            <div>
-                                <h2 className="text-white font-black uppercase text-sm">Update Stream Info</h2>
-                                <p className="text-gray-500 text-[10px]">Broadcast to Twitch &amp; YouTube</p>
+                            <div className="min-w-0">
+                                <h2 className="text-white font-black uppercase text-sm truncate">Update Stream Info</h2>
+                                <p className="text-gray-500 text-[10px] truncate">Broadcast to Twitch &amp; YouTube</p>
                             </div>
                         </div>
-                        <button onClick={closeUpdateTitle} className="text-gray-500 hover:text-white transition-colors">
+                        <button
+                            onClick={closeUpdateTitle}
+                            aria-label="Tutup"
+                            className="-mr-2 grid h-9 w-9 shrink-0 place-items-center rounded-lg text-gray-500 transition-colors hover:bg-white/10 hover:text-white active:bg-white/15"
+                        >
                             <X className="w-5 h-5" />
                         </button>
                     </div>
 
 
-                    <div className="p-6 space-y-4">
+                    <div className="p-5 sm:p-6 space-y-4 flex-1 min-h-0 overflow-y-auto overscroll-contain custom-scrollbar">
                         <div>
                             <Label className="block text-gray-400 font-bold uppercase text-[9px] mb-1.5">Stream Title</Label>
                             <TextArea
@@ -5151,7 +5319,7 @@ export default function Home() {
                         </div>
                     </div>
 
-                    <div className="px-6 py-4 border-t border-white/10 bg-black/20 flex gap-3 justify-end">
+                    <div className="px-5 sm:px-6 py-4 border-t border-white/10 bg-black/20 flex gap-3 justify-end shrink-0">
                         <button onClick={closeUpdateTitle} className="px-4 py-2 rounded-lg font-bold text-gray-400 text-[10px] uppercase hover:bg-white/5 transition-colors">
                             Batal
                         </button>
@@ -5561,24 +5729,28 @@ export default function Home() {
                         }`}
                     onClick={closeCreatePoll}
                 />
-                <div className={`relative poll-modal-content bg-[#161616] border border-white/10 rounded-2xl w-full max-w-md overflow-hidden flex flex-col transition-all duration-300 ${layout.createPoll ? "scale-100 opacity-100" : "scale-95 opacity-0"
+                <div className={`relative poll-modal-content bg-[#161616] border border-white/10 rounded-2xl w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-hidden flex flex-col transition-all duration-300 ${layout.createPoll ? "scale-100 opacity-100" : "scale-95 opacity-0"
                     }`}>
-                    <div className="px-6 py-4 border-b border-white/10 bg-gradient-to-r from-purple-900/20 to-transparent flex items-center justify-between">
-                        <div className="flex items-center gap-3">
-                            <div className="p-2 bg-purple-500/20 rounded-lg">
+                    <div className="px-5 sm:px-6 py-4 border-b border-white/10 bg-gradient-to-r from-purple-900/20 to-transparent flex items-center justify-between gap-3 shrink-0">
+                        <div className="flex min-w-0 items-center gap-3">
+                            <div className="p-2 bg-purple-500/20 rounded-lg shrink-0">
                                 <ChartBar className="w-5 h-5 text-purple-400" />
                             </div>
-                            <div>
-                                <h2 className="text-white font-black uppercase text-sm">Create New Poll</h2>
-                                <p className="text-gray-500 text-[10px]">Broadcast to Twitch &amp; YouTube</p>
+                            <div className="min-w-0">
+                                <h2 className="text-white font-black uppercase text-sm truncate">Create New Poll</h2>
+                                <p className="text-gray-500 text-[10px] truncate">Broadcast to Twitch &amp; YouTube</p>
                             </div>
                         </div>
-                        <button onClick={closeCreatePoll} className="text-gray-500 hover:text-white transition-colors">
+                        <button
+                            onClick={closeCreatePoll}
+                            aria-label="Tutup"
+                            className="-mr-2 grid h-9 w-9 shrink-0 place-items-center rounded-lg text-gray-500 transition-colors hover:bg-white/10 hover:text-white active:bg-white/15"
+                        >
                             <X className="w-5 h-5" />
                         </button>
                     </div>
 
-                    <div className="p-6 space-y-4">
+                    <div className="p-5 sm:p-6 space-y-4 flex-1 min-h-0 overflow-y-auto overscroll-contain custom-scrollbar">
                         <Polling ref={pollingRef} />
                         <div>
                             <Label className="block text-gray-400 font-bold uppercase text-[9px] mb-1.5">Durasi (Detik)</Label>
@@ -5593,16 +5765,16 @@ export default function Home() {
                         </div>
                     </div>
 
-                    <div className="px-6 py-4 border-t border-white/10 bg-black/20 flex items-center gap-3 justify-between">
+                    <div className="px-5 sm:px-6 py-4 border-t border-white/10 bg-black/20 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between shrink-0">
                         <label className="flex items-center gap-2 cursor-pointer select-none">
                             <input type="checkbox" checked={showPoll} onChange={handleToggleShowPoll} className="w-4 h-4 accent-violet-600" />
                             <span className="text-[11px] font-bold text-gray-300 flex items-center gap-1">{showPoll ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />} Show poll di OBS</span>
                         </label>
-                        <div className="flex gap-3">
-                            <button onClick={closeCreatePoll} className="px-4 py-2 rounded-lg font-bold text-gray-400 text-[10px] uppercase hover:bg-white/5 transition-colors">
+                        <div className="flex w-full gap-3 sm:w-auto">
+                            <button onClick={closeCreatePoll} className="flex-1 px-4 py-2 rounded-lg font-bold text-gray-400 text-[10px] uppercase hover:bg-white/5 transition-colors sm:flex-none">
                                 Batal
                             </button>
-                            <button onClick={handleCreatePoll} className="px-6 py-2 rounded-lg font-black text-[10px] uppercase btn-primary transition-all flex items-center gap-2">
+                            <button onClick={handleCreatePoll} className="flex-1 px-6 py-2 rounded-lg font-black text-[10px] uppercase btn-primary transition-all flex items-center justify-center gap-2 sm:flex-none">
                                 Start Poll
                             </button>
                         </div>

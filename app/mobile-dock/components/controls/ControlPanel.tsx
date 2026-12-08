@@ -12,6 +12,7 @@ import GamesControl from './GamesControl';
 import TimerControl from './TimerControl';
 import ChatFeedControl from './ChatFeedControl';
 import MusicControl from './MusicControl';
+import ObsControllerControl from './ObsControllerControl';
 import type { DockControlsApi } from './types';
 
 export const DOCK_CONTROL_PANELS = [
@@ -22,6 +23,7 @@ export const DOCK_CONTROL_PANELS = [
   { id: 'timer', title: 'Timer' },
   { id: 'chatfeed', title: 'Chat Feed' },
   { id: 'bgm', title: 'Music' },
+  { id: 'obs-controller', title: 'OBS' },
 ] as const;
 
 export type DockControlPanelId = (typeof DOCK_CONTROL_PANELS)[number]['id'];
@@ -71,10 +73,13 @@ export default function ControlPanel({
           onSaveRoom={onSaveMusicRoom}
         />
       );
+    case 'obs-controller':
+    case 'obs':
+      return <ObsControllerControl privateKey={privateKey} />;
     default:
       return null;
   }
 }
 
-export { PollControl, TaskControl, PinnedChatControl, GamesControl, TimerControl, ChatFeedControl, MusicControl };
+export { PollControl, TaskControl, PinnedChatControl, GamesControl, TimerControl, ChatFeedControl, MusicControl, ObsControllerControl };
 export type { DockControlsApi };

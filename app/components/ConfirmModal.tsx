@@ -38,8 +38,8 @@ export default function ConfirmModal({
               <h2 className="text-white font-black text-[13px] uppercase tracking-wide">{title}</h2>
               <p className="text-[11px] text-gray-400 leading-relaxed mt-1">{description}</p>
             </div>
-            <button onClick={onClose} className="shrink-0 w-7 h-7 grid place-items-center rounded-full btn-secondary ">
-              <X className="w-3.5 h-3.5" />
+            <button onClick={onClose} aria-label="Tutup" className="shrink-0 w-8 h-8 grid place-items-center rounded-full btn-secondary hover:bg-white/10 transition-colors">
+              <X className="w-4 h-4" />
             </button>
           </div>
         </div>

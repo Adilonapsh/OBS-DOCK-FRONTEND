@@ -14,7 +14,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import {
   Maximize2, Minimize2, Sun, Moon, Settings,
-  Trash2, Sliders, ExternalLink, MessageSquare,
+  Trash2, Sliders, SlidersHorizontal, ExternalLink, MessageSquare,
   Tv, AlertCircle, Eye, EyeOff, Loader2, KeyRound, Music, Minus, Plus, RotateCcw,
   LayoutGrid, BarChart3, ListChecks, Pin, Gamepad2, Clock, MessagesSquare,
   Volume2, VolumeX, X,
@@ -92,7 +92,7 @@ const LS = {
 // Panel yang bisa di-dock (urutan = urutan default tab & nav mobile)
 const KNOWN_DOCK_PANELS = [
   'deck', 'control', 'alert', 'monitor', 'chat', 'bgm',
-  'poll', 'task', 'games', 'timer', 'chatfeed',
+  'poll', 'task', 'games', 'timer', 'chatfeed', 'obs-controller',
 ] as const;
 type DockPanelId = (typeof KNOWN_DOCK_PANELS)[number];
 
@@ -108,6 +108,7 @@ const DOCK_TITLES: Record<DockPanelId, string> = {
   games: 'Games',
   timer: 'Timer',
   chatfeed: 'Chat Feed',
+  'obs-controller': 'OBS',
 };
 
 /** Bersihkan list panel kustom (buang entri rusak/duplikat, batasi 20). */
@@ -1339,6 +1340,7 @@ export default function MobileDockPage() {
             games: { label: 'Games', Icon: Gamepad2 },
             timer: { label: 'Timer', Icon: Clock },
             chatfeed: { label: 'Feed', Icon: MessagesSquare },
+            'obs-controller': { label: 'OBS', Icon: SlidersHorizontal },
           }[id] ?? { label: customTitle, Icon: Tv };
           const { label, Icon } = meta;
           return (
