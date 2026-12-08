@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState, Suspense } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { getStringParam, getIntParam, getBoolParam } from '../../_shared/utils/url';
 import { getPositionStyle } from '../../_shared/constants/positions';
@@ -9,7 +9,7 @@ import { subtitleThemeComponents } from '../themes/registry';
 import StandardTheme from '../themes/Standard';
 import MarqueeTheme from '../themes/Marquee';
 import DanmakuTheme from '../themes/Danmaku';
-import { SUBTITLE_DEFAULTS, SUBTITLE_THEME_PRESETS, resolveSubtitleTheme } from '../config';
+import { SUBTITLE_DEFAULTS, SUBTITLE_THEME_PRESETS, resolveSubtitleLang, resolveSubtitleTheme } from '../config';
 import type { SubtitleMode } from '../themes/types';
 import { SubtitleAvatar, type SubtitleAvatarName } from '../components/SubtitleAvatar';
 
@@ -33,6 +33,7 @@ type SpeechRecognitionLike = {
 type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
 
 const MAX_CHARS = 140;
+const subscribeNoop = () => () => {};
 
 function trimTextIfNeeded(text: string): string {
   if (text.length <= MAX_CHARS) return text;
@@ -60,7 +61,15 @@ function SubtitleInner() {
   const fontSize = Math.max(12, Math.min(120, getIntParam(params, 'fontSize', SUBTITLE_DEFAULTS.fontSize)));
   const bgOpacity = Math.max(0, Math.min(100, getIntParam(params, 'bgOpacity', SUBTITLE_DEFAULTS.bgOpacity)));
   const timeout = Math.max(1, Math.min(60, getIntParam(params, 'timeout', SUBTITLE_DEFAULTS.timeout)));
-  const lang = getStringParam(params, 'lang', SUBTITLE_DEFAULTS.lang);
+  const langParam = getStringParam(params, 'lang', SUBTITLE_DEFAULTS.lang);
+  // "auto" butuh navigator.language yang hanya ada di client. useSyncExternalStore
+  // memberi snapshot default saat SSR lalu nilai hasil resolve di client tanpa
+  // hydration mismatch (pola yang sama dipakai halaman settings widget).
+  const lang = useSyncExternalStore(
+    subscribeNoop,
+    () => resolveSubtitleLang(langParam),
+    () => (langParam === 'auto' ? SUBTITLE_DEFAULTS.lang : langParam),
+  );
   const align = getStringParam(params, 'align', SUBTITLE_DEFAULTS.align);
   const avatar = getStringParam(params, 'avatar', SUBTITLE_DEFAULTS.avatar) as SubtitleAvatarName | 'none';
   const avatarPos = getStringParam(params, 'avatarPos', SUBTITLE_DEFAULTS.avatarPos);
@@ -440,17 +449,18 @@ function SubtitleInner() {
 
   return (
     <div
-      className={`subtitle-root${obsMode ? '' : ' is-preview'}`}
+      className="subtitle-root"
       style={{ ...getPositionStyle(pos), padding: '6vh 3vw 7vh' }}
     >
       <style>{`
+        html, body {
+          margin: 0; padding: 0; overflow: hidden;
+          background: transparent !important;
+        }
         .subtitle-root {
           position: fixed; inset: 0; overflow: hidden; user-select: none;
           font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
-          transition: background 0.2s ease;
-        }
-        .subtitle-root.is-preview {
-          background: radial-gradient(circle at 50% 30%, #1e293b 0%, #090d16 100%);
+          background: transparent;
         }
         .subtitle-stage {
           display: flex; justify-content: inherit; align-items: inherit;

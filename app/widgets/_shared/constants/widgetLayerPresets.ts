@@ -357,6 +357,7 @@ export const WIDGET_SETTINGS_KEYS: Record<WidgetLayerKey, string> = {
   'info-slides': 'info-slides-settings',
   ticker: 'ticker-settings',
   subtitle: 'subtitle-settings',
+  stinger: 'stinger-settings',
   'social-rotator': 'social-rotator-settings',
   'view-counter': 'view-counter-settings',
   music: 'music-settings',

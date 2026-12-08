@@ -49,6 +49,7 @@ export function resolveSubtitleTheme(
 }
 
 export const SUBTITLE_LANGUAGES = [
+  { value: 'auto', label: 'Auto - ikuti bahasa browser/OS' },
   { value: 'id-ID', label: 'Bahasa Indonesia' },
   { value: 'en-US', label: 'English (US)' },
   { value: 'en-GB', label: 'English (UK)' },
@@ -128,6 +129,41 @@ export const SUBTITLE_DEFAULTS = {
 } as const;
 
 export type SubtitleSettings = typeof SUBTITLE_DEFAULTS;
+
+// Web Speech API tidak punya auto-detect bahasa dari suara. Opsi "auto" di sini
+// mengikuti bahasa browser/OS (navigator.language) lalu dipetakan ke kode yang
+// didukung. Fallback ke default (Indonesia) bila bahasa tidak dikenali.
+const SUBTITLE_LANG_ALIASES: Record<string, string> = {
+  id: 'id-ID',
+  in: 'id-ID',
+  en: 'en-US',
+  ja: 'ja-JP',
+  ko: 'ko-KR',
+  ar: 'ar-SA',
+  ms: 'ms-MY',
+  th: 'th-TH',
+  fil: 'fil-PH',
+  tl: 'fil-PH',
+};
+
+export function resolveSubtitleLang(value: string): string {
+  const wanted = (value || '').trim();
+  if (wanted && wanted !== 'auto') return wanted;
+
+  if (typeof navigator === 'undefined') return SUBTITLE_DEFAULTS.lang;
+
+  const candidates = [...(navigator.languages || []), navigator.language].filter(Boolean);
+  for (const raw of candidates) {
+    const tag = String(raw).replace('_', '-');
+    const exact = SUBTITLE_LANGUAGES.find((l) => l.value.toLowerCase() === tag.toLowerCase());
+    if (exact) return exact.value;
+
+    const base = tag.split('-')[0].toLowerCase();
+    if (SUBTITLE_LANG_ALIASES[base]) return SUBTITLE_LANG_ALIASES[base];
+  }
+
+  return SUBTITLE_DEFAULTS.lang;
+}
 
 export function buildSubtitleUrl(base: string, s: SubtitleSettings): string {
   const p = new URLSearchParams();

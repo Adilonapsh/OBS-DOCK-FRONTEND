@@ -25,7 +25,7 @@ type WidgetItem = {
   tags: string[];
   layout: string;
   params: string; // extra query
-  preview: "chat" | "gift" | "pinned" | "speak" | "like" | "counter" | "goal" | "ticker" | "clock" | "social" | "minimal" | "full" | "media" | "lyrics" | "poll" | "task" | "timer" | "follow" | "social-rotator" | "pin" | "music" | "qr" | "heartrate" | "valorant" | "donation-leaderboard" | "games" | "stream-bar" | "subtitle";
+  preview: "chat" | "gift" | "pinned" | "speak" | "like" | "counter" | "goal" | "ticker" | "clock" | "social" | "minimal" | "full" | "media" | "lyrics" | "poll" | "task" | "timer" | "follow" | "social-rotator" | "pin" | "music" | "qr" | "heartrate" | "valorant" | "donation-leaderboard" | "games" | "stream-bar" | "subtitle" | "stinger";
   recommended?: boolean;
   w: number;
   h: number;
@@ -187,6 +187,18 @@ const WIDGETS: WidgetItem[] = [
     preview: "subtitle",
     recommended: true,
     w: 1280, h: 220,
+  },
+  {
+    id: "stinger",
+    title: "Stinger Transition",
+    desc: "Transisi emote / avatar penonton full-screen 1920×1080. Join & chat hanya mengumpulkan avatar; transisi muncul saat gift/donasi atau manual, dan setiap kali main semua avatar yang terkumpul ikut tampil (makin ramai). Fallback 7 emote bawaan atau upload sendiri. Transparan untuk OBS.",
+    category: "alert",
+    tags: ["Stinger", "Transition", "Emote", "Avatar", "TikTok", "OBS"],
+    layout: "stinger",
+    params: "size=230&density=360&speed=normal&direction=bottom&circle=1&trigger=gift-manual&source=auto",
+    preview: "stinger",
+    recommended: true,
+    w: 1920, h: 1080,
   },
   {
     id: "social-rotator",
@@ -704,6 +716,31 @@ function PreviewThumb({ type }: { type: WidgetItem["preview"] }) {
       </div>
     );
   }
+  if (type === "stinger") {
+    return (
+      <div className="w-full h-full bg-black relative overflow-hidden flex items-center justify-center">
+        <div
+          className="absolute inset-0 opacity-40"
+          style={{
+            backgroundImage:
+              "radial-gradient(circle at 28% 30%, #8b5cf6 0, transparent 42%), radial-gradient(circle at 72% 72%, #ec4899 0, transparent 42%), radial-gradient(circle at 60% 20%, #06b6d4 0, transparent 36%)",
+          }}
+        />
+        <div className="relative w-24 h-24">
+          <div className="absolute left-0 top-3 w-11 h-11 rounded-full bg-gradient-to-br from-violet-400 to-fuchsia-500 border-2 border-white shadow-lg" />
+          <div className="absolute right-0 top-0 w-10 h-10 rounded-full bg-gradient-to-br from-cyan-300 to-blue-500 border-2 border-white shadow-lg" />
+          <div className="absolute left-3 bottom-0 w-12 h-12 rounded-full bg-gradient-to-br from-amber-300 to-orange-500 border-2 border-white shadow-lg" />
+          <div className="absolute right-1 bottom-2 w-9 h-9 rounded-full bg-gradient-to-br from-emerald-300 to-teal-500 border-2 border-white shadow-lg" />
+          <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-white/90 border-2 border-white shadow-lg grid place-items-center text-[10px]">
+            ✨
+          </div>
+        </div>
+        <div className="absolute bottom-1.5 left-1/2 -translate-x-1/2 text-[5px] font-black uppercase tracking-widest text-white/50">
+          Stinger Transition
+        </div>
+      </div>
+    );
+  }
   // full
   return (    <div className="w-full h-full bg-black relative p-2 overflow-hidden">
       <div className="absolute top-2 left-2 flex gap-1">
@@ -864,6 +901,10 @@ function WidgetsListing() {
     if (item.id === 'subtitle') {
       const base = `${window.location.origin}/widgets/subtitle/display?${item.params}${privateKey ? `&key=${privateKey}` : ''}`;
       return transparent ? `${base}&obs=1` : `${base}&simulate=1`;
+    }
+    if (item.id === 'stinger') {
+      const base = `${window.location.origin}/widgets/stinger/display?${item.params}${privateKey ? `&key=${privateKey}` : ''}`;
+      return transparent ? `${base}&obs=1` : `${base}&preview=1&autoplay=1`;
     }
     if (item.id === 'social-rotator') {
       const base = `${window.location.origin}/widgets/social-rotator/display?${item.params}${privateKey ? `&key=${privateKey}` : ''}`;
@@ -1104,6 +1145,10 @@ function WidgetsListing() {
                         <Link href={`/widgets/subtitle${privateKey ? `?key=${privateKey}` : ''}`} className="h-8 flex items-center justify-center gap-1 btn-primary border rounded-xl text-[9px] font-black uppercase">
                           <Cog className="w-3 h-3" /> Settings
                         </Link>
+                      ) : item.id === 'stinger' ? (
+                        <Link href={`/widgets/stinger${privateKey ? `?key=${privateKey}` : ''}`} className="h-8 flex items-center justify-center gap-1 btn-primary border rounded-xl text-[9px] font-black uppercase">
+                          <Cog className="w-3 h-3" /> Settings
+                        </Link>
                       ) : item.id === 'social-rotator' ? (
                         <Link href={`/widgets/social-rotator${privateKey ? `?key=${privateKey}` : ''}`} className="h-8 flex items-center justify-center gap-1 btn-primary border rounded-xl text-[9px] font-black uppercase">
                           <Cog className="w-3 h-3" /> Settings
@@ -1138,7 +1183,7 @@ function WidgetsListing() {
                         </Link>
                       )}
                     </div>
-                    {(item.id === 'media-player' || item.id === 'lyrics' || item.id === 'clock' || item.id === 'poll' || item.id === 'games' || item.id === 'pinned' || item.id === 'speak' || item.id === 'view-counter' || item.id === 'goals' || item.id === 'music' || item.id === 'qr' || item.id === 'heartrate' || item.id === 'valorant' || item.id === 'donation-leaderboard' || item.id === 'stream-bar' || item.id === 'chat' || item.id === 'event' || item.id === 'task' || item.id === 'timer' || item.id === 'follow' || item.id === 'info-slides' || item.id === 'ticker' || item.id === 'subtitle' || item.id === 'social-rotator' || item.id === 'custom') && (
+                    {(item.id === 'media-player' || item.id === 'lyrics' || item.id === 'clock' || item.id === 'poll' || item.id === 'games' || item.id === 'pinned' || item.id === 'speak' || item.id === 'view-counter' || item.id === 'goals' || item.id === 'music' || item.id === 'qr' || item.id === 'heartrate' || item.id === 'valorant' || item.id === 'donation-leaderboard' || item.id === 'stream-bar' || item.id === 'chat' || item.id === 'event' || item.id === 'task' || item.id === 'timer' || item.id === 'follow' || item.id === 'info-slides' || item.id === 'ticker' || item.id === 'subtitle' || item.id === 'stinger' || item.id === 'social-rotator' || item.id === 'custom') && (
                       <a
  href={urlObs}
  draggable
