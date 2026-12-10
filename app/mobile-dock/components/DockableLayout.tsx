@@ -30,6 +30,8 @@ export type DockLayoutState = {
   version: 1;
   root: DockNode;
   hidden: string[];
+  /** Waktu perubahan terakhir (ms) untuk memilih versi LS/Supabase yang paling baru. */
+  savedAt?: number;
 };
 
 export const DOCK_LAYOUT_LS = 'mobile-dock:layout-v1';
@@ -84,7 +86,7 @@ function hidePanelInLayout(layout: DockLayoutState, panelId: string): DockLayout
   removePanelFromNode(next, panelId);
   const clean = normalizeNode(next);
   if (!clean) return layout;
-  return { version: 1, root: clean, hidden: [...layout.hidden, panelId] };
+  return { version: 1, root: clean, hidden: [...layout.hidden, panelId], savedAt: layout.savedAt };
 }
 
 /** Kembalikan panel yang di-hidden ke tabs pertama (dipakai menu Layout di parent). */
@@ -95,7 +97,7 @@ export function restoreDockPanel(layout: DockLayoutState, panelId: string): Dock
   if (!t) return layout;
   t.panels.push(panelId);
   t.active = panelId;
-  return { version: 1, root: next, hidden: layout.hidden.filter((p) => p !== panelId) };
+  return { version: 1, root: next, hidden: layout.hidden.filter((p) => p !== panelId), savedAt: layout.savedAt };
 }
 
 /** Hapus panel dari layout (visible + hidden). Dipakai saat panel kustom dihapus. */
@@ -107,6 +109,7 @@ export function removeDockPanel(layout: DockLayoutState, panelId: string): DockL
     version: 1,
     root: clean ?? { type: 'tabs', id: nextDockId('tabs'), panels: [], active: '' },
     hidden: layout.hidden.filter((p) => p !== panelId),
+    savedAt: layout.savedAt,
   };
 }
 
@@ -288,7 +291,9 @@ export function sanitizeDockLayout(saved: unknown, knownPanels: string[]): DockL
       }
     }
     if (!clean) return fallback;
-    return { version: 1, root: clean, hidden: [...hiddenSet] };
+    const savedAt =
+      typeof s.savedAt === 'number' && Number.isFinite(s.savedAt) ? s.savedAt : 0;
+    return { version: 1, root: clean, hidden: [...hiddenSet], savedAt };
   } catch {
     return fallback;
   }

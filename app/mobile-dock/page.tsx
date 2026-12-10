@@ -87,6 +87,7 @@ const LS = {
   zooms: 'mobile-dock:zooms',
   theme: 'mobile-dock:theme',
   customPanels: 'mobile-dock:custom-panels',
+  activePanel: 'mobile-dock:active-panel',
 };
 
 // Panel yang bisa di-dock (urutan = urutan default tab & nav mobile)
@@ -424,7 +425,8 @@ export default function MobileDockPage() {
   const [dockLayout, setDockLayout] = useState<DockLayoutState>(() => loadDockLayout([...KNOWN_DOCK_PANELS, ...initialCache.customPanels.map((c) => c.id)]));
   const dockLayoutRef = useRef<DockLayoutState | null>(null);
   dockLayoutRef.current = dockLayout;
-  const [mobilePanel, setMobilePanel] = useState<string>('deck');
+  // Tab aktif mobile disimpan per perangkat supaya reload membuka panel terakhir.
+  const [mobilePanel, setMobilePanel] = useState<string>(() => readLS(LS.activePanel, 'deck'));
   const [showLayoutMenu, setShowLayoutMenu] = useState(false);
   const [isDockResizing, setIsDockResizing] = useState(false);
 
@@ -627,10 +629,23 @@ export default function MobileDockPage() {
           // layout dockable: sanitize ulang dengan daftar panel final (bawaan + kustom)
           const known = [...KNOWN_DOCK_PANELS.map(String), ...cfg.customPanels.map((c) => c.id)];
           const savedLayout = row.layout_json;
-          const base = savedLayout && typeof savedLayout === 'object'
-            ? savedLayout
-            : (() => { try { const raw = localStorage.getItem(DOCK_LAYOUT_LS); return raw ? JSON.parse(raw) : null; } catch { return null; } })();
-          const clean = sanitizeDockLayout(base, known);
+          const dbLayout = savedLayout && typeof savedLayout === 'object'
+            ? sanitizeDockLayout(savedLayout, known)
+            : null;
+          const lsLayout = (() => {
+            try {
+              const raw = localStorage.getItem(DOCK_LAYOUT_LS);
+              return raw ? sanitizeDockLayout(JSON.parse(raw), known) : null;
+            } catch {
+              return null;
+            }
+          })();
+          // Pakai versi paling baru. Layout lama (tanpa savedAt) dianggap 0,
+          // sehingga Supabase tetap menang seperti perilaku sebelumnya.
+          const useDb = dbLayout && (!lsLayout || (dbLayout.savedAt ?? 0) >= (lsLayout.savedAt ?? 0));
+          const clean: DockLayoutState = useDb && dbLayout
+            ? dbLayout
+            : (lsLayout ?? dbLayout ?? createDefaultDockLayout());
           setDockLayout(clean);
           try { localStorage.setItem(DOCK_LAYOUT_LS, JSON.stringify(clean)); } catch {}
         }
@@ -773,6 +788,7 @@ export default function MobileDockPage() {
       layoutTouched = true;
     }
     if (layoutTouched) {
+      nextLayout = { ...nextLayout, savedAt: Date.now() };
       setDockLayout(nextLayout);
       try { localStorage.setItem(DOCK_LAYOUT_LS, JSON.stringify(nextLayout)); } catch {}
     }
@@ -884,11 +900,19 @@ export default function MobileDockPage() {
     return () => { cancelled = true; clearInterval(t); };
   }, [manualVideoId, discordUserId, keyVerified]);
 
+  // Tab aktif mobile: simpan per perangkat, dipulihkan saat reload.
+  useEffect(() => {
+    if (!mobilePanel) return;
+    try { localStorage.setItem(LS.activePanel, mobilePanel); } catch {}
+  }, [mobilePanel]);
+
   // dock layout: simpan ke LS tiap berubah (debounce), Supabase ikut persistConfig
   const layoutSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const handleDockLayoutChange = (next: DockLayoutState) => {
-    setDockLayout(next);
-    try { localStorage.setItem(DOCK_LAYOUT_LS, JSON.stringify(next)); } catch {}
+    // Timestamp dipakai saat load untuk memilih LS vs Supabase yang paling baru.
+    const stamped: DockLayoutState = { ...next, savedAt: Date.now() };
+    setDockLayout(stamped);
+    try { localStorage.setItem(DOCK_LAYOUT_LS, JSON.stringify(stamped)); } catch {}
     // persist ke Supabase (debounce 1.5s agar drag/resize tidak spam)
     if (layoutSaveTimer.current) clearTimeout(layoutSaveTimer.current);
     layoutSaveTimer.current = setTimeout(() => {
@@ -896,13 +920,40 @@ export default function MobileDockPage() {
         discordUserId, deckId, tiptapKey: tiptapPrivateKey, tiptapWidget: tiptapAlertWidgetId,
         manualVideoId, bgmRoomId, urls: { ...panelUrls }, customPanels,
       };
-      void persistConfig(cfg, next);
+      void persistConfig(cfg, stamped);
     }, 1500);
   };
   useEffect(() => () => { if (layoutSaveTimer.current) clearTimeout(layoutSaveTimer.current); }, []);
 
+  // Flush simpan layout ke Supabase saat tab/app disembunyikan/ditutup,
+  // supaya perubahan yang masih dalam debounce tidak hilang.
+  useEffect(() => {
+    const flush = () => {
+      if (!layoutSaveTimer.current) return;
+      clearTimeout(layoutSaveTimer.current);
+      layoutSaveTimer.current = null;
+      const layout = dockLayoutRef.current;
+      if (!layout) return;
+      const cfg: DockConfig = {
+        discordUserId, deckId, tiptapKey: tiptapPrivateKey, tiptapWidget: tiptapAlertWidgetId,
+        manualVideoId, bgmRoomId, urls: { ...panelUrls }, customPanels,
+      };
+      void persistConfig(cfg, layout);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flush();
+    };
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [discordUserId, deckId, tiptapPrivateKey, tiptapAlertWidgetId, manualVideoId, bgmRoomId, panelUrls, customPanels, privateKey]);
+
   const resetDockLayout = () => {
-    const fresh = createDefaultDockLayout();
+    const fresh: DockLayoutState = { ...createDefaultDockLayout(), savedAt: Date.now() };
     setDockLayout(fresh);
     try { localStorage.setItem(DOCK_LAYOUT_LS, JSON.stringify(fresh)); } catch {}
     const cfg: DockConfig = {
