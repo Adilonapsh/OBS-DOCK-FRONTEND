@@ -24,7 +24,7 @@ import {
   WidgetPageModals,
   toggleShowKey,
 } from '../_shared/components/WidgetPageModals';
-import { buildStingerUrl } from './config';
+import { buildStingerUrl, STINGER_THEMES } from './config';
 import { WidgetShell } from '../_shared/components/WidgetShell';
 import { UrlBar } from '../_shared/components/UrlBar';
 import { StingerSettingsForm } from './components/StingerSettingsForm';
@@ -143,6 +143,7 @@ function StingerSettingsInner() {
             <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
               <div className="text-white font-black uppercase text-[11px] tracking-widest flex items-center gap-2">
                 <Monitor className="w-4 h-4 text-white" /> Preview •{' '}
+                {STINGER_THEMES.find((t) => t.value === state.theme)?.label ?? state.theme} •{' '}
                 {state.direction} • {state.speed}
               </div>
               <div className="flex items-center gap-2">

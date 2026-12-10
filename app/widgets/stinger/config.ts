@@ -1,8 +1,28 @@
 // Stinger Transition - konfigurasi, opsi UI, emote bawaan, dan URL builder.
 // Animasi kanvas 1920x1080 transparan untuk OBS Browser Source.
 
+import { WIDGET_FONTS } from '../_shared/constants/fonts';
+
 export const STINGER_MAX_UPLOADS = 18;
 export const STINGER_MAX_LIVE_AVATARS = 60;
+
+// Tema visual stinger. Tema baru cukup ditambah di sini + ditangani di
+// StingerCanvas (branch berdasarkan cfg.theme).
+export const STINGER_THEMES = [
+  {
+    value: 'emote',
+    label: 'Emote Cascade',
+    hint: 'Emote / avatar penonton memenuhi layar dari arah yang dipilih.',
+  },
+  {
+    value: 'spotlight',
+    label: 'Orbit Spotlight',
+    hint: 'Orbit penuh layar; avatar meluncur masuk/keluar bergantian kiri–kanan mengelilingi teks "TERIMA KASIH" (memakai font tema).',
+  },
+] as const;
+
+export const STINGER_FONTS = WIDGET_FONTS;
+export const STINGER_DEFAULT_FONT = 'Outfit';
 
 export const STINGER_DIRECTIONS = [
   { value: 'bottom', label: 'Dari Bawah (menumpuk & jatuh)' },
@@ -103,6 +123,9 @@ export type StingerSettings = {
   trigger: string;
   imageSource: string;
   uploads: string;
+  // Tema & font disiapkan untuk tema stinger berikutnya (mis. teks donasi).
+  theme: string;
+  font: string;
   [key: string]: unknown;
 };
 
@@ -115,7 +138,24 @@ export const STINGER_DEFAULTS: StingerSettings = {
   trigger: 'gift-manual',
   imageSource: 'auto',
   uploads: '[]',
+  theme: STINGER_THEMES[0].value,
+  font: STINGER_DEFAULT_FONT,
 };
+
+export function normalizeStingerTheme(raw: unknown): string {
+  if (typeof raw === 'string' && STINGER_THEMES.some((t) => t.value === raw)) return raw;
+  return STINGER_DEFAULTS.theme;
+}
+
+// Font dipakai tema berbasis teks. Dibatasi ke nama family yang aman untuk
+// URL & CSS; nama kosong/aneh jatuh ke font default.
+export function normalizeStingerFont(raw: unknown): string {
+  const value = typeof raw === 'string' ? raw.trim().slice(0, 60) : '';
+  if (!value || !/^[a-zA-Z0-9][a-zA-Z0-9\s-]*$/.test(value)) {
+    return STINGER_DEFAULT_FONT;
+  }
+  return value;
+}
 
 // Nilai lama (member/chat/all) tetap diterima supaya URL/setting lama tidak
 // rusak. Join & chat sekarang hanya mengumpulkan avatar, bukan memicu animasi.
@@ -176,6 +216,8 @@ export function buildStingerUrl(base: string, s: StingerSettings): string {
   p.set('circle', s.circleAvatar ? '1' : '0');
   p.set('trigger', s.trigger);
   p.set('source', s.imageSource);
+  p.set('theme', normalizeStingerTheme(s.theme));
+  p.set('font', normalizeStingerFont(s.font));
 
   const uploads = parseStingerUploads(s.uploads);
   if (uploads.length && s.imageSource !== 'default') {

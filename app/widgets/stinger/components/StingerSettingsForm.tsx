@@ -1,10 +1,11 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Copy,
   Images,
   Monitor,
+  Palette,
   Play,
   RotateCcw,
   SlidersHorizontal,
@@ -15,14 +16,17 @@ import {
 } from 'lucide-react';
 import {
   STINGER_DIRECTIONS,
+  STINGER_FONTS,
   STINGER_IMAGE_SOURCES,
   STINGER_MAX_UPLOADS,
   STINGER_SPEEDS,
+  STINGER_THEMES,
   STINGER_TRIGGERS,
   parseStingerUploads,
   stingerTriggerAllowsManual,
   type StingerSettings,
 } from '../config';
+import { loadGoogleFont } from '../../_shared/utils/font';
 
 function fileToDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -104,6 +108,11 @@ export function StingerSettingsForm({
   const [uploading, setUploading] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const [status, setStatus] = useState('');
+
+  // Muat font pilihan agar pratinjau di panel ini langsung terlihat.
+  useEffect(() => {
+    loadGoogleFont(state.font, '400;600;800;900', 'stinger-font');
+  }, [state.font]);
 
   const flashStatus = (message: string) => {
     setStatus(message);
@@ -265,6 +274,66 @@ export function StingerSettingsForm({
           <div className="rounded-xl bg-violet-500/10 border border-violet-500/20 p-2.5 text-[10px] leading-relaxed text-gray-400">
             <span className="font-black text-violet-300">Default theme:</span> 7 emote SVG
             (maskot, hati, bintang, hantu, dll) langsung siap dipakai tanpa upload.
+          </div>
+        </div>
+      </section>
+
+      {/* Tema & Font */}
+      <section className="space-y-3">
+        <h2 className="text-white font-black uppercase text-[11px] tracking-widest flex items-center gap-2">
+          <Palette className="w-4 h-4 text-fuchsia-400" /> Tema &amp; Font
+        </h2>
+
+        <div className="space-y-3 bg-white/5 border border-white/10 rounded-2xl p-3">
+          <label className="block">
+            <span className="text-[11px] font-bold text-gray-300">Tema transisi</span>
+            <select
+              value={state.theme}
+              onChange={(e) => update('theme', e.target.value)}
+              className="mt-1 w-full h-9 bg-black/40 border border-white/10 rounded-xl px-3 text-sm text-white"
+            >
+              {STINGER_THEMES.map((t) => (
+                <option key={t.value} value={t.value} className="bg-white text-zinc-900 dark:bg-zinc-900 dark:text-white">
+                  {t.label}
+                </option>
+              ))}
+            </select>
+            <span className="mt-1 block text-[10px] text-gray-500">
+              {STINGER_THEMES.find((t) => t.value === state.theme)?.hint ??
+                'Tema visual animasi stinger.'}{' '}
+              Tema baru akan otomatis muncul di daftar ini.
+            </span>
+          </label>
+
+          <label className="block">
+            <span className="text-[11px] font-bold text-gray-300">Font tema</span>
+            <input
+              list="stinger-fonts"
+              value={state.font}
+              onChange={(e) => update('font', e.target.value)}
+              placeholder="Outfit"
+              spellCheck={false}
+              className="mt-1 w-full h-9 bg-black/40 border border-white/10 rounded-xl px-3 text-sm text-white placeholder:text-gray-600"
+            />
+            <datalist id="stinger-fonts">
+              {STINGER_FONTS.map((f) => (
+                <option key={f} value={f} />
+              ))}
+            </datalist>
+            <span className="mt-1 block text-[10px] text-gray-500">
+              Dipakai tema berbasis teks (mis. nama donatur / pesan gift). Font diambil dari Google Fonts.
+            </span>
+          </label>
+
+          <div
+            className="rounded-xl border border-fuchsia-500/20 bg-fuchsia-500/10 p-3 text-center"
+            style={{ fontFamily: `'${state.font}', sans-serif` }}
+          >
+            <span className="text-[9px] font-black uppercase tracking-widest text-fuchsia-300">
+              Pratinjau font
+            </span>
+            <p className="mt-1 text-lg font-black text-white">Stinger Transition</p>
+            <p className="text-[11px] text-gray-400">Terima kasih sudah mampir! ✨</p>
           </div>
         </div>
       </section>

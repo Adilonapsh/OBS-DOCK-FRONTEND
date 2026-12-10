@@ -150,6 +150,24 @@ function EventInner() {
       const now = Date.now();
       if ((seenJoin.get(key) || 0) > now - 5000) return;
       seenJoin.set(key, now);
+      const urlToSave =
+        typeof profilePictureUrl === 'string' && profilePictureUrl
+          ? profilePictureUrl
+          : nickname
+            ? `https://ui-avatars.com/api/?name=${encodeURIComponent(nickname)}`
+            : '';
+      if (urlToSave) {
+        try {
+          const storageKey = `stinger-avatars:${privateKey || 'global'}`;
+          const raw = localStorage.getItem(storageKey);
+          const parsed = raw ? JSON.parse(raw) : [];
+          const list = Array.isArray(parsed)
+            ? parsed.filter((u): u is string => typeof u === 'string')
+            : [];
+          if (!list.includes(urlToSave)) list.push(urlToSave);
+          localStorage.setItem(storageKey, JSON.stringify(list.slice(-60)));
+        } catch {}
+      }
       pushEvent({ id: `join_${now}_${Math.random().toString(36).slice(2, 4)}`, type: 'join', nickname, profilePictureUrl, platform, label, timestamp: now }, showJoin);
     };
     socket.on('connect', () => { setConnected(true); socket.emit('join-room', room); });

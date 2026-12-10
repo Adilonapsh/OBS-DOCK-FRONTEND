@@ -2,6 +2,8 @@
 
 import {
   STINGER_DEFAULTS,
+  normalizeStingerFont,
+  normalizeStingerTheme,
   normalizeStingerTrigger,
   parseStingerEmotesParam,
   parseStingerUploads,
@@ -42,6 +44,12 @@ export const useStingerSettings = createUseWidgetSettings(STORAGE_KEY, STINGER_D
     const direction = get('direction');
     if (direction !== null) s.direction = oneOf(direction, ['bottom', 'top', 'left', 'right'], STINGER_DEFAULTS.direction);
 
+    const theme = get('theme');
+    if (theme !== null) s.theme = normalizeStingerTheme(theme);
+
+    const font = get('font');
+    if (font !== null) s.font = normalizeStingerFont(font);
+
     const emotes = get('emotes') || get('uploads');
     if (emotes) {
       const parsed = parseStingerEmotesParam(emotes);
@@ -56,6 +64,8 @@ export const useStingerSettings = createUseWidgetSettings(STORAGE_KEY, STINGER_D
     l.direction = oneOf(l.direction, ['bottom', 'top', 'left', 'right'], STINGER_DEFAULTS.direction);
     l.trigger = normalizeStingerTrigger(l.trigger);
     l.imageSource = oneOf(l.imageSource, ['auto', 'upload', 'default'], STINGER_DEFAULTS.imageSource);
+    l.theme = normalizeStingerTheme(l.theme);
+    l.font = normalizeStingerFont(l.font);
     l.uploads = JSON.stringify(parseStingerUploads(l.uploads));
     return loaded;
   },

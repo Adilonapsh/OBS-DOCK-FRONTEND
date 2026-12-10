@@ -14,6 +14,8 @@ import { getBoolParam, getIntParam, getStringParam } from '../../_shared/utils/u
 import { useWidgetSocket } from '../../_shared/hooks/useWidgetSocket';
 import { StingerCanvas, type StingerCanvasHandle } from '../components/StingerCanvas';
 import {
+  normalizeStingerFont,
+  normalizeStingerTheme,
   normalizeStingerTrigger,
   parseStingerEmotesParam,
   stingerTriggerAllowsGift,
@@ -21,6 +23,7 @@ import {
   STINGER_DEFAULTS,
   STINGER_MAX_LIVE_AVATARS,
 } from '../config';
+import { loadGoogleFont } from '../../_shared/utils/font';
 
 function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
@@ -75,6 +78,12 @@ function StingerDisplayInner() {
     params,
     'source',
     STINGER_DEFAULTS.imageSource,
+  );
+  const theme = normalizeStingerTheme(
+    getStringParam(params, 'theme', STINGER_DEFAULTS.theme),
+  );
+  const font = normalizeStingerFont(
+    getStringParam(params, 'font', STINGER_DEFAULTS.font),
   );
   const privateKey = getStringParam(
     params,
@@ -131,6 +140,11 @@ function StingerDisplayInner() {
       }
     } catch {}
   }, [avatarStorageKey]);
+
+  // Font tema dimuat dari Google Fonts; dipakai tema berbasis teks.
+  useEffect(() => {
+    loadGoogleFont(font, '400;600;800;900', 'stinger-font');
+  }, [font]);
 
   // Live count hanya untuk badge preview (bukan bagian dari animasi).
   useEffect(() => {
@@ -242,7 +256,10 @@ function StingerDisplayInner() {
       />
       <div
         className="fixed inset-0 h-screen w-screen overflow-hidden"
-        style={obsMode || previewMode ? { background: 'transparent' } : CHECKERBOARD}
+        style={{
+          ...(obsMode || previewMode ? { background: 'transparent' } : CHECKERBOARD),
+          fontFamily: `'${font}', sans-serif`,
+        }}
       >
         <StingerCanvas
           ref={canvasRef}
@@ -252,6 +269,8 @@ function StingerDisplayInner() {
           direction={direction}
           circleAvatar={circleAvatar}
           imageSource={imageSource}
+          theme={theme}
+          font={font}
           uploads={uploads}
           autoPlay={autoStart}
         />

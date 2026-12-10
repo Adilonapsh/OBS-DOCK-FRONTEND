@@ -14,10 +14,10 @@ import {
 } from '../config';
 
 export type StingerCanvasHandle = {
-  play: () => boolean;
+  play: (force?: boolean) => boolean;
   // Menunggu avatar live selesai dimuat sebentar sebelum mulai, supaya gift
-  // pertama tetap memakai foto pengirim (bukan emote bawaan).
-  playWhenReady: (onDone?: (played: boolean) => void, maxWaitMs?: number) => void;
+  // pertama atau avatar hasil restore saat refresh tetap tampil.
+  playWhenReady: (onDone?: (played: boolean) => void, maxWaitMs?: number, force?: boolean) => void;
   addAvatar: (url: string) => void;
   isAnimating: () => boolean;
   getLiveCount: () => number;
@@ -25,6 +25,7 @@ export type StingerCanvasHandle = {
 };
 
 type PoolItem = {
+  url: string;
   img: HTMLImageElement;
   // Versi bulat + border putih yang sudah di-render sekali, supaya render loop
   // tidak perlu clip path untuk setiap partikel setiap frame.
@@ -54,6 +55,9 @@ type CanvasConfig = {
   direction: string;
   circleAvatar: boolean;
   imageSource: string;
+  // Disiapkan untuk tema berikutnya (mis. tema teks memakai font ini).
+  theme: string;
+  font: string;
 };
 
 type Props = {
@@ -63,6 +67,8 @@ type Props = {
   direction: string;
   circleAvatar: boolean;
   imageSource: string;
+  theme: string;
+  font: string;
   uploads: string[];
   autoPlay?: boolean;
 };
@@ -293,6 +299,223 @@ function drawParticle(
   ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
 }
 
+function easeInCubic(x: number): number {
+  const t = Math.max(0, Math.min(1, x));
+  return t * t * t;
+}
+
+function easeOutCubic(x: number): number {
+  const t = Math.max(0, Math.min(1, x));
+  return 1 - Math.pow(1 - t, 3);
+}
+
+// Tema "Orbit Spotlight": avatar berputar mengelilingi teks ucapan di tengah.
+// Memakai font tema (Google Fonts) yang sudah dimuat oleh halaman display.
+function startSpotlightLoop(
+  canvas: HTMLCanvasElement,
+  ctx: CanvasRenderingContext2D,
+  pool: PoolItem[],
+  cfg: CanvasConfig,
+  timings: {
+    totalDuration: number;
+    risePhaseDuration: number;
+    holdDuration: number;
+    fallPhaseDuration: number;
+  },
+  rafRef: { current: number | null },
+  animatingRef: { current: boolean },
+  circle: boolean,
+): void {
+  const W = canvas.width;
+  const H = canvas.height;
+  const cx = W / 2;
+  const cy = H / 2 + 10;
+
+  const count = Math.max(14, Math.min(38, Math.round(cfg.density / 12)));
+  // Orbit dibuat besar supaya avatar melintasi seluruh layar, bukan cuma
+  // cincin kecil di tengah. Radius sedikit melewati tepi kanvas.
+  const rx = W * 0.55;
+  const ry = H * 0.5;
+  const enterDuration = Math.max(320, timings.risePhaseDuration * 0.7);
+
+  const ring = Array.from({ length: count }, (_, i) => {
+    const item = pool[i % pool.length];
+    const angle =
+      (i / count) * Math.PI * 2 - Math.PI / 2 + (Math.random() - 0.5) * 0.16;
+    const size = cfg.size * (0.62 + Math.random() * 0.3);
+    const radiusScale = 0.94 + Math.random() * 0.14;
+    const fromLeft = i % 2 === 0;
+    return {
+      item,
+      angle,
+      radiusScale,
+      fromLeft,
+      // Titik awal slide: di luar layar kiri/kanan, bergantian.
+      startX: fromLeft ? -size * 1.2 - 120 : W + size * 1.2 + 120,
+      startY: cy + Math.sin(angle) * ry * radiusScale + (Math.random() - 0.5) * 140,
+      size,
+      rotation: (Math.random() - 0.5) * 0.5,
+      spin: (Math.random() - 0.5) * 0.9,
+      delay: (i / count) * 0.5 + Math.random() * 0.06,
+    };
+  });
+
+  const caption = 'TERIMA KASIH';
+  let fontSize = Math.min(190, W * 0.09);
+  ctx.save();
+  ctx.font = `900 ${fontSize}px "${cfg.font}", sans-serif`;
+  const measured = ctx.measureText(caption).width;
+  ctx.restore();
+  if (measured > W * 0.44) {
+    fontSize = Math.max(64, fontSize * ((W * 0.44) / measured));
+  }
+
+  const startTime = performance.now();
+  const holdEnd = timings.risePhaseDuration + timings.holdDuration;
+
+  const drawText = (scale: number, alpha: number, elapsed: number) => {
+    if (alpha <= 0.01) return;
+
+    // Glow gelap lembut supaya teks tetap terbaca di atas gameplay ramai.
+    const glowR = Math.max(W, H) * 0.32;
+    const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, glowR);
+    glow.addColorStop(0, `rgba(5, 6, 12, ${0.5 * alpha})`);
+    glow.addColorStop(0.55, `rgba(5, 6, 12, ${0.24 * alpha})`);
+    glow.addColorStop(1, 'rgba(5, 6, 12, 0)');
+    ctx.save();
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(scale, scale);
+    ctx.globalAlpha = alpha;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    // Label kecil dengan font yang sama.
+    ctx.font = `700 ${Math.round(fontSize * 0.19)}px "${cfg.font}", sans-serif`;
+    ctx.fillStyle = 'rgba(255,255,255,0.72)';
+    ctx.fillText('S T I N G E R', 0, -fontSize * 0.78);
+
+    // Teks utama: putih dengan garis luar gelap + shadow.
+    ctx.font = `900 ${Math.round(fontSize)}px "${cfg.font}", sans-serif`;
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = Math.max(6, fontSize * 0.075);
+    ctx.strokeStyle = 'rgba(6, 8, 16, 0.72)';
+    ctx.strokeText(caption, 0, 0);
+    ctx.shadowColor = 'rgba(0,0,0,0.45)';
+    ctx.shadowBlur = fontSize * 0.22;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(caption, 0, 0);
+    ctx.shadowBlur = 0;
+
+    // Garis aksen + dot berdenyut di bawah teks.
+    const lineW = fontSize * 2.2;
+    const pulse = 0.72 + 0.28 * Math.sin(elapsed * 0.004);
+    ctx.globalAlpha = alpha * 0.85;
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = Math.max(3, fontSize * 0.025);
+    ctx.beginPath();
+    ctx.moveTo(-lineW / 2, fontSize * 0.74);
+    ctx.lineTo(-lineW * 0.08, fontSize * 0.74);
+    ctx.moveTo(lineW * 0.08, fontSize * 0.74);
+    ctx.lineTo(lineW / 2, fontSize * 0.74);
+    ctx.stroke();
+
+    ctx.globalAlpha = alpha * pulse;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(0, fontSize * 0.74, Math.max(4, fontSize * 0.035), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  };
+
+  const render = (now: number) => {
+    const elapsed = now - startTime;
+    ctx.clearRect(0, 0, W, H);
+
+    // Rotasi ring sepanjang animasi; karena radius besar, avatar terlihat
+    // meluncur melintasi layar penuh secara bergantian.
+    const globalSpin = elapsed * 0.00045;
+
+    // Fase teks: pop masuk → tahan saat transisi OBS → membesar & memudar.
+    let textScale = 0.72;
+    let textAlpha = 0;
+    if (elapsed < timings.risePhaseDuration) {
+      const t = Math.max(
+        0,
+        Math.min(1, (elapsed - enterDuration * 0.12) / (enterDuration * 0.7)),
+      );
+      textScale = 0.72 + 0.28 * easeOutBack(t);
+      textAlpha = t;
+    } else if (elapsed < holdEnd) {
+      textScale = 1 + 0.012 * Math.sin((elapsed - timings.risePhaseDuration) * 0.006);
+      textAlpha = 1;
+    } else {
+      const t = Math.max(
+        0,
+        Math.min(1, (elapsed - holdEnd) / timings.fallPhaseDuration),
+      );
+      textScale = 1 + 0.16 * easeInCubic(t);
+      textAlpha = 1 - t;
+    }
+
+    for (const p of ring) {
+      const spawn = p.delay * timings.risePhaseDuration;
+      const inT = Math.max(0, Math.min(1, (elapsed - spawn) / enterDuration));
+      if (inT <= 0) continue;
+
+      // Slide masuk dari kiri/kanan bergantian, melintasi layar penuh menuju
+      // posisi orbitnya.
+      const slide = easeOutCubic(inT);
+      const angle = p.angle + globalSpin;
+      const orbitX = cx + Math.cos(angle) * rx * p.radiusScale;
+      const orbitY = cy + Math.sin(angle) * ry * p.radiusScale;
+
+      let x = p.startX + (orbitX - p.startX) * slide;
+      let y = p.startY + (orbitY - p.startY) * slide;
+      let alpha = Math.min(1, inT * 1.8);
+      let scale = 0.82 + 0.18 * slide;
+
+      if (elapsed >= holdEnd) {
+        const out = Math.max(
+          0,
+          Math.min(1, (elapsed - holdEnd) / timings.fallPhaseDuration),
+        );
+        const outEase = easeInCubic(out);
+        const outDir = p.fromLeft ? -1 : 1;
+        // Slide keluar melewati seluruh layar, arah bergantian.
+        x = orbitX + outDir * (W + p.size * 2) * outEase;
+        y = orbitY + Math.sin(outEase * Math.PI) * (p.fromLeft ? -90 : 90);
+        alpha *= 1 - out;
+        scale *= 1 - out * 0.25;
+      }
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(x, y);
+      ctx.rotate(p.rotation + p.spin * (elapsed / 1000));
+      ctx.scale(scale, scale);
+      drawParticle(ctx, p.item, p.size, circle);
+      ctx.restore();
+    }
+
+    drawText(textScale, textAlpha, elapsed);
+
+    if (elapsed < timings.totalDuration) {
+      rafRef.current = requestAnimationFrame(render);
+    } else {
+      ctx.clearRect(0, 0, W, H);
+      animatingRef.current = false;
+      rafRef.current = null;
+    }
+  };
+
+  rafRef.current = requestAnimationFrame(render);
+}
+
 export const StingerCanvas = forwardRef<StingerCanvasHandle, Props>(
   function StingerCanvas(
     {
@@ -302,6 +525,8 @@ export const StingerCanvas = forwardRef<StingerCanvasHandle, Props>(
       direction,
       circleAvatar,
       imageSource,
+      theme,
+      font,
       uploads,
       autoPlay = false,
     },
@@ -328,11 +553,20 @@ export const StingerCanvas = forwardRef<StingerCanvasHandle, Props>(
       direction,
       circleAvatar,
       imageSource,
+      theme,
+      font,
     });
-    cfgRef.current = { size, density, speed, direction, circleAvatar, imageSource };
+    cfgRef.current = { size, density, speed, direction, circleAvatar, imageSource, theme, font };
 
-    const play = useCallback((): boolean => {
-      if (animatingRef.current) return false;
+    const play = useCallback((force = false): boolean => {
+      if (animatingRef.current) {
+        if (!force) return false;
+        if (rafRef.current !== null) {
+          cancelAnimationFrame(rafRef.current);
+          rafRef.current = null;
+        }
+        animatingRef.current = false;
+      }
 
       const canvas = canvasRef.current;
       if (!canvas) return false;
@@ -358,14 +592,24 @@ export const StingerCanvas = forwardRef<StingerCanvasHandle, Props>(
       if (!pool.length) return false;
 
       const timings = STINGER_SPEED_TIMINGS[cfg.speed] || STINGER_SPEED_TIMINGS.normal;
-      const particles = generateParticles(pool, cfg, canvas.width, canvas.height, timings);
-      if (!particles.length) return false;
+      const usingLive = cfg.imageSource === 'auto' && liveImgsRef.current.length > 0;
+      const circle = cfg.circleAvatar && usingLive;
 
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
       animatingRef.current = true;
 
-      const usingLive = cfg.imageSource === 'auto' && liveImgsRef.current.length > 0;
-      const circle = cfg.circleAvatar && usingLive;
+      // Tema kedua: avatar mengorbit teks ucapan di tengah.
+      if (cfg.theme === 'spotlight') {
+        startSpotlightLoop(canvas, ctx, pool, cfg, timings, rafRef, animatingRef, circle);
+        return true;
+      }
+
+      const particles = generateParticles(pool, cfg, canvas.width, canvas.height, timings);
+      if (!particles.length) {
+        animatingRef.current = false;
+        return false;
+      }
+
       const dir = cfg.direction;
       const startTime = performance.now();
       const holdEndTime = timings.risePhaseDuration + timings.holdDuration;
@@ -461,7 +705,7 @@ export const StingerCanvas = forwardRef<StingerCanvasHandle, Props>(
       if (!url) return;
       if (!/^(https?:\/\/|data:image\/)/i.test(url)) return;
       lastAvatarUrlRef.current = url;
-      if (liveImgsRef.current.some((item) => item.img.src === url)) return;
+      if (liveImgsRef.current.some((item) => item.url === url)) return;
       if (pendingAvatarsRef.current.has(url)) return;
 
       pendingAvatarsRef.current.add(url);
@@ -469,8 +713,9 @@ export const StingerCanvas = forwardRef<StingerCanvasHandle, Props>(
       const finishPending = () => pendingAvatarsRef.current.delete(url);
       img.onload = () => {
         finishPending();
-        if (liveImgsRef.current.some((item) => item.img.src === url)) return;
+        if (liveImgsRef.current.some((item) => item.url === url)) return;
         liveImgsRef.current.push({
+          url,
           img,
           circle: makeCircleAvatar(img) ?? undefined,
         });
@@ -483,30 +728,27 @@ export const StingerCanvas = forwardRef<StingerCanvasHandle, Props>(
     }, []);
 
     const playWhenReady = useCallback(
-      (onDone?: (played: boolean) => void, maxWaitMs = 700) => {
+      (onDone?: (played: boolean) => void, maxWaitMs = 700, force = false) => {
         const finish = (played: boolean) => {
           waitingRef.current = false;
           onDone?.(played);
         };
 
         if (waitingRef.current) {
-          onDone?.(false);
-          return;
+          if (!force) {
+            onDone?.(false);
+            return;
+          }
+          waitingRef.current = false;
         }
 
         const cfg = cfgRef.current;
-        const lastAvatar = lastAvatarUrlRef.current;
-        const lastAvatarPending =
-          !!lastAvatar && pendingAvatarsRef.current.has(lastAvatar);
         const needsReady = !readyRef.current;
         const needsAvatar =
-          cfg.imageSource === 'auto' &&
-          (lastAvatarPending ||
-            (liveImgsRef.current.length === 0 &&
-              pendingAvatarsRef.current.size > 0));
+          cfg.imageSource === 'auto' && pendingAvatarsRef.current.size > 0;
 
         if (!needsReady && !needsAvatar) {
-          finish(play());
+          finish(play(force));
           return;
         }
 
@@ -515,14 +757,10 @@ export const StingerCanvas = forwardRef<StingerCanvasHandle, Props>(
         const tick = () => {
           if (!waitingRef.current) return;
           const waitedTooLong = performance.now() - startedAt >= maxWaitMs;
-          const triggeringAvatarReady =
-            !lastAvatar || !pendingAvatarsRef.current.has(lastAvatar);
           const avatarReady =
-            triggeringAvatarReady &&
-            (liveImgsRef.current.length > 0 ||
-              pendingAvatarsRef.current.size === 0);
+            cfg.imageSource !== 'auto' || pendingAvatarsRef.current.size === 0;
           if ((readyRef.current && avatarReady) || waitedTooLong) {
-            finish(play());
+            finish(play(force));
             return;
           }
           requestAnimationFrame(tick);
@@ -550,31 +788,48 @@ export const StingerCanvas = forwardRef<StingerCanvasHandle, Props>(
     useEffect(() => {
       let cancelled = false;
       readyRef.current = false;
-      autoPlayedRef.current = false;
 
       Promise.all([
         loadImages(STINGER_DEFAULT_EMOTES),
         loadImages(uploadsRef.current),
       ]).then(([defaults, ups]) => {
         if (cancelled) return;
-        defaultImgsRef.current = defaults.map((img) => ({ img }));
-        uploadImgsRef.current = ups.map((img) => ({ img }));
+        defaultImgsRef.current = defaults.map((img, i) => ({
+          url: STINGER_DEFAULT_EMOTES[i] || img.src,
+          img,
+        }));
+        uploadImgsRef.current = ups.map((img, i) => ({
+          url: uploadsRef.current[i] || img.src,
+          img,
+        }));
         readyRef.current = true;
-
-        if (autoPlay && !autoPlayedRef.current) {
-          autoPlayedRef.current = true;
-          window.setTimeout(() => {
-            // playWhenReady menunggu avatar hasil restore selesai dimuat,
-            // supaya refresh OBS langsung menampilkan kerumunan yang tersimpan.
-            if (!cancelled) playWhenReady(undefined, 1800);
-          }, 350);
-        }
       });
 
       return () => {
         cancelled = true;
       };
-    }, [uploadsKey, autoPlay, playWhenReady]);
+    }, [uploadsKey]);
+
+    useEffect(() => {
+      if (!autoPlay || autoPlayedRef.current) return;
+      autoPlayedRef.current = true;
+      let cancelled = false;
+      const timer = window.setTimeout(async () => {
+        // Tema teks butuh font siap supaya frame pertama tidak memakai fallback.
+        if (theme === 'spotlight' && typeof document !== 'undefined' && document.fonts) {
+          try {
+            await document.fonts.load(`900 100px "${font}"`);
+          } catch {}
+        }
+        if (cancelled) return;
+        // playWhenReady menunggu emote dasar + avatar hasil restore selesai dimuat.
+        playWhenReady(undefined, 2000, true);
+      }, 150);
+      return () => {
+        cancelled = true;
+        window.clearTimeout(timer);
+      };
+    }, [autoPlay, playWhenReady, theme, font]);
 
     useEffect(
       () => () => {
