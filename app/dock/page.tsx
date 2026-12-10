@@ -4140,15 +4140,6 @@ export default function Home() {
                             <Radio className="w-3 h-3" />
                             Replay Buffer
                         </button>
-                        <a
-                            href={`/obs-controller${privateKey ? `?key=${encodeURIComponent(privateKey)}` : ""}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            title="Buka OBS Controller (scene & source) di tab baru"
-                            className={headerControlClass}>
-                            <Gamepad2 className="w-3 h-3" />
-                            <span className="hidden xl:inline">OBS Controller</span>
-                        </a>
                     </div>
                 </div>
 

@@ -117,6 +117,23 @@ type ObsResponsePayload = {
     error?: string;
 };
 
+type ObsScreenshotResponse = {
+    imageData?: string;
+};
+
+// Preferensi toggle live preview (per perangkat).
+const PREVIEW_LS = "obs-controller:live-preview";
+const PREVIEW_REFRESH_MS = 5000;
+
+function readPreviewPref(): boolean {
+    if (typeof window === "undefined") return true;
+    try {
+        return localStorage.getItem(PREVIEW_LS) !== "0";
+    } catch {
+        return true;
+    }
+}
+
 const INITIAL_STATE: ControllerState = {
     streamActive: false,
     streamTime: "00:00:00",
@@ -528,6 +545,11 @@ export default function ObsController() {
     const [sourceQuery, setSourceQuery] = useState("");
     const [sceneView, setSceneView] = useState<ViewMode>("list");
     const [sourceView, setSourceView] = useState<ViewMode>("list");
+    const [previewOn, setPreviewOn] = useState<boolean>(() => readPreviewPref());
+    const [previewSrc, setPreviewSrc] = useState("");
+    const [previewUpdatedAt, setPreviewUpdatedAt] = useState(0);
+    const [previewLoading, setPreviewLoading] = useState(false);
+    const [previewError, setPreviewError] = useState<string | null>(null);
     const [confirm, setConfirm] = useState<{ open: boolean; title: string; description: string; onConfirm: () => void }>({
         open: false,
         title: "",
@@ -541,6 +563,7 @@ export default function ObsController() {
     const mountedRef = useRef(true);
     const hostOnlineRef = useRef(false);
     const roomRef = useRef("");
+    const previewBusyRef = useRef(false);
 
     // Clock lokal untuk counter streaming & recording (tidak perlu emit tiap detik)
     const streamClockRef = useRef<OutputClock>({ active: false, baseSeconds: 0, syncedAt: 0 });
@@ -1097,6 +1120,49 @@ export default function ObsController() {
         }
     }, [sendRequest]);
 
+    /* ---------------------------- live preview ------------------------------ */
+
+    // Snapshot program (bukan realtime) lewat relay. Dipakai toggle Live Preview.
+    const capturePreview = useCallback(async () => {
+        if (!hostOnlineRef.current || previewBusyRef.current) return;
+        previewBusyRef.current = true;
+        setPreviewLoading(true);
+
+        try {
+            let scene = programSceneRef.current;
+            if (!scene) {
+                const sceneRes = await sendRequest<ObsSceneListResponse>("GetSceneList");
+                scene = String(sceneRes.currentProgramSceneName || "");
+            }
+            if (!scene) throw new Error("Scene program belum tersedia");
+
+            const shot = await sendRequest<ObsScreenshotResponse>(
+                "GetSourceScreenshot",
+                {
+                    sourceName: scene,
+                    imageFormat: "jpg",
+                    imageWidth: 640,
+                    imageHeight: 360,
+                    imageCompressionQuality: 55,
+                },
+                12000
+            );
+
+            if (!shot.imageData) throw new Error("Frame preview kosong");
+            if (!mountedRef.current) return;
+            setPreviewSrc(shot.imageData);
+            setPreviewUpdatedAt(Date.now());
+            setPreviewError(null);
+        } catch (err) {
+            if (mountedRef.current) {
+                setPreviewError(err instanceof Error ? err.message : String(err));
+            }
+        } finally {
+            previewBusyRef.current = false;
+            if (mountedRef.current) setPreviewLoading(false);
+        }
+    }, [sendRequest]);
+
     /* ------------------------------- effects -------------------------------- */
 
     useEffect(() => {
@@ -1146,6 +1212,31 @@ export default function ObsController() {
         const id = setInterval(tick, 1000);
         return () => clearInterval(id);
     }, [state.streamActive, state.recordActive]);
+
+    // Simpan preferensi toggle preview.
+    useEffect(() => {
+        try {
+            localStorage.setItem(PREVIEW_LS, previewOn ? "1" : "0");
+        } catch {}
+    }, [previewOn]);
+
+    // Polling snapshot program tiap 5 detik saat preview aktif & Dock online.
+    useEffect(() => {
+        if (!previewOn || !hostOnline) return;
+        const first = setTimeout(() => void capturePreview(), 0);
+        const id = setInterval(() => void capturePreview(), PREVIEW_REFRESH_MS);
+        return () => {
+            clearTimeout(first);
+            clearInterval(id);
+        };
+    }, [previewOn, hostOnline, capturePreview]);
+
+    // Ambil frame baru lebih cepat saat scene program berganti.
+    useEffect(() => {
+        if (!previewOn || !hostOnline || !state.programScene) return;
+        const timer = setTimeout(() => void capturePreview(), 250);
+        return () => clearTimeout(timer);
+    }, [state.programScene, previewOn, hostOnline, capturePreview]);
 
     const connectionStatus: ConnectionStatus =
         backendStatus === "CONNECTING"
@@ -1323,6 +1414,106 @@ export default function ObsController() {
                         onClick={toggleReplayBuffer}
                         disabled={!connected}
                     />
+                </section>
+
+                {/* Live preview (snapshot program, bukan realtime) */}
+                <section className="rounded-2xl border border-white/5 bg-[#161616] p-4">
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-2">
+                            <Eye className={`h-3.5 w-3.5 shrink-0 ${previewOn ? "text-cyan-400" : "text-gray-500"}`} />
+                            <h2 className="shrink-0 text-[9px] font-black uppercase tracking-widest text-gray-400">Live Preview</h2>
+                            <span className="shrink-0 rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[8px] font-black uppercase tracking-widest text-gray-400">
+                                Program
+                            </span>
+                            <span className="truncate text-[9px] font-bold uppercase tracking-widest text-gray-500">
+                                {state.programScene || "—"}
+                            </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                            {previewOn ? (
+                                <button
+                                    type="button"
+                                    onClick={() => void capturePreview()}
+                                    disabled={!connected || previewLoading}
+                                    title="Ambil frame baru"
+                                    className="grid h-7 w-7 place-items-center rounded-lg border border-white/10 bg-white/5 text-gray-300 transition-colors hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+                                >
+                                    <RefreshCcw className={`h-3 w-3 ${previewLoading ? "animate-spin" : ""}`} />
+                                </button>
+                            ) : null}
+                            <button
+                                type="button"
+                                role="switch"
+                                aria-checked={previewOn}
+                                onClick={() => setPreviewOn((prev) => !prev)}
+                                className="flex items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-gray-300 transition-colors hover:bg-white/10 hover:text-white"
+                            >
+                                {previewOn ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
+                                <span className="text-[9px] font-black uppercase tracking-widest">{previewOn ? "On" : "Off"}</span>
+                                <span className={`relative h-4 w-7 rounded-full transition-colors ${previewOn ? "bg-cyan-500" : "bg-white/15"}`}>
+                                    <span className={`absolute top-0.5 h-3 w-3 rounded-full bg-white transition-transform ${previewOn ? "translate-x-3.5" : "translate-x-0.5"}`} />
+                                </span>
+                            </button>
+                        </div>
+                    </div>
+
+                    {previewOn ? (
+                        <div className="relative aspect-video w-full overflow-hidden rounded-xl border border-white/10 bg-black">
+                            {previewSrc ? (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img
+                                    src={previewSrc}
+                                    alt={`Live preview program ${state.programScene || "OBS"}`}
+                                    className="h-full w-full object-contain"
+                                />
+                            ) : (
+                                <div className="grid h-full place-items-center px-4 text-center">
+                                    <div className="flex flex-col items-center gap-2 text-gray-500">
+                                        {previewLoading ? (
+                                            <Loader2 className="h-6 w-6 animate-spin" />
+                                        ) : (
+                                            <ImageIcon className="h-6 w-6" />
+                                        )}
+                                        <span className="text-[10px] font-bold uppercase tracking-widest">
+                                            {hostOnline ? (previewLoading ? "Mengambil frame…" : "Menunggu frame") : "Dock host offline"}
+                                        </span>
+                                    </div>
+                                </div>
+                            )}
+
+                            {previewLoading && previewSrc ? (
+                                <div className="absolute right-2 top-2 grid h-6 w-6 place-items-center rounded-md bg-black/70 text-white/80">
+                                    <Loader2 className="h-3 w-3 animate-spin" />
+                                </div>
+                            ) : null}
+
+                            {!hostOnline ? (
+                                <div className="absolute left-2 top-2 rounded-md bg-black/70 px-2 py-1 text-[8px] font-black uppercase tracking-widest text-amber-300">
+                                    Dock offline
+                                </div>
+                            ) : null}
+
+                            <div className="absolute bottom-2 right-2 rounded-md bg-black/70 px-2 py-1 text-[8px] font-black uppercase tracking-widest text-white/70">
+                                {previewError
+                                    ? "Gagal ambil frame"
+                                    : previewUpdatedAt
+                                        ? `Frame ${new Date(previewUpdatedAt).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`
+                                        : "Belum ada frame"}
+                            </div>
+
+                            {previewError ? (
+                                <div className="absolute inset-x-2 bottom-2 mr-24 rounded-md bg-red-950/80 px-2 py-1 text-[9px] font-bold text-red-200">
+                                    {previewError}
+                                </div>
+                            ) : null}
+                        </div>
+                    ) : null}
+
+                    {previewOn ? (
+                        <p className="mt-2 text-[8px] font-bold uppercase tracking-widest text-gray-500">
+                            Snapshot program · refresh tiap {PREVIEW_REFRESH_MS / 1000} detik · bukan realtime
+                        </p>
+                    ) : null}
                 </section>
 
                 {/* Studio mode strip */}
