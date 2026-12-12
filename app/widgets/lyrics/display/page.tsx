@@ -479,7 +479,7 @@ function LyricsDisplayInner() {
   const themeWrapper = `theme-${theme}`;
   // Tema kinetic & retro cartoon memakai seluruh area window
   // (tanpa AutoScale & tanpa padding) supaya tidak ada teks yang ter-crop.
-  const isFullBleed = theme === 'kinetic-scenes' || theme === 'retro-cartoon';
+  const isFullBleed = theme === 'kinetic-scenes';
 
   return (
     <>

@@ -143,21 +143,21 @@ function Verse({
   const rowCount = Math.max(1, rows.length);
   const fontSize = Math.round(clampNumber(baseSize * 2.6 * rowFactor(rowCount), 20, 130));
 
-  // Isi SELURUH area widget: zoom = min(fit lebar, fit tinggi) dan boleh
-  // diperbesar. Sisakan margin untuk sway/bob supaya tidak ada teks ter-crop.
+  // Skala hanya untuk MENYUSUTKAN bait bila lebih lebar dari kotak widget.
+  // Tidak diperbesar otomatis: ukuran teks tetap wajar di window besar
+  // (800x600 dsb) dan AutoScale induk yang mengatur skala tampilan.
   useLayoutEffect(() => {
     const fit = () => {
       const outer = outerRef.current;
       const inner = innerRef.current;
       if (!outer || !inner) return;
-      const ow = outer.offsetWidth;
-      const oh = outer.offsetHeight;
+      const outerRect = outer.getBoundingClientRect();
+      const ow = outerRect.width;
       const cur = zoomRef.current > 0 ? zoomRef.current : 1;
       const rect = inner.getBoundingClientRect();
       const iw = rect.width > 0 ? rect.width / cur : 0;
-      const ih = rect.height > 0 ? rect.height / cur : 0;
-      if (!ow || !oh || !iw || !ih) return;
-      const next = Math.max(0.05, Math.min((ow * 0.98) / iw, (oh * 0.86) / ih));
+      if (!ow || !iw) return;
+      const next = Math.max(0.05, Math.min(1, (ow * 0.98) / iw));
       if (Math.abs(next - zoomRef.current) > 0.002) {
         zoomRef.current = next;
         setZoom(next);
@@ -288,7 +288,6 @@ function Verse({
       style={{
         position: 'relative',
         width: '100%',
-        height: '100%',
         display: 'flex',
         alignItems: 'center',
         justifyContent: justify,
@@ -462,13 +461,12 @@ export default function RetroCartoonTheme({
   ) : null;
 
   return (
-    <div className="relative w-full" style={{ fontFamily, height: '100%' }}>
+    <div className="relative w-full" style={{ fontFamily }}>
       <style>{`@import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Lilita+One&family=Titan+One&display=swap');`}</style>
 
       <div
         className="relative w-full"
         style={{
-          height: '100%',
           borderRadius: backdrop ? 28 : 0,
           background: backdrop?.background,
           overflow: backdrop ? 'hidden' : 'visible',
@@ -481,9 +479,8 @@ export default function RetroCartoonTheme({
           style={{
             position: 'relative',
             zIndex: 1,
-            padding: backdrop ? '42px 34px' : '10px 14px',
+            padding: backdrop ? '42px 34px' : '12px 16px',
             width: '100%',
-            height: '100%',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -491,7 +488,7 @@ export default function RetroCartoonTheme({
         >
           <div
             className="retro-cartoon-stage"
-            style={{ ...stageVars, position: 'relative', width: '100%', height: '100%', display: 'flex', justifyContent: 'center' }}
+            style={{ ...stageVars, position: 'relative', width: '100%', display: 'flex', justifyContent: 'center' }}
           >
             <Verse
               key={`${safeActive}-${verseText}`}
