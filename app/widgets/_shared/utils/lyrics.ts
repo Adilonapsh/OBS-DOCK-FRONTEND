@@ -14,6 +14,46 @@ export type LyricLine = {
 export type LyricsStatus = 'idle' | 'loading' | 'synced' | 'plain' | 'none' | 'error';
 export type LyricsResult = { synced: LyricLine[]; plain: string; instrumental?: boolean; wordSync?: boolean };
 
+export type LyricWordTiming = { text: string; timeMs: number | null };
+
+/**
+ * Timing per kata untuk animasi tema lirik (Retro Cartoon / Kinetic Scenes).
+ * - Kalau baris punya word-sync (lyricsfile LRCLIB): pakai waktu asli tiap kata.
+ * - Kalau cuma LRC biasa: sebar kata merata antara awal baris dan baris
+ *   berikutnya agar tempo animasi tetap mengikuti durasi lirik.
+ * - Tanpa info waktu sama sekali: `null` (tema memakai animasi berurutan).
+ */
+export function buildWordTimings(line: LyricLine | undefined, nextTimeMs?: number): LyricWordTiming[] | null {
+  if (!line) return null;
+  const text = (line.text || '').trim();
+  if (!text) return null;
+
+  if (line.words && line.words.length) {
+    const tokens = text.split(/\s+/).filter(Boolean);
+    // Umumnya jumlahnya sama - pertahankan teks baris asli (spasi/tanda baca).
+    if (tokens.length === line.words.length) {
+      return tokens.map((token, i) => ({ text: token, timeMs: line.words![i].timeMs }));
+    }
+    return line.words.map((word) => ({ text: word.text, timeMs: word.timeMs }));
+  }
+
+  const endMs = line.endMs && line.endMs > line.timeMs ? line.endMs : nextTimeMs;
+  if (!endMs || endMs <= line.timeMs) return null;
+
+  const tokens = text.split(/\s+/).filter(Boolean);
+  if (!tokens.length) return null;
+  if (tokens.length === 1) return [{ text: tokens[0], timeMs: line.timeMs }];
+
+  // Batasi rentang supaya jeda instrumental panjang tidak membuat kata muncul
+  // terlalu lambat; sisakan ~15% durasi untuk animasi kata terakhir.
+  const span = Math.min(endMs - line.timeMs, 6000);
+  const usable = span * 0.85;
+  return tokens.map((token, i) => ({
+    text: token,
+    timeMs: Math.round(line.timeMs + (usable * i) / (tokens.length - 1)),
+  }));
+}
+
 const lyricsCache = new Map<string, Promise<LyricsResult>>();
 
 export function parseLRC(lrc: string): LyricLine[] {

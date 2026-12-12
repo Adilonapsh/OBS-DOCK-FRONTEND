@@ -848,17 +848,62 @@ function MusicInner() {
       a.muted = forceMuted ? true : !(obsMode || unblockedRef.current);
       if (liveRef.current.isPlaying) {
         a.play().catch((err) => {
-          // Browser memblokir autoplay tanpa gesture - putar bisu dulu
-          // agar progres tetap sync, suara dibuka saat ada klik.
+          // Browser memblokir autoplay tanpa gesture.
           if (err?.name === 'NotAllowedError') {
             markBlocked();
-            try { a.muted = true; a.play().catch(() => {}); } catch { /* abaikan */ }
+            if (obsMode) {
+              // OBS mengizinkan autoplay. Mulai bisu dulu (paling aman), lalu
+              // buka suara begitu playback benar-benar jalan. Keep-alive OBS
+              // di bawah juga akan membuka suara kalau langkah ini kelewat.
+              try {
+                a.muted = true;
+                a.play()
+                  .then(() => {
+                    if (!forceMuted && obsMode) a.muted = false;
+                  })
+                  .catch(() => {});
+              } catch { /* abaikan */ }
+            } else {
+              // Tab browser biasa: putar bisu dulu agar progres tetap sync,
+              // suara dibuka saat ada klik.
+              try { a.muted = true; a.play().catch(() => {}); } catch { /* abaikan */ }
+            }
           }
         });
       } else a.pause();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [curId, curKind, curVideoId, curUrl, isPlaying, simulate, forceMuted]);
+
+  // --- OBS: keep-alive audio ---
+  // Di OBS Browser Source, autoplay seharusnya diizinkan. Tetap jaga supaya
+  // player tidak pernah tertinggal dalam keadaan mute (mis. setelah buffering
+  // atau saat video diganti), karena di OBS tidak ada klik untuk membuka suara.
+  useEffect(() => {
+    if (!obsMode || forceMuted || simulate) return;
+    const keepAlive = () => {
+      if (!liveRef.current.isPlaying) return;
+      const song = queue[Math.min(currentIndex, Math.max(0, queue.length - 1))];
+      if (!song) return;
+      try {
+        if (song.kind === 'audio') {
+          const a = audioRef.current;
+          if (!a) return;
+          if (a.muted) a.muted = false;
+          if (a.volume < 0.99) a.volume = 1;
+          if (a.paused) a.play().catch(() => {});
+        } else if (song.kind === 'youtube') {
+          const yt = ytPlayerRef.current;
+          if (!yt || !ytReadyRef.current) return;
+          try { yt.unMute(); yt.setVolume(100); } catch { /* player belum siap */ }
+          yt.playVideo();
+        }
+      } catch { /* player belum siap */ }
+    };
+    keepAlive();
+    const id = setInterval(keepAlive, 1500);
+    return () => clearInterval(id);
+  }, [obsMode, forceMuted, simulate, isPlaying, queue, currentIndex]);
 
   // --- Poll posisi media (UI) + deteksi audio macet/diblokir ---
   useEffect(() => {
@@ -876,9 +921,23 @@ function MusicInner() {
           }
         } else if (Date.now() - lastAdvanceRef.current.at > 6000) {
           markBlocked();
-          // Kemungkinan autoplay diblokir - putar bisu dulu agar progres
-          // tetap jalan & sync antar scene, suara dibuka saat ada klik.
-          if (!unblockedRef.current) {
+          // Kemungkinan autoplay diblokir / buffering.
+          if (obsMode) {
+            // Di OBS jangan pernah mute: tidak ada klik untuk membuka suara.
+            try {
+              const song = queue[Math.min(currentIndex, queue.length - 1)];
+              if (song?.kind === 'youtube' && ytReadyRef.current && ytPlayerRef.current) {
+                ytPlayerRef.current.unMute();
+                ytPlayerRef.current.setVolume(100);
+                ytPlayerRef.current.playVideo();
+              } else if (song?.kind === 'audio' && audioRef.current) {
+                audioRef.current.muted = false;
+                audioRef.current.play().catch(() => {});
+              }
+            } catch { /* abaikan */ }
+          } else if (!unblockedRef.current) {
+            // Tab browser biasa: putar bisu dulu agar progres tetap jalan &
+            // sync antar scene, suara dibuka saat ada klik.
             try {
               const song = queue[Math.min(currentIndex, queue.length - 1)];
               if (song?.kind === 'youtube' && ytReadyRef.current && ytPlayerRef.current) {

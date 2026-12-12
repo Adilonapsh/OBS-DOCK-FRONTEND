@@ -23,6 +23,8 @@ import ColorPaletteTheme from '../themes/ColorPalette';
 import PlainTheme from '../themes/Plain';
 import BrutalistTheme from '../themes/Brutalist';
 import AppleWipeTheme from '../themes/AppleWipe';
+import RetroCartoonTheme from '../themes/RetroCartoon';
+import KineticScenesTheme from '../themes/KineticScenes';
 import type { AccentPalette, LyricLine } from '../themes/types';
 
 const PlaybackStatus = {
@@ -136,6 +138,26 @@ function LyricsDisplayInner() {
   // Music Request room follows this widget's private key. No global-room fallback.
   const musicRoomKey = getStringParamShared(params, 'key', getStringParamShared(params, 'privateKey', ''));
   const brutalist = parseBrutalistParams((k) => params.get(k));
+  // Retro Cartoon kinetic lyric
+  const retroFont = params.get('retroFont') || 'Lilita One';
+  const retroSpeed = getIntParam(params, 'retroSpeed', 180);
+  const retroBob = getIntParam(params, 'retroBob', 100);
+  const retroSway = getIntParam(params, 'retroSway', 100);
+  const retroSparkles = getBoolParam(params, 'retroSparkles', true);
+  const retroBackdrop = params.get('retroBackdrop') || 'none';
+  const retroTextColor = params.get('retroTextColor') || '#FBFAF5';
+  const retroOutlineColor = params.get('retroOutlineColor') || '#2B231D';
+  const retroUppercase = getBoolParam(params, 'retroUppercase', true);
+  const retroCharSplit = getBoolParam(params, 'retroCharSplit', true);
+  // 2D Motion Graphics kinetic scenes
+  const kineticFont = params.get('kineticFont') || 'Bowlby One SC';
+  const kineticSpeed = getIntParam(params, 'kineticSpeed', 100);
+  const kineticPalette = params.get('kineticPalette') || 'auto';
+  const kineticScene = params.get('kineticScene') || 'auto';
+  const kineticBrush = getBoolParam(params, 'kineticBrush', true);
+  const kineticUppercase = getBoolParam(params, 'kineticUppercase', true);
+  const kineticTextColor = params.get('kineticTextColor') || '#ffffff';
+  const kineticAccentColor = params.get('kineticAccentColor') || '#ffd000';
 
   const PLACEHOLDER = 'https://via.placeholder.com/300/1d1d1d/ffffff?text=%E2%99%AA';
   const [track, setTrack] = useState('');
@@ -487,7 +509,7 @@ function LyricsDisplayInner() {
         .anim-slide-out-right { animation: slide-out-right 0.5s ease forwards }
       `}</style>
       <div id="lyrics-root" className={`min-h-screen w-screen flex p-6 ${obsMode ? 'bg-transparent !bg-transparent' : 'bg-[#0a0a0a]'}`} style={{ fontFamily: font ? `'${font}'` : undefined, background: obsMode ? 'transparent' : undefined, ...posStyle } as any}>
-        <AutoScale defaultBase={560} baseWidth={maxWidth > 0 ? maxWidth : 560}>
+        <AutoScale defaultBase={560} baseWidth={maxWidth > 0 ? maxWidth : 560} defaultFitBoth={theme === 'kinetic-scenes' || theme === 'retro-cartoon'}>
           <div id="main-container" className={`flex w-full ${alignmentCls} ${themeWrapper}`} style={{ maxWidth: maxWidth > 0 ? `${maxWidth}px` : '100%' }}>
           <div id="main-wrapper" className={`relative w-full overflow-hidden ${wrapperVisible ? '' : 'opacity-0 pointer-events-none'} ${wrapperVisible ? 'anim-' + animClass : ''}`} style={containerStyle}>
             {(() => {
@@ -497,6 +519,10 @@ function LyricsDisplayInner() {
                 isPausedOverlay, playbackStatus, textAlignCls, msToTime, error, smtcBridgeAddress, smtcBridgePort, obsMode,
                 lyrics: shownLyrics, activeIndex: shownActiveIndex, plainLyrics: shownPlainLyrics, lyricsAlign, lyricsFontSize, showLyrics, maxLyricsLines,
                 lyricsAltAlign, lyricsKaraoke, lyricsBlur, lyricsGlow, lyricsTextColor,
+                retroFont, retroSpeed, retroBob, retroSway, retroSparkles, retroBackdrop,
+                retroTextColor, retroOutlineColor, retroUppercase, retroCharSplit,
+                kineticFont, kineticSpeed, kineticPalette, kineticScene, kineticBrush,
+                kineticUppercase, kineticTextColor, kineticAccentColor,
                 ...brutalist,
               };
               switch (theme) {
@@ -513,6 +539,8 @@ function LyricsDisplayInner() {
                 case 'plain': return <PlainTheme {...themeProps} />;
                 case 'brutalist': return <BrutalistTheme {...themeProps} />;
                 case 'apple-wipe': return <AppleWipeTheme {...themeProps} />;
+                case 'retro-cartoon': return <RetroCartoonTheme {...themeProps} />;
+                case 'kinetic-scenes': return <KineticScenesTheme {...themeProps} />;
                 case 'standard':
                 default: return <StandardTheme {...themeProps} />;
               }

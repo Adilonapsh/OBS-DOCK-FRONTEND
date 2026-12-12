@@ -111,6 +111,9 @@ function MusicSettingsInner() {
               <iframe key={simulateUrl} src={simulateUrl} className="absolute inset-0 w-full h-full border-0 bg-transparent" title="music-preview" />
             </div>
             <div className="mt-2 text-[10px] text-gray-500 text-center">Tambah lagu via chat !song &lt;url&gt; (YouTube / MP3). Kontrol play / next dari dock.</div>
+            <div className="mt-2 text-[10px] leading-relaxed text-amber-200/80 bg-amber-400/10 border border-amber-300/20 rounded-xl px-3 py-2">
+              <b className="text-amber-200">Di OBS:</b> klik kanan Browser Source → <b>Properties</b> → centang <b>Control audio via OBS</b> supaya suara masuk ke Audio Mixer. Pastikan juga source tidak di-mute di mixer. URL OBS sudah memakai <span className="font-mono">&amp;obs=1</span> agar audio otomatis aktif tanpa klik.
+            </div>
             <div className="mt-3 grid grid-cols-3 gap-2 text-[10px]">
               <a href={obsUrl} target="_blank" className="h-9 btn-primary rounded-xl font-black uppercase flex items-center justify-center gap-1.5"><Monitor className="w-3 h-3" /> Buka OBS (real)</a>
               <Link href="/widgets" className="h-9 btn-secondary border rounded-xl font-black uppercase flex items-center justify-center gap-1.5 ">Widgets</Link>

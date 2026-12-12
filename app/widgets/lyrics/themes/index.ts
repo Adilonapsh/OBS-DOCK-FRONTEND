@@ -11,3 +11,5 @@ export { default as Vinyl } from './Vinyl';
 export { default as ColorPalette } from './ColorPalette';
 export { default as Plain } from './Plain';
 export { default as AppleWipe } from './AppleWipe';
+export { default as RetroCartoon } from './RetroCartoon';
+export { default as KineticScenes } from './KineticScenes';

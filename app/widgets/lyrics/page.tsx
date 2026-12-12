@@ -27,6 +27,8 @@ const themes = [
   { value: 'plain', label: 'Plain' },
   { value: 'brutalist', label: 'Brutalist' },
   { value: 'apple-wipe', label: 'Apple Music - Karaoke Wipe' },
+  { value: 'retro-cartoon', label: 'Retro Cartoon - Kinetic Typography' },
+  { value: 'kinetic-scenes', label: '2D Motion Graphics - Kinetic Scenes' },
 ];
 const fontsList = [...WIDGET_FONTS];
 const sources = [
@@ -76,6 +78,26 @@ function buildUrl(base: string, state: any): string {
   p.set('lyricsTextColor', state.lyricsTextColor);
   p.set('pos', state.pos || 'center');
   appendBrutalistParams(p, state as unknown as Record<string, unknown>);
+  // Retro Cartoon kinetic lyric
+  p.set('retroFont', state.retroFont);
+  p.set('retroSpeed', String(state.retroSpeed));
+  p.set('retroBob', String(state.retroBob));
+  p.set('retroSway', String(state.retroSway));
+  p.set('retroSparkles', String(state.retroSparkles));
+  p.set('retroBackdrop', state.retroBackdrop);
+  p.set('retroTextColor', state.retroTextColor);
+  p.set('retroOutlineColor', state.retroOutlineColor);
+  p.set('retroUppercase', String(state.retroUppercase));
+  p.set('retroCharSplit', String(state.retroCharSplit));
+  // 2D Motion Graphics kinetic scenes
+  p.set('kineticFont', state.kineticFont);
+  p.set('kineticSpeed', String(state.kineticSpeed));
+  p.set('kineticPalette', state.kineticPalette);
+  p.set('kineticScene', state.kineticScene);
+  p.set('kineticBrush', String(state.kineticBrush));
+  p.set('kineticUppercase', String(state.kineticUppercase));
+  p.set('kineticTextColor', state.kineticTextColor);
+  p.set('kineticAccentColor', state.kineticAccentColor);
   return `${base}?${p.toString()}`;
 }
 
@@ -118,6 +140,26 @@ const defaults = {
   useLyricsTextColor: false,
   lyricsTextColor: '#ffffff',
   pos: 'center',
+  // Retro Cartoon kinetic lyric
+  retroFont: 'Lilita One',
+  retroSpeed: 180,
+  retroBob: 100,
+  retroSway: 100,
+  retroSparkles: true,
+  retroBackdrop: 'none',
+  retroTextColor: '#FBFAF5',
+  retroOutlineColor: '#2B231D',
+  retroUppercase: true,
+  retroCharSplit: true,
+  // 2D Motion Graphics kinetic scenes
+  kineticFont: 'Bowlby One SC',
+  kineticSpeed: 100,
+  kineticPalette: 'auto',
+  kineticScene: 'auto',
+  kineticBrush: true,
+  kineticUppercase: true,
+  kineticTextColor: '#ffffff',
+  kineticAccentColor: '#ffd000',
   ...BRUTALIST_DEFAULTS,
 };
 
@@ -312,6 +354,132 @@ function LyricsSettingsInner() {
                     <Toggle label="Glow" desc="Efek glow lembut di baris aktif." checked={state.lyricsGlow} onChange={v => update('lyricsGlow', v)} />
                     <div className="text-[10px] text-gray-500 bg-black/30 rounded-xl p-2 border border-white/5">
                       Tanpa background/card - hanya teks. Untuk hasil terbaik pakai 3-7 visible lines dan font tebal seperti Inter/Outfit.
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {state.theme === 'retro-cartoon' && (
+                <div className="space-y-3">
+                  <h2 className="text-white font-black uppercase text-[11px] tracking-widest flex items-center gap-2"><Sparkles className="w-4 h-4 text-amber-300" /> Retro Cartoon</h2>
+                  <div className="space-y-3 bg-white/5 border border-white/10 rounded-2xl p-3">
+                    <label className="block">
+                      <span className="text-[11px] font-bold text-gray-300">Font Kartun</span>
+                      <select value={state.retroFont} onChange={e => update('retroFont', e.target.value)} className="mt-1 w-full h-9 bg-black/40 border border-white/10 rounded-xl px-3 text-sm text-white">
+                        <option value="Lilita One" className="bg-white text-zinc-900">Lilita One (Retro Bold)</option>
+                        <option value="Titan One" className="bg-white text-zinc-900">Titan One (Chunky)</option>
+                        <option value="Fredoka" className="bg-white text-zinc-900">Fredoka (Smooth Round)</option>
+                      </select>
+                    </label>
+                    <label className="block">
+                      <span className="text-[11px] font-bold text-gray-300">Latar Belakang</span>
+                      <select value={state.retroBackdrop} onChange={e => update('retroBackdrop', e.target.value)} className="mt-1 w-full h-9 bg-black/40 border border-white/10 rounded-xl px-3 text-sm text-white">
+                        <option value="none" className="bg-white text-zinc-900">Transparan (OBS)</option>
+                        <option value="retro-desert" className="bg-white text-zinc-900">Retro Desert (Referensi)</option>
+                        <option value="sunset" className="bg-white text-zinc-900">Sunset Drive</option>
+                        <option value="dark-studio" className="bg-white text-zinc-900">Dark Studio</option>
+                        <option value="green-screen" className="bg-white text-zinc-900">Green Screen (Chroma)</option>
+                      </select>
+                    </label>
+
+                    <div className="space-y-1">
+                      <div className="flex justify-between text-[11px] font-bold text-gray-300">
+                        <span>Kecepatan Muncul Kata</span>
+                        <span className="font-mono text-amber-300">{state.retroSpeed}ms</span>
+                      </div>
+                      <input type="range" min={80} max={450} step={10} value={state.retroSpeed} onChange={e => update('retroSpeed', parseInt(e.target.value))} className="w-full accent-amber-300 cursor-pointer" />
+                      <p className="text-[10px] leading-snug text-gray-500">Kalau lirik punya timing per kata (word-sync), kemunculan kata otomatis mengikuti waktu lagu. Slider ini dipakai untuk lirik tanpa timing.</p>
+                    </div>
+
+                    <div className="space-y-1">
+                      <div className="flex justify-between text-[11px] font-bold text-gray-300">
+                        <span>Gelombang Naik-Turun</span>
+                        <span className="font-mono text-amber-300">{state.retroBob === 0 ? 'Off' : `${state.retroBob}%`}</span>
+                      </div>
+                      <input type="range" min={0} max={200} step={10} value={state.retroBob} onChange={e => update('retroBob', parseInt(e.target.value))} className="w-full accent-amber-300 cursor-pointer" />
+                    </div>
+
+                    <div className="space-y-1">
+                      <div className="flex justify-between text-[11px] font-bold text-gray-300">
+                        <span>Rotate / Sway Teks</span>
+                        <span className="font-mono text-amber-300">{state.retroSway === 0 ? 'Off' : `${state.retroSway}%`}</span>
+                      </div>
+                      <input type="range" min={0} max={200} step={10} value={state.retroSway} onChange={e => update('retroSway', parseInt(e.target.value))} className="w-full accent-amber-300 cursor-pointer" />
+                    </div>
+
+                    <Toggle label="Sparkle Bintang" desc="Kilauan bintang 4 sudut di sekitar lirik." checked={state.retroSparkles} onChange={v => update('retroSparkles', v)} />
+                    <Toggle label="Huruf Kapital" desc="Ubah semua lirik jadi uppercase ala kartun retro." checked={state.retroUppercase} onChange={v => update('retroUppercase', v)} />
+                    <Toggle label="Pecah per Huruf" desc="Campur animasi per kata dan per huruf secara acak." checked={state.retroCharSplit} onChange={v => update('retroCharSplit', v)} />
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <label className="block"><span className="text-[11px] font-bold text-gray-300">Warna Teks</span><input type="color" value={state.retroTextColor} onChange={e => update('retroTextColor', e.target.value)} className="mt-1 w-full h-9 bg-black/40 border border-white/10 rounded-xl p-1" /></label>
+                      <label className="block"><span className="text-[11px] font-bold text-gray-300">Warna Outline</span><input type="color" value={state.retroOutlineColor} onChange={e => update('retroOutlineColor', e.target.value)} className="mt-1 w-full h-9 bg-black/40 border border-white/10 rounded-xl p-1" /></label>
+                    </div>
+
+                    <div className="text-[10px] text-gray-500 bg-black/30 rounded-xl p-2 border border-white/5">
+                      Default transparan untuk OBS. Efek 3D, outline, dan animasi tetap bekerja di atas background apa pun. Pilih salah satu backdrop kalau ingin tampil sebagai panel penuh.
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {state.theme === 'kinetic-scenes' && (
+                <div className="space-y-3">
+                  <h2 className="text-white font-black uppercase text-[11px] tracking-widest flex items-center gap-2"><Sparkles className="w-4 h-4 text-lime-300" /> 2D Motion Graphics</h2>
+                  <div className="space-y-3 bg-white/5 border border-white/10 rounded-2xl p-3">
+                    <label className="block">
+                      <span className="text-[11px] font-bold text-gray-300">Gaya Font</span>
+                      <select value={state.kineticFont} onChange={e => update('kineticFont', e.target.value)} className="mt-1 w-full h-9 bg-black/40 border border-white/10 rounded-xl px-3 text-sm text-white">
+                        <option value="Bowlby One SC" className="bg-white text-zinc-900">Bowlby One SC (Chunky Block)</option>
+                        <option value="Archivo Black" className="bg-white text-zinc-900">Archivo Black (Heavy)</option>
+                        <option value="Luckiest Guy" className="bg-white text-zinc-900">Luckiest Guy (Cartoon)</option>
+                        <option value="Rubik Bubbles" className="bg-white text-zinc-900">Rubik Bubbles (Playful)</option>
+                      </select>
+                    </label>
+
+                    <label className="block">
+                      <span className="text-[11px] font-bold text-gray-300">Palet Warna</span>
+                      <select value={state.kineticPalette} onChange={e => update('kineticPalette', e.target.value)} className="mt-1 w-full h-9 bg-black/40 border border-white/10 rounded-xl px-3 text-sm text-white">
+                        <option value="auto" className="bg-white text-zinc-900">Auto - ikuti scene (referensi)</option>
+                        <option value="transparent" className="bg-white text-zinc-900">Transparan (OBS)</option>
+                        <option value="coral" className="bg-white text-zinc-900">Coral Red</option>
+                        <option value="mustard" className="bg-white text-zinc-900">Mustard Yellow</option>
+                        <option value="mint" className="bg-white text-zinc-900">Mint Teal</option>
+                        <option value="green" className="bg-white text-zinc-900">Green Screen (Chroma)</option>
+                      </select>
+                    </label>
+
+                    <label className="block">
+                      <span className="text-[11px] font-bold text-gray-300">Scene</span>
+                      <select value={state.kineticScene} onChange={e => update('kineticScene', e.target.value)} className="mt-1 w-full h-9 bg-black/40 border border-white/10 rounded-xl px-3 text-sm text-white">
+                        <option value="auto" className="bg-white text-zinc-900">Auto - bergiliran tiap baris</option>
+                        <option value="0" className="bg-white text-zinc-900">Style 1 - Pop Color</option>
+                        <option value="1" className="bg-white text-zinc-900">Style 2 - Slide Accent</option>
+                        <option value="2" className="bg-white text-zinc-900">Style 3 - Push Focus</option>
+                        <option value="3" className="bg-white text-zinc-900">Style 4 - Tilt Alternate</option>
+                        <option value="4" className="bg-white text-zinc-900">Style 5 - Mirror Slide</option>
+                      </select>
+                    </label>
+
+                    <div className="space-y-1">
+                      <div className="flex justify-between text-[11px] font-bold text-gray-300">
+                        <span>Kecepatan Animasi</span>
+                        <span className="font-mono text-lime-300">{(state.kineticSpeed / 100).toFixed(1)}x</span>
+                      </div>
+                      <input type="range" min={60} max={160} step={10} value={state.kineticSpeed} onChange={e => update('kineticSpeed', parseInt(e.target.value))} className="w-full accent-lime-300 cursor-pointer" />
+                      <p className="text-[10px] leading-snug text-gray-500">Kalau lirik punya timing per kata (word-sync), kemunculan kata otomatis mengikuti waktu lagu. Slider ini dipakai untuk lirik tanpa timing.</p>
+                    </div>
+
+                    <Toggle label="Sapuan Kuas" desc="Aksen brush stroke melingkar yang digambar tiap ganti baris." checked={state.kineticBrush} onChange={v => update('kineticBrush', v)} />
+                    <Toggle label="Huruf Kapital" desc="Ubah semua lirik jadi uppercase ala motion graphics." checked={state.kineticUppercase} onChange={v => update('kineticUppercase', v)} />
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <label className="block"><span className="text-[11px] font-bold text-gray-300">Warna Teks</span><input type="color" value={state.kineticTextColor} onChange={e => update('kineticTextColor', e.target.value)} className="mt-1 w-full h-9 bg-black/40 border border-white/10 rounded-xl p-1" /></label>
+                      <label className="block"><span className="text-[11px] font-bold text-gray-300">Warna Aksen</span><input type="color" value={state.kineticAccentColor} onChange={e => update('kineticAccentColor', e.target.value)} className="mt-1 w-full h-9 bg-black/40 border border-white/10 rounded-xl p-1" /></label>
+                    </div>
+
+                    <div className="text-[10px] text-gray-500 bg-black/30 rounded-xl p-2 border border-white/5">
+                      Semua 5 scene referensi (blok diputar, teks besar, tangga miring) digabung jadi satu tema dan bergiliran tiap baris lirik. Mode Auto memakai warna scene asli; pilih Transparan untuk overlay OBS tanpa background.
                     </div>
                   </div>
                 </div>

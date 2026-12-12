@@ -1,0 +1,120 @@
+/* Retro Cartoon - kinetic lyric typography (per kata / per huruf) */
+
+.retro-cartoon-word-bob {
+  display: inline-block;
+  animation: retroWordWaveBob var(--rb-bob-speed, 1.8s) ease-in-out infinite;
+  animation-delay: var(--rb-bob-delay, 0s);
+  will-change: transform;
+}
+
+.retro-cartoon-word {
+  display: inline-block;
+  color: var(--rb-fill, #fbfaf5);
+  -webkit-text-stroke: 0.14em var(--rb-outline, #2b231d);
+  paint-order: stroke fill;
+  /* Tanpa drop shadow hitam - hanya outline tebal ala kartun. */
+  transform-origin: var(--rb-origin, center bottom);
+  opacity: 0;
+  animation-name: var(--rb-enter, retroWordPopBottom);
+  animation-duration: var(--rb-duration, 0.62s);
+  animation-timing-function: cubic-bezier(0.34, 1.75, 0.64, 1);
+  animation-fill-mode: forwards;
+  animation-delay: var(--rb-delay, 0s);
+  letter-spacing: -0.01em;
+  will-change: transform, opacity;
+}
+
+/* Kata yang sudah lewat (mis. saat widget dibuka di tengah baris) tampil
+   langsung tanpa animasi masuk, tapi tetap bergoyang. */
+.retro-cartoon-word-static {
+  display: inline-block;
+  color: var(--rb-fill, #fbfaf5);
+  -webkit-text-stroke: 0.14em var(--rb-outline, #2b231d);
+  paint-order: stroke fill;
+  letter-spacing: -0.01em;
+}
+
+.retro-cartoon-stage {
+  animation: retroWholeSway var(--rb-sway-speed, 3.2s) ease-in-out infinite;
+  will-change: transform;
+}
+
+.retro-cartoon-sparkle {
+  position: absolute;
+  pointer-events: none;
+  animation: retroSparkleTwinkle var(--rb-twinkle-dur, 2.2s) ease-in-out infinite;
+  animation-delay: var(--rb-twinkle-delay, 0s);
+}
+
+.retro-cartoon-context-line {
+  color: var(--rb-fill, #fbfaf5);
+  -webkit-text-stroke: 0.045em var(--rb-outline, #2b231d);
+  paint-order: stroke fill;
+  text-shadow: 0 0.05em 0 var(--rb-outline, #2b231d);
+  line-height: 1.08;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+@keyframes retroWordWaveBob {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(calc(-1 * var(--rb-bob-dist, 12px))); }
+}
+
+@keyframes retroWordPopBottom {
+  0% { opacity: 0; transform: scale(0.15, 0) translateY(0.55em) rotate(-5deg); }
+  52% { opacity: 1; transform: scale(1.16, 1.28) translateY(-0.08em) rotate(2.5deg); }
+  78% { opacity: 1; transform: scale(0.96, 0.94) translateY(0.02em) rotate(-1deg); }
+  100% { opacity: 1; transform: scale(1, 1) translateY(0) rotate(0deg); }
+}
+
+@keyframes retroWordPopCenter {
+  0% { opacity: 0; transform: scale(0) rotate(6deg); }
+  55% { opacity: 1; transform: scale(1.26) rotate(-3deg); }
+  80% { opacity: 1; transform: scale(0.94) rotate(1.5deg); }
+  100% { opacity: 1; transform: scale(1) rotate(0deg); }
+}
+
+@keyframes retroWordDropSlam {
+  0% { opacity: 0; transform: translateY(-0.85em) scale(1.25, 0.7) rotate(6deg); }
+  60% { opacity: 1; transform: translateY(0.12em) scale(0.9, 1.16) rotate(-3deg); }
+  82% { opacity: 1; transform: translateY(-0.04em) scale(1.04, 0.96) rotate(1.5deg); }
+  100% { opacity: 1; transform: translateY(0) scale(1, 1) rotate(0deg); }
+}
+
+@keyframes retroWordSpinTwist {
+  0% { opacity: 0; transform: scale(0.1) rotate(-35deg) translateY(0.25em); }
+  65% { opacity: 1; transform: scale(1.2) rotate(8deg) translateY(-0.06em); }
+  85% { opacity: 1; transform: scale(0.95) rotate(-3deg) translateY(0); }
+  100% { opacity: 1; transform: scale(1) rotate(0deg) translateY(0); }
+}
+
+@keyframes retroWordElasticStretch {
+  0% { opacity: 0; transform: scale(0.3, 2) translateY(0.6em); }
+  55% { opacity: 1; transform: scale(1.25, 0.75) translateY(-0.08em); }
+  78% { opacity: 1; transform: scale(0.93, 1.1) translateY(0.03em); }
+  100% { opacity: 1; transform: scale(1, 1) translateY(0); }
+}
+
+@keyframes retroWordSideWhip {
+  0% { opacity: 0; transform: translateX(-0.9em) skewX(-24deg) scale(0.65); }
+  60% { opacity: 1; transform: translateX(0.12em) skewX(10deg) scale(1.15); }
+  82% { opacity: 1; transform: translateX(-0.04em) skewX(-3deg) scale(0.97); }
+  100% { opacity: 1; transform: translateX(0) skewX(0deg) scale(1); }
+}
+
+@keyframes retroWholeSway {
+  0%, 100% { transform: rotate(calc(-1 * var(--rb-rotate, 3.5deg))); }
+  50% { transform: rotate(var(--rb-rotate, 3.5deg)); }
+}
+
+@keyframes retroSparkleTwinkle {
+  0%, 100% { transform: scale(0.4) rotate(0deg); opacity: 0.35; }
+  50% { transform: scale(1.15) rotate(25deg); opacity: 1; }
+}
+
+/* Jangan crop teks: overshoot animasi & sway tetap kelihatan penuh. */
+.theme-retro-cartoon,
+.theme-retro-cartoon #main-wrapper {
+  overflow: visible !important;
+}

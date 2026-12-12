@@ -1,0 +1,155 @@
+/* 2D Motion Graphics - kinetic typography scenes */
+
+.motion-pop,
+.motion-slide,
+.motion-push,
+.motion-drop {
+  opacity: 0;
+  animation-fill-mode: forwards;
+  animation-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1);
+  will-change: transform, opacity;
+}
+
+.motion-pop {
+  animation-name: motionPopIn;
+  animation-duration: var(--motion-dur-pop, 0.44s);
+}
+
+.motion-slide {
+  animation-name: motionSlideRight;
+  animation-duration: var(--motion-dur-slide, 0.46s);
+  animation-timing-function: cubic-bezier(0.22, 1.35, 0.36, 1);
+}
+
+.motion-push {
+  animation-name: motionPushUp;
+  animation-duration: var(--motion-dur-push, 0.42s);
+}
+
+.motion-drop {
+  animation-name: motionDropDown;
+  animation-duration: var(--motion-dur-drop, 0.44s);
+}
+
+.motion-stage-alive {
+  animation: motionStageFloat 3.6s ease-in-out infinite;
+  will-change: transform;
+}
+
+.motion-lift {
+  animation-name: motionLift;
+  animation-duration: var(--motion-dur-lift, 0.35s);
+  animation-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1);
+  animation-fill-mode: forwards;
+}
+
+.motion-brush-path {
+  stroke-dasharray: 480;
+  stroke-dashoffset: 480;
+  animation-name: motionDrawBrush;
+  animation-duration: var(--motion-dur-brush, 0.68s);
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  animation-fill-mode: forwards;
+}
+
+@keyframes motionPopIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.12) translateY(28px) rotate(var(--tilt-start, -6deg));
+  }
+  58% {
+    opacity: 1;
+    transform: scale(1.13, 0.94) translateY(-4px) rotate(var(--tilt-peak, 3deg));
+  }
+  80% {
+    opacity: 1;
+    transform: scale(0.96, 1.03) translateY(1px) rotate(calc(var(--tilt-end, 0deg) - 1deg));
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1, 1) translateY(0) rotate(var(--tilt-end, 0deg));
+  }
+}
+
+@keyframes motionSlideRight {
+  0% {
+    opacity: 0;
+    transform: translateX(110px) skewX(-18deg) scale(0.82) rotate(var(--tilt-start, 4deg));
+  }
+  66% {
+    opacity: 1;
+    transform: translateX(-9px) skewX(5deg) scale(1.04) rotate(var(--tilt-peak, -2deg));
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) skewX(0deg) scale(1) rotate(var(--tilt-end, 0deg));
+  }
+}
+
+@keyframes motionPushUp {
+  0% {
+    opacity: 0;
+    transform: translateY(48px) scale(0.72, 1.18) rotate(var(--tilt-start, 5deg));
+  }
+  62% {
+    opacity: 1;
+    transform: translateY(-5px) scale(1.06, 0.94) rotate(var(--tilt-peak, -2.5deg));
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1, 1) rotate(var(--tilt-end, 0deg));
+  }
+}
+
+@keyframes motionDropDown {
+  0% {
+    opacity: 0;
+    transform: translateY(-78px) scale(0.85, 1.32) rotate(var(--tilt-start, -5deg));
+  }
+  62% {
+    opacity: 1;
+    transform: translateY(7px) scale(1.12, 0.88) rotate(var(--tilt-peak, 2.5deg));
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1, 1) rotate(var(--tilt-end, 0deg));
+  }
+}
+
+@keyframes motionStageFloat {
+  0%, 100% {
+    transform: translate3d(0px, 0px, 0) rotate(0deg);
+  }
+  33% {
+    transform: translate3d(2px, -4px, 0) rotate(0.45deg);
+  }
+  66% {
+    transform: translate3d(-2px, 3px, 0) rotate(-0.4deg);
+  }
+}
+
+@keyframes motionLift {
+  0% {
+    transform: translateY(0);
+  }
+  100% {
+    transform: translateY(-10px);
+  }
+}
+
+@keyframes motionDrawBrush {
+  0% {
+    stroke-dashoffset: 480;
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  75% {
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: -220;
+    opacity: 0;
+  }
+}

@@ -100,7 +100,8 @@ const LYRICS_THEMES: [string, string][] = [
   ['compact', 'Compact'], ['compact-inverted', 'Compact (Inverted)'], ['simple', 'Simple'],
   ['classic', 'Classic'], ['card', 'Card'], ['album-art', 'Album Art'], ['vinyl', 'Vinyl'],
   ['color-palette', 'Color Palette'], ['plain', 'Plain'], ['brutalist', 'Brutalist'],
-  ['apple-wipe', 'Apple Music - Karaoke Wipe'],
+  ['apple-wipe', 'Apple Music - Karaoke Wipe'], ['retro-cartoon', 'Retro Cartoon - Kinetic Typography'],
+  ['kinetic-scenes', '2D Motion Graphics - Kinetic Scenes'],
 ];
 
 const MUSIC_THEMES: [string, string][] = [
