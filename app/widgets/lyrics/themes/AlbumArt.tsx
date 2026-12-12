@@ -4,7 +4,7 @@ import './AlbumArt.css';
 function LyricsLines({ lyrics, activeIndex, plainLyrics, lyricsAlign, lyricsFontSize, maxLyricsLines, accent, lyricsTextColor }: Pick<LyricsThemeProps,'lyrics'|'activeIndex'|'plainLyrics'|'lyricsAlign'|'lyricsFontSize'|'maxLyricsLines'|'accent'|'lyricsTextColor'>) {
   const alignCls = lyricsAlign === 'center' ? 'text-center' : lyricsAlign === 'right' ? 'text-right' : 'text-left';
   if (!lyrics.length) {
-    if (!plainLyrics) return <div className={`opacity-70 text-sm italic ${alignCls}`} style={{ fontSize: `${Math.max(12, lyricsFontSize - 2)}px` }}>♪ instrumental - no lyrics ♪</div>;
+    if (!plainLyrics) return null;
     return <div className={`opacity-90 leading-relaxed ${alignCls}`} style={{ fontSize: `${lyricsFontSize}px` }}>{plainLyrics.split('\n').slice(0, maxLyricsLines).join(' • ')}</div>;
   }
   const half = Math.floor(maxLyricsLines / 2);
@@ -17,7 +17,7 @@ function LyricsLines({ lyrics, activeIndex, plainLyrics, lyricsAlign, lyricsFont
       {win.map(l => {
         const idx = lyrics.indexOf(l);
         const active = idx === activeIndex;
-        return <div key={idx} className={`leading-tight transition-all drop-shadow ${active ? 'font-black' : 'opacity-60 font-medium'}`} style={{ fontSize: active ? `${lyricsFontSize+3}px` : `${lyricsFontSize}px`, color: lyricsTextColor || (active ? '#fff' : 'rgba(255,255,255,0.7)'), textShadow: active ? `0 0 10px ${accent}` : undefined }}>{l.text || '♪'}</div>;
+        return <div key={idx} className={`leading-tight transition-all drop-shadow ${active ? 'font-black' : 'opacity-60 font-medium'}`} style={{ fontSize: active ? `${lyricsFontSize+3}px` : `${lyricsFontSize}px`, color: lyricsTextColor || (active ? '#fff' : 'rgba(255,255,255,0.7)'), textShadow: active ? `0 0 10px ${accent}` : undefined }}>{l.text}</div>;
       })}
     </div>
   );

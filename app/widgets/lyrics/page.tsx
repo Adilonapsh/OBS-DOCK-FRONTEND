@@ -438,15 +438,16 @@ function LyricsSettingsInner() {
                     </label>
 
                     <label className="block">
-                      <span className="text-[11px] font-bold text-gray-300">Palet Warna</span>
+                      <span className="text-[11px] font-bold text-gray-300">Aksen Warna</span>
                       <select value={state.kineticPalette} onChange={e => update('kineticPalette', e.target.value)} className="mt-1 w-full h-9 bg-black/40 border border-white/10 rounded-xl px-3 text-sm text-white">
-                        <option value="auto" className="bg-white text-zinc-900">Auto - ikuti scene (referensi)</option>
-                        <option value="transparent" className="bg-white text-zinc-900">Transparan (OBS)</option>
-                        <option value="coral" className="bg-white text-zinc-900">Coral Red</option>
-                        <option value="mustard" className="bg-white text-zinc-900">Mustard Yellow</option>
-                        <option value="mint" className="bg-white text-zinc-900">Mint Teal</option>
-                        <option value="green" className="bg-white text-zinc-900">Green Screen (Chroma)</option>
+                        <option value="auto" className="bg-white text-zinc-900">Auto - ikuti scene</option>
+                        <option value="transparent" className="bg-white text-zinc-900">Kustom (warna teks &amp; aksen)</option>
+                        <option value="coral" className="bg-white text-zinc-900">Coral - aksen kuning</option>
+                        <option value="mustard" className="bg-white text-zinc-900">Mustard - aksen kuning</option>
+                        <option value="mint" className="bg-white text-zinc-900">Mint - aksen coral</option>
+                        <option value="green" className="bg-white text-zinc-900">Green - aksen kuning</option>
                       </select>
+                      <p className="mt-1 text-[10px] leading-snug text-gray-500">Latar tema 2D Motion Graphics selalu transparan (aman untuk OBS) dan otomatis memenuhi seluruh window.</p>
                     </label>
 
                     <label className="block">
@@ -516,7 +517,7 @@ function LyricsSettingsInner() {
                     <input type="checkbox" checked={state.lrclibEnabled} onChange={e => update('lrclibEnabled', e.target.checked)} className="w-4 h-4 accent-white shrink-0" />
                   </label>
                   <label className="block"><span className="text-[11px] font-bold text-gray-300">Visible Lines</span><select value={state.maxLyricsLines} onChange={e => update('maxLyricsLines', parseInt(e.target.value))} className="mt-1 w-full h-9 bg-black/40 border border-white/10 rounded-xl px-3 text-sm text-white"><option value={1} className="bg-white text-zinc-900">1 - current only</option><option value={2} className="bg-white text-zinc-900">2</option><option value={3} className="bg-white text-zinc-900">3 (default)</option><option value={5} className="bg-white text-zinc-900">5</option><option value={7} className="bg-white text-zinc-900">7</option></select></label>
-                  <div className="text-[10px] text-gray-500 bg-black/30 rounded-xl p-2 border border-white/5">Hanya lirik yang tampil (cover & progress dihilangkan). Active line highlight pakai accent. Jika synced tidak ada → plain lyrics. Instrumental → ♪</div>
+                  <div className="text-[10px] text-gray-500 bg-black/30 rounded-xl p-2 border border-white/5">Hanya lirik yang tampil (cover &amp; progress dihilangkan). Active line highlight pakai accent. Jika synced tidak ada → plain lyrics. Instrumental / tanpa lirik → tidak ada teks yang ditampilkan.</div>
                 </div>
               </div>
 

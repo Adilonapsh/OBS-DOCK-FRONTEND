@@ -4,7 +4,7 @@ import './Standard.css';
 function LyricsLines({ lyrics, activeIndex, plainLyrics, lyricsAlign, lyricsFontSize, maxLyricsLines, accent, lyricsTextColor }: Pick<LyricsThemeProps,'lyrics'|'activeIndex'|'plainLyrics'|'lyricsAlign'|'lyricsFontSize'|'maxLyricsLines'|'accent'|'lyricsTextColor'>) {
   const alignCls = lyricsAlign === 'center' ? 'text-center' : lyricsAlign === 'right' ? 'text-right' : 'text-left';
   if (!lyrics.length) {
-    if (!plainLyrics) return <div className={`lyrics-empty opacity-40 text-sm italic ${alignCls}`} style={{ fontSize: `${Math.max(12, lyricsFontSize - 2)}px`, color: lyricsTextColor || undefined }}>♪ instrumental - no lyrics ♪</div>;
+    if (!plainLyrics) return null;
     return <div className={`lyrics-plain opacity-80 leading-relaxed ${alignCls}`} style={{ fontSize: `${lyricsFontSize}px`, color: lyricsTextColor || undefined }}>{plainLyrics.split('\n').slice(0, maxLyricsLines).join('  •  ')}</div>;
   }
   // Halaman penuh per maxLyricsLines (bukan geser tiap baris) agar jendela stabil & tidak lompat.
@@ -18,7 +18,7 @@ function LyricsLines({ lyrics, activeIndex, plainLyrics, lyricsAlign, lyricsFont
       {win.map((l, i) => {
         const idx = start + i;
         const isActive = idx === activeIndex;
-        return <div key={idx} className={`lyrics-line lyrics-line-in leading-tight transition-[color,opacity,transform] duration-300 ${isActive ? 'font-black scale-[1.03]' : 'opacity-40 font-medium'}`} style={{ fontSize: `${lyricsFontSize}px`, color: lyricsTextColor || (isActive ? accent : undefined) }}>{l.text || '♪'}</div>;
+        return <div key={idx} className={`lyrics-line lyrics-line-in leading-tight transition-[color,opacity,transform] duration-300 ${isActive ? 'font-black scale-[1.03]' : 'opacity-40 font-medium'}`} style={{ fontSize: `${lyricsFontSize}px`, color: lyricsTextColor || (isActive ? accent : undefined) }}>{l.text}</div>;
       })}
     </div>
   );

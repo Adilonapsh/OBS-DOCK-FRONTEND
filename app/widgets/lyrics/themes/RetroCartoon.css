@@ -46,16 +46,6 @@
   animation-delay: var(--rb-twinkle-delay, 0s);
 }
 
-.retro-cartoon-context-line {
-  color: var(--rb-fill, #fbfaf5);
-  -webkit-text-stroke: 0.045em var(--rb-outline, #2b231d);
-  paint-order: stroke fill;
-  text-shadow: 0 0.05em 0 var(--rb-outline, #2b231d);
-  line-height: 1.08;
-  max-width: 100%;
-  overflow-wrap: anywhere;
-}
-
 @keyframes retroWordWaveBob {
   0%, 100% { transform: translateY(0px); }
   50% { transform: translateY(calc(-1 * var(--rb-bob-dist, 12px))); }

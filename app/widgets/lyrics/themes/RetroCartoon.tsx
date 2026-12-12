@@ -12,7 +12,7 @@ import './RetroCartoon.css';
 // - Ukuran huruf menyesuaikan jumlah baris (makin sedikit baris makin besar).
 // - Kata/huruf muncul bergantian (pop bottom, pop center, drop slam, twist,
 //   elastic, side whip) lalu bergoyang naik-turun dan seluruh teks berayun.
-// - Outline tebal + extrude 3D, sparkle 4 sudut, latar transparan untuk OBS.
+// - Outline tebal, sparkle 4 sudut, latar transparan untuk OBS.
 
 export const themeMeta = { value: 'retro-cartoon', label: 'Retro Cartoon - Kinetic Typography' } as const;
 
@@ -96,10 +96,8 @@ type VerseProps = {
   text: string;
   timings: LyricWordTiming[] | null;
   currentPos: number;
-  lineStartMs: number;
   fill: string;
   outline: string;
-  shadow: string;
   fontFamily: string;
   fontWeight: number;
   align: 'left' | 'center' | 'right';
@@ -118,10 +116,8 @@ function Verse({
   text,
   timings,
   currentPos,
-  lineStartMs,
   fill,
   outline,
-  shadow,
   fontFamily,
   fontWeight,
   align,
@@ -133,14 +129,13 @@ function Verse({
 }: VerseProps) {
   const outerRef = useRef<HTMLDivElement>(null);
   const innerRef = useRef<HTMLDivElement>(null);
-  const [scale, setScale] = useState(1);
+  const zoomRef = useRef(1);
+  const [zoom, setZoom] = useState(1);
 
-  // Posisi lagu saat bait ini pertama tampil. Dipakai untuk membedakan kata
-  // yang sudah lewat (statis) dan kata yang masih akan muncul (animasi).
+  // Posisi lagu saat bait ini pertama tampil. Kata yang sudah lewat jauh
+  // (mis. widget dibuka di tengah baris) langsung tampil statis; kata yang
+  // belum waktunya tetap disembunyikan sampai timestamp-nya tiba.
   const [mountPos] = useState(currentPos);
-  // Bait yang sudah tampil sebelum barisnya mulai (intro): tampilkan statis
-  // agar tidak berkedip saat kata pertama jatuh tempo.
-  const mountedEarly = mountPos < lineStartMs;
 
   const words = timings ? timings.map((t) => t.text) : text.trim().split(/\s+/).filter(Boolean);
   const times = timings ? timings.map((t) => t.timeMs) : null;
@@ -148,17 +143,25 @@ function Verse({
   const rowCount = Math.max(1, rows.length);
   const fontSize = Math.round(clampNumber(baseSize * 2.6 * rowFactor(rowCount), 20, 130));
 
-  // Kalau satu baris kepanjangan, kecilkan bait supaya tetap muat di lebar widget.
+  // Isi SELURUH area widget: zoom = min(fit lebar, fit tinggi) dan boleh
+  // diperbesar. Sisakan margin untuk sway/bob supaya tidak ada teks ter-crop.
   useLayoutEffect(() => {
     const fit = () => {
       const outer = outerRef.current;
       const inner = innerRef.current;
       if (!outer || !inner) return;
-      const ow = outer.clientWidth;
-      const iw = inner.offsetWidth;
-      if (!ow || !iw) return;
-      const next = Math.min(1, (ow * 0.98) / iw);
-      setScale((prev) => (Math.abs(prev - next) > 0.002 ? next : prev));
+      const ow = outer.offsetWidth;
+      const oh = outer.offsetHeight;
+      const cur = zoomRef.current > 0 ? zoomRef.current : 1;
+      const rect = inner.getBoundingClientRect();
+      const iw = rect.width > 0 ? rect.width / cur : 0;
+      const ih = rect.height > 0 ? rect.height / cur : 0;
+      if (!ow || !oh || !iw || !ih) return;
+      const next = Math.max(0.05, Math.min((ow * 0.98) / iw, (oh * 0.86) / ih));
+      if (Math.abs(next - zoomRef.current) > 0.002) {
+        zoomRef.current = next;
+        setZoom(next);
+      }
     };
     fit();
     const ro = new ResizeObserver(fit);
@@ -168,7 +171,7 @@ function Verse({
   }, [text, fontSize]);
 
   if (!words.length) {
-    return <div style={{ fontSize: `${fontSize}px`, lineHeight: 1.02 }}>&nbsp;</div>;
+    return null;
   }
 
   const seed = hashString(`${text}:${words.length}`);
@@ -189,7 +192,6 @@ function Verse({
   const lineVars: CssVars = {
     '--rb-fill': fill,
     '--rb-outline': outline,
-    '--rb-shadow': shadow,
     '--rb-duration': '0.62s',
   };
 
@@ -200,7 +202,6 @@ function Verse({
   // - static : sudah lewat saat bait tampil -> langsung terlihat.
   const unitMode = (startMs: number | null): 'delay' | 'hidden' | 'enter' | 'static' => {
     if (startMs == null) return 'delay';
-    if (mountedEarly) return 'static';
     if (currentPos < startMs) return 'hidden';
     return mountPos < startMs + LATE_ENTER_MS ? 'enter' : 'static';
   };
@@ -282,7 +283,18 @@ function Verse({
   };
 
   return (
-    <div ref={outerRef} style={{ position: 'relative', width: '100%', display: 'flex', justifyContent: justify }}>
+    <div
+      ref={outerRef}
+      style={{
+        position: 'relative',
+        width: '100%',
+        height: '100%',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: justify,
+        overflow: 'visible',
+      }}
+    >
       <div
         ref={innerRef}
         style={{
@@ -298,7 +310,7 @@ function Verse({
           lineHeight: 1.02,
           letterSpacing: '0.01em',
           textTransform: uppercase ? 'uppercase' : 'none',
-          transform: `scale(${scale})`,
+          zoom,
           transformOrigin: align === 'left' ? 'left center' : align === 'right' ? 'right center' : 'center center',
         }}
       >
@@ -375,7 +387,6 @@ export default function RetroCartoonTheme({
       ? lyricsTextColor
       : retroTextColor || (textColor && textColor !== 'transparent' ? textColor : '#FBFAF5');
   const outline = retroOutlineColor || '#2B231D';
-  const shadow = '#231C17';
   const fontFamily = `'${retroFont || 'Lilita One'}', 'Fredoka', system-ui, sans-serif`;
   const fontWeight = retroFont === 'Fredoka' ? 700 : 400;
 
@@ -389,6 +400,11 @@ export default function RetroCartoonTheme({
     ? clampNumber(activeIndex < 0 ? 0 : activeIndex, 0, lyrics.length - 1)
     : -1;
 
+  // Sebelum baris pertama jatuh tempo (intro / instrumental) tampilkan kosong
+  // total - jangan memunculkan bait pertama lebih awal.
+  const started = lyrics.length ? activeIndex >= 0 : Boolean(plainLyrics);
+  if (!started) return null;
+
   const activeLine = safeActive >= 0 ? lyrics[safeActive] : undefined;
   const nextLineMs = safeActive >= 0 ? lyrics[safeActive + 1]?.timeMs : undefined;
   // Timestamp per kata: word-sync asli, atau sebaran merata sepanjang baris.
@@ -399,21 +415,21 @@ export default function RetroCartoonTheme({
   if (timings && timings.length) {
     verseText = timings.map((t) => t.text).join(' ');
   } else if (safeActive >= 0) {
-    verseText = lyrics[safeActive]?.text || '♪';
+    verseText = (lyrics[safeActive]?.text || '').trim();
   } else if (plainLyrics) {
     verseText = plainLyrics
       .split('\n')
       .map((line) => line.trim())
       .find(Boolean) || '';
   }
-  if (!verseText) verseText = '♪ instrumental - no lyrics ♪';
+  // Instrumental / tanpa lirik: tidak ada teks sama sekali (bukan placeholder).
 
   const stageVars: CssVars = {
     '--rb-rotate': `${(sway * 3.5).toFixed(2)}deg`,
     '--rb-sway-speed': '3.2s',
   };
 
-  const sparkles: ReactNode = retroSparkles ? (
+  const sparkles: ReactNode = retroSparkles && verseText ? (
     <div
       aria-hidden
       style={{
@@ -446,12 +462,13 @@ export default function RetroCartoonTheme({
   ) : null;
 
   return (
-    <div className="relative w-full" style={{ fontFamily }}>
+    <div className="relative w-full" style={{ fontFamily, height: '100%' }}>
       <style>{`@import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Lilita+One&family=Titan+One&display=swap');`}</style>
 
       <div
         className="relative w-full"
         style={{
+          height: '100%',
           borderRadius: backdrop ? 28 : 0,
           background: backdrop?.background,
           overflow: backdrop ? 'hidden' : 'visible',
@@ -464,23 +481,25 @@ export default function RetroCartoonTheme({
           style={{
             position: 'relative',
             zIndex: 1,
-            padding: backdrop ? '42px 34px' : '20px 16px',
+            padding: backdrop ? '42px 34px' : '10px 14px',
             width: '100%',
+            height: '100%',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
           }}
         >
           <div
             className="retro-cartoon-stage"
-            style={{ ...stageVars, position: 'relative', width: '100%', display: 'flex', justifyContent: 'center' }}
+            style={{ ...stageVars, position: 'relative', width: '100%', height: '100%', display: 'flex', justifyContent: 'center' }}
           >
             <Verse
               key={`${safeActive}-${verseText}`}
               text={verseText}
               timings={timings}
               currentPos={currentPos}
-              lineStartMs={activeLine?.timeMs ?? 0}
               fill={fill}
               outline={outline}
-              shadow={shadow}
               fontFamily={fontFamily}
               fontWeight={fontWeight}
               align={align}

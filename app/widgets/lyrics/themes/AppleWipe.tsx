@@ -115,16 +115,7 @@ export default function AppleWipeTheme({
 
   if (!lyrics.length) {
     const align = lyricsAlign === 'center' ? 'center' : lyricsAlign === 'right' ? 'right' : 'left';
-    if (!plainLyrics) {
-      return (
-        <div
-          className="w-full text-center"
-          style={{ color: withAlpha(baseColor, 0.4), fontSize: Math.max(12, fontSize - 3), fontStyle: 'italic', fontWeight: 600 }}
-        >
-          ♪ instrumental - no lyrics ♪
-        </div>
-      );
-    }
+    if (!plainLyrics) return null;
     return (
       <div
         className="w-full"
@@ -190,7 +181,7 @@ export default function AppleWipeTheme({
             const wordTimings = useWipe && line.words && line.words.length ? line.words : null;
             const lineWipe = useWipe && !wordTimings;
 
-            let content: React.ReactNode = line.text || '♪';
+            let content: React.ReactNode = line.text;
             if (wordTimings) {
               const lineEnd = line.endMs ?? lyrics[i + 1]?.timeMs ?? line.timeMs + 4000;
               content = wordTimings.map((word, wi) => {

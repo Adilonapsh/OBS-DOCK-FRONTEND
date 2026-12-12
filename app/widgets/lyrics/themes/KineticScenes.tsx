@@ -15,13 +15,15 @@ export const themeMeta = { value: 'kinetic-scenes', label: '2D Motion Graphics -
 
 type CssVars = CSSProperties & Record<`--${string}`, string | number>;
 
-type Palette = { bg: string; primary: string; secondary: string; dark: string };
+type Palette = { primary: string; secondary: string };
 
+// Warna teks/aksen per scene. Latar selalu transparan (aman untuk OBS),
+// jadi palet di sini hanya mengatur warna huruf, bukan background.
 const PALETTES: Record<string, Palette> = {
-  coral: { bg: '#f44343', primary: '#ffffff', secondary: '#ffd000', dark: '#1a1a1a' },
-  mustard: { bg: '#f8be00', primary: '#ffffff', secondary: '#0d3b4c', dark: '#0d3b4c' },
-  mint: { bg: '#74dfd0', primary: '#ffffff', secondary: '#f44343', dark: '#1e293b' },
-  green: { bg: '#00b140', primary: '#ffffff', secondary: '#ffd000', dark: '#111827' },
+  coral: { primary: '#ffffff', secondary: '#ffd000' },
+  mustard: { primary: '#ffffff', secondary: '#ffd000' },
+  mint: { primary: '#ffffff', secondary: '#ff5a5a' },
+  green: { primary: '#ffffff', secondary: '#ffd000' },
 };
 
 // Palet bawaan tiap scene persis seperti referensi (coral, mustard, mint, coral, mustard).
@@ -88,7 +90,6 @@ type PhraseProps = {
   wordTimes?: (number | null)[];
   currentPosMs: number;
   mountPosMs: number;
-  mountedEarly: boolean;
 };
 
 function Phrase({
@@ -105,7 +106,6 @@ function Phrase({
   wordTimes,
   currentPosMs,
   mountPosMs,
-  mountedEarly,
 }: PhraseProps) {
   if (!text) return null;
   const words = text.trim().split(/\s+/).filter(Boolean);
@@ -160,7 +160,7 @@ function Phrase({
         }
 
         // Belum waktunya: sembunyikan tapi tetap makan ruang (layout tidak goyang).
-        if (!mountedEarly && currentPosMs < timedMs) {
+        if (currentPosMs < timedMs) {
           return (
             <span key={`${i}-${word}`} style={{ visibility: 'hidden' }}>
               {label}
@@ -168,8 +168,8 @@ function Phrase({
           );
         }
 
-        // Sudah lewat jauh saat baris tampil (late join): langsung statis.
-        if (mountedEarly || mountPosMs >= timedMs + 900) {
+        // Sudah lewat jauh saat scene tampil (late join): langsung statis.
+        if (mountPosMs >= timedMs + 900) {
           return <span key={`${i}-${word}`}>{label}</span>;
         }
 
@@ -263,7 +263,8 @@ function VerticalBlock({ children, fitKey, heightEm = 3, widthEm = 1.9 }: FitBox
 function useSceneFit(fitKey: string, heightEm: number) {
   const outerRef = useRef<HTMLDivElement>(null);
   const innerRef = useRef<HTMLDivElement>(null);
-  const [scale, setScale] = useState(1);
+  const zoomRef = useRef(1);
+  const [zoom, setZoom] = useState(1);
 
   useLayoutEffect(() => {
     const fit = () => {
@@ -272,10 +273,19 @@ function useSceneFit(fitKey: string, heightEm: number) {
       if (!outer || !inner) return;
       const ow = outer.offsetWidth;
       const oh = outer.offsetHeight;
-      const iw = inner.offsetWidth;
-      const ih = inner.offsetHeight;
+      const cur = zoomRef.current > 0 ? zoomRef.current : 1;
+      // getBoundingClientRect ikut ter-zoom; offsetWidth/Height inner tidak.
+      // Normalisasi dengan zoom saat ini supaya ukuran natural tetap konsisten.
+      const rect = inner.getBoundingClientRect();
+      const iw = rect.width > 0 ? rect.width / cur : 0;
+      const ih = rect.height > 0 ? rect.height / cur : 0;
       if (!ow || !oh || !iw || !ih) return;
-      setScale(Math.min(1, (ow * 0.98) / iw, (oh * 0.98) / ih));
+      // Isi SELURUH kotak widget (boleh diperbesar, bukan cuma dikecilkan).
+      const next = Math.max(0.05, Math.min((ow * 0.98) / iw, (oh * 0.98) / ih));
+      if (Math.abs(next - zoomRef.current) > 0.002) {
+        zoomRef.current = next;
+        setZoom(next);
+      }
     };
     fit();
     const ro = new ResizeObserver(fit);
@@ -284,7 +294,7 @@ function useSceneFit(fitKey: string, heightEm: number) {
     return () => ro.disconnect();
   }, [fitKey, heightEm]);
 
-  return { outerRef, innerRef, scale };
+  return { outerRef, innerRef, zoom };
 }
 
 type SceneProps = {
@@ -297,7 +307,6 @@ type SceneProps = {
   glow?: string;
   timings: LyricWordTiming[] | null;
   currentPosMs: number;
-  lineStartMs: number;
 };
 
 type PhraseOptions = {
@@ -318,16 +327,14 @@ function Scene({
   glow,
   timings,
   currentPosMs,
-  lineStartMs,
 }: SceneProps) {
   const words = text.trim().split(/\s+/).filter(Boolean);
-  const { outerRef, innerRef, scale } = useSceneFit(`${scene}:${text}:${palette.bg}`, 3.4);
+  const { outerRef, innerRef, zoom } = useSceneFit(`${scene}:${text}:${palette.primary}:${palette.secondary}`, 3.4);
   // Posisi saat scene ini tampil - kata yang sudah lewat tampil statis.
   const [mountPosMs] = useState(currentPosMs);
   if (!words.length) return null;
 
   const times = timings && timings.length === words.length ? timings.map((t) => t.timeMs) : null;
-  const mountedEarly = mountPosMs < lineStartMs;
 
   const primary = palette.primary;
   const secondary = palette.secondary;
@@ -340,7 +347,6 @@ function Scene({
       wordTimes={group.times}
       currentPosMs={currentPosMs}
       mountPosMs={mountPosMs}
-      mountedEarly={mountedEarly}
       sizeEm={opts.sizeEm}
       color={opts.color}
       weight={weight}
@@ -472,14 +478,14 @@ function Scene({
       ref={outerRef}
       style={{
         width: '100%',
-        height: '3.4em',
+        height: '100%',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
         overflow: 'hidden',
       }}
     >
-      <div ref={innerRef} style={{ transform: `scale(${scale})`, transformOrigin: 'center center', display: 'inline-flex' }}>
+      <div ref={innerRef} style={{ zoom, transformOrigin: 'center center', display: 'inline-flex' }}>
         {layout}
       </div>
     </div>
@@ -540,6 +546,10 @@ export default function KineticScenesTheme({
 }: LyricsThemeProps) {
   const fixedScene = kineticScene !== 'auto' ? clampNumber(parseInt(kineticScene, 10) || 0, 0, 4) : null;
   const safeActive = lyrics.length ? clampNumber(activeIndex < 0 ? 0 : activeIndex, 0, lyrics.length - 1) : -1;
+  // Sebelum baris pertama jatuh tempo (intro / instrumental) tampilkan kosong
+  // total - jangan memunculkan scene pertama lebih awal.
+  const started = lyrics.length ? activeIndex >= 0 : Boolean(plainLyrics);
+  if (!started) return null;
   const scene = fixedScene ?? (safeActive >= 0 ? safeActive % 5 : 0);
 
   const activeLine = safeActive >= 0 ? lyrics[safeActive] : undefined;
@@ -549,12 +559,9 @@ export default function KineticScenesTheme({
 
   const paletteKey = kineticPalette === 'auto' ? SCENE_PALETTES[scene] : kineticPalette;
   const palette = PALETTES[paletteKey] || null;
-  const isTransparent = !palette;
   const colors: Palette = palette || {
-    bg: 'transparent',
     primary: kineticTextColor || '#ffffff',
     secondary: kineticAccentColor || '#ffd000',
-    dark: '#111111',
   };
 
   const speed = clampNumber((Number(kineticSpeed) || 100) / 100, 0.6, 1.6);
@@ -568,21 +575,22 @@ export default function KineticScenesTheme({
   if (timings && timings.length) {
     activeText = timings.map((t) => t.text).join(' ');
   } else if (lyrics.length) {
-    activeText = lyrics[safeActive]?.text || '♪';
+    activeText = (lyrics[safeActive]?.text || '').trim();
   } else if (plainLyrics) {
     activeText = plainLyrics.split('\n').map((line) => line.trim()).find(Boolean) || '';
   }
-  const sceneText = activeText || '♪ instrumental - no lyrics ♪';
+  // Instrumental / tanpa lirik: tidak ada teks sama sekali (bukan placeholder).
+  const sceneText = activeText;
 
   return (
     <div
       style={{
         width: '100%',
+        height: '100%',
         fontFamily,
         position: 'relative',
         overflow: 'hidden',
-        borderRadius: isTransparent ? 0 : 24,
-        background: isTransparent ? 'transparent' : colors.bg,
+        background: 'transparent',
       }}
     >
       <style>{`@import url('https://fonts.googleapis.com/css2?family=Archivo+Black&family=Bowlby+One+SC&family=Luckiest+Guy&family=Rubik+Bubbles&display=swap');`}</style>
@@ -590,11 +598,11 @@ export default function KineticScenesTheme({
       <div
         style={{
           position: 'relative',
-          padding: isTransparent ? '10px 4px' : '22px 20px',
-          minHeight: Math.round(baseSize * 3.2),
+          width: '100%',
+          height: '100%',
         }}
       >
-        {kineticBrush && <Brush key={`brush-${safeActive}-${scene}`} color={colors.secondary} />}
+        {kineticBrush && sceneText ? <Brush key={`brush-${safeActive}-${scene}`} color={colors.secondary} /> : null}
 
         <div
           className="motion-stage-alive"
@@ -605,12 +613,12 @@ export default function KineticScenesTheme({
             alignItems: 'center',
             justifyContent: 'center',
             width: '100%',
-            minHeight: Math.round(baseSize * 3),
+            height: '100%',
             fontSize: `${baseSize}px`,
             color: colors.primary,
           }}
         >
-          <div key={`${safeActive}-${scene}-${sceneText}`} style={{ width: '100%' }}>
+          <div key={`${safeActive}-${scene}-${sceneText}`} style={{ width: '100%', height: '100%' }}>
             <Scene
               scene={scene}
               text={sceneText}
@@ -621,7 +629,6 @@ export default function KineticScenesTheme({
               glow={glow}
               timings={timings}
               currentPosMs={currentPos}
-              lineStartMs={activeLine?.timeMs ?? 0}
             />
           </div>
         </div>

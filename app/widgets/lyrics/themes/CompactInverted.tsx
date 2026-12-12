@@ -4,7 +4,7 @@ import './CompactInverted.css';
 function LyricsLines({ lyrics, activeIndex, plainLyrics, lyricsAlign, lyricsFontSize, maxLyricsLines, accent, lyricsTextColor }: Pick<LyricsThemeProps,'lyrics'|'activeIndex'|'plainLyrics'|'lyricsAlign'|'lyricsFontSize'|'maxLyricsLines'|'accent'|'lyricsTextColor'>) {
   const alignCls = lyricsAlign === 'center' ? 'text-center' : lyricsAlign === 'right' ? 'text-right' : 'text-left';
   if (!lyrics.length) {
-    if (!plainLyrics) return <div className={`opacity-40 text-sm italic ${alignCls}`} style={{ fontSize: `${Math.max(11, lyricsFontSize - 3)}px` }}>♪ no lyrics ♪</div>;
+    if (!plainLyrics) return null;
     return <div className={`opacity-70 leading-tight ${alignCls}`} style={{ fontSize: `${lyricsFontSize-1}px` }}>{plainLyrics.split('\n').slice(0, maxLyricsLines).join(' • ')}</div>;
   }
   const half = Math.floor(maxLyricsLines / 2);
@@ -17,7 +17,7 @@ function LyricsLines({ lyrics, activeIndex, plainLyrics, lyricsAlign, lyricsFont
       {win.map(l => {
         const idx = lyrics.indexOf(l);
         const active = idx === activeIndex;
-        return <div key={idx} className={`leading-tight transition-all ${active ? 'font-bold' : 'opacity-40'}`} style={{ fontSize: active ? `${lyricsFontSize}px` : `${lyricsFontSize-3}px`, color: lyricsTextColor || (active ? accent : undefined) }}>{l.text || '♪'}</div>;
+        return <div key={idx} className={`leading-tight transition-all ${active ? 'font-bold' : 'opacity-40'}`} style={{ fontSize: active ? `${lyricsFontSize}px` : `${lyricsFontSize-3}px`, color: lyricsTextColor || (active ? accent : undefined) }}>{l.text}</div>;
       })}
     </div>
   );

@@ -27,18 +27,7 @@ function LyricsLines({
   const fontStyle = isItalic ? 'italic' : 'normal';
   const textTransform = isUppercase ? 'uppercase' : 'none';
   if (!lyrics.length) {
-    if (!plainLyrics)
-      return (
-        <div
-          className={`inline-flex items-center justify-center gap-2 border-[3px] px-3 py-2 ${alignCls}`}
-          style={{ fontSize: `${Math.max(12, lyricsFontSize - 2)}px`, background: bubbleBg, borderColor, boxShadow: `4px 4px 0 ${borderColor}` }}
-        >
-          <span className="w-2 h-2 border shrink-0" style={{ background: safeAccent, borderColor }} />
-          <span className="font-black tracking-widest text-sm" style={{ color: txtColor, opacity: 0.6, fontStyle, textTransform }}>
-            ♪ instrumental - no lyrics ♪
-          </span>
-        </div>
-      );
+    if (!plainLyrics) return null;
     return (
       <div className={`relative border-[3px] px-4 py-3 ${alignCls}`} style={{ background: bubbleBg, borderColor, boxShadow: `4px 4px 0 ${borderColor}` }}>
         <div
@@ -88,7 +77,7 @@ function LyricsLines({
               </span>
             )}
             <span style={{ textTransform, fontStyle, letterSpacing: isActive ? '-0.02em' : '0.02em' }}>
-              {l.text || '♪'}
+              {l.text}
             </span>
             {isActive && (
               <span className="ml-2 inline-flex px-1.5 py-0.5 text-[8px] font-black uppercase tracking-widest border align-middle" style={{ background: bubbleBg, color: txtColor, borderColor }}>
