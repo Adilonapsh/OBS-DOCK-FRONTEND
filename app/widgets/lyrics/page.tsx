@@ -498,7 +498,7 @@ function LyricsSettingsInner() {
                   </label>
                   {state.source === 'music' ? (
                     <div className="text-[10px] text-gray-500 bg-black/30 rounded-xl p-2 border border-white/5">
-                      Widget ini ikut lagu yang sedang diputar di Music Request. Room key otomatis memakai private key widget ini, bukan room global. Kalau private key kosong, widget tidak connect.
+                      Widget ini ikut lagu yang sedang diputar di Music Request. Room key memakai private key widget; kalau private key kosong, widget otomatis mengikuti room yang sedang memutar lagu (termasuk room global).
                     </div>
                   ) : (
                     <div className="text-[10px] text-gray-500 bg-black/30 rounded-xl p-2 border border-white/5">

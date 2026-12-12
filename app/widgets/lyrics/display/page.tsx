@@ -334,18 +334,34 @@ function LyricsDisplayInner() {
 
   // Music Request socket: follow the current song/position in the room.
   useEffect(() => {
-    if (simulate || source !== 'music' || !musicRoomKey) return;
+    if (simulate || source !== 'music') return;
     let cancelled = false;
     const socket: Socket = io(getSocketUrl(), { transports: ['websocket', 'polling'] });
-    const room = musicRoomKey;
-    const auth = { key: musicRoomKey, privateKey: musicRoomKey, room };
+    // Samakan dengan widget Music: tanpa private key pakai room 'global',
+    // supaya overlay tetap tersambung dan waktunya ikut berjalan.
+    const room = musicRoomKey || 'global';
+    const auth = { key: musicRoomKey || room, privateKey: musicRoomKey || room, room };
+    // Tanpa private key: server mem-broadcast event tiap room ke room 'global'.
+    // Ikuti room pertama yang benar-benar punya lagu agar waktu lirik tetap
+    // sinkron walau URL overlay tidak membawa key.
+    let pickedRoom = musicRoomKey || '';
 
     const apply = (data: MusicSongUpdate) => {
       if (cancelled) return;
-      if (data?.room && data.room !== room) return;
       const q = Array.isArray(data.queue) ? data.queue : [];
       const idx = Math.max(0, Math.min(typeof data.currentIndex === 'number' ? data.currentIndex : 0, Math.max(0, q.length - 1)));
       const song = q.length ? q[idx] : null;
+      if (data?.room && !musicRoomKey) {
+        const incoming = String(data.room);
+        if (!pickedRoom || pickedRoom === 'global') {
+          if (!song) return;
+          pickedRoom = incoming;
+        } else if (incoming !== pickedRoom) {
+          return;
+        }
+      } else if (data?.room && data.room !== room) {
+        return;
+      }
       if (!song) {
         musicSongKeyRef.current = '';
         musicPlayingRef.current = false;

@@ -144,20 +144,21 @@ function Verse({
   const fontSize = Math.round(clampNumber(baseSize * 2.6 * rowFactor(rowCount), 20, 130));
 
   // Skala hanya untuk MENYUSUTKAN bait bila lebih lebar dari kotak widget.
-  // Tidak diperbesar otomatis: ukuran teks tetap wajar di window besar
-  // (800x600 dsb) dan AutoScale induk yang mengatur skala tampilan.
+  // Ukur lebar natural dengan zoom tema 1 (lewat style langsung) supaya
+  // perbandingan tidak terpengaruh zoom AutoScale induk maupun sisa zoom
+  // sebelumnya. Tidak ada pembesaran: ukuran teks tetap wajar di window besar.
   useLayoutEffect(() => {
     const fit = () => {
       const outer = outerRef.current;
       const inner = innerRef.current;
       if (!outer || !inner) return;
-      const outerRect = outer.getBoundingClientRect();
-      const ow = outerRect.width;
-      const cur = zoomRef.current > 0 ? zoomRef.current : 1;
-      const rect = inner.getBoundingClientRect();
-      const iw = rect.width > 0 ? rect.width / cur : 0;
-      if (!ow || !iw) return;
-      const next = Math.max(0.05, Math.min(1, (ow * 0.98) / iw));
+      const prevZoom = inner.style.zoom;
+      inner.style.zoom = '1';
+      const natural = inner.getBoundingClientRect().width;
+      const avail = outer.getBoundingClientRect().width;
+      inner.style.zoom = prevZoom;
+      if (!avail || !natural) return;
+      const next = Math.max(0.05, Math.min(1, (avail * 0.98) / natural));
       if (Math.abs(next - zoomRef.current) > 0.002) {
         zoomRef.current = next;
         setZoom(next);
@@ -166,8 +167,18 @@ function Verse({
     fit();
     const ro = new ResizeObserver(fit);
     if (outerRef.current) ro.observe(outerRef.current);
-    if (innerRef.current) ro.observe(innerRef.current);
-    return () => ro.disconnect();
+    window.addEventListener('resize', fit);
+    // Font Google dimuat async - ukur ulang setelah font siap / AutoScale
+    // menetapkan zoom-nya, supaya skala tidak nyangkut di ukuran awal.
+    if (typeof document !== 'undefined' && document.fonts?.ready) {
+      document.fonts.ready.then(fit).catch(() => {});
+    }
+    const timer = window.setTimeout(fit, 300);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', fit);
+      window.clearTimeout(timer);
+    };
   }, [text, fontSize]);
 
   if (!words.length) {
