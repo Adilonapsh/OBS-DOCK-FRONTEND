@@ -645,6 +645,9 @@ function MusicInner() {
       clientId: clientIdRef.current,
       action: 'next',
       songId: liveRef.current.currentId,
+      // Bedakan lagu habis natural (player ENDED) dari skip manual di dock.
+      // Backend memakai ini untuk event Streamer.bot "song ended".
+      reason: 'ended',
     });
   };
 

@@ -54,17 +54,31 @@ function formatShortDate(iso: string) {
   return d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
 
-function getMediaShare(raw: Record<string, unknown> | null): string | null {
+function getMediaUrl(raw: Record<string, unknown> | null): string | null {
   if (!raw) return null;
-  const v = (raw as any).mediaShareUrl || (raw as any).media_url || (raw as any).url || (raw as any).mediaShare || null;
-  if (v && typeof v === 'string' && v.startsWith('http')) return v;
-  // also check nested raw field
-  const nested = (raw as any).raw;
-  if (nested && typeof nested === 'object') {
-    const nv = (nested as any).mediaShareUrl || (nested as any).media_url;
-    if (nv && typeof nv === 'string' && nv.startsWith('http')) return nv;
-  }
-  return null;
+  const mediaUrl = (value: any, depth = 0): string | null => {
+    if (!value || depth > 4) return null;
+    if (typeof value === 'string') return /^https?:\/\//i.test(value) ? value : null;
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        const found = mediaUrl(item, depth + 1);
+        if (found) return found;
+      }
+      return null;
+    }
+    if (typeof value === 'object') {
+      const direct = value.mediaUrl || value.media_url || value.mediaShareUrl || value.media_share_url
+        || value.attachmentUrl || value.attachment_url || value.youtubeUrl || value.youtube_url
+        || value.url || value.link;
+      if (typeof direct === 'string' && /^https?:\/\//i.test(direct)) return direct;
+      for (const key of ['media', 'mediaShare', 'media_share', 'attachment', 'attachments', 'data', 'payload']) {
+        const found = mediaUrl(value[key], depth + 1);
+        if (found) return found;
+      }
+    }
+    return null;
+  };
+  return mediaUrl(raw) || mediaUrl((raw as any).raw);
 }
 
 function DonationsInner() {
@@ -170,6 +184,8 @@ function DonationsInner() {
       socket.emit('donation-get', { privateKey: key, key });
     });
     socket.on('donation', (data: any) => {
+      // DB hanya mencatat 1x per transaction id; repeat hanya untuk view.
+      if (data.repeat === true) return;
       const mapped: DonationLog = {
         id: data.id || data.transactionId || Math.random().toString(36),
         platform: data.platform || 'generic',
@@ -220,7 +236,7 @@ function DonationsInner() {
     gooeyToast.success('Copied');
   };
   const handleExport = () => {
-    const headers = ['Waktu', 'Platform', 'Donatur', 'Jumlah', 'Currency', 'Pesan', 'MediaShare', 'TransactionID'];
+    const headers = ['Waktu', 'Platform', 'Donatur', 'Jumlah', 'Currency', 'Pesan', 'Media', 'TransactionID'];
     const rows = filtered.map((l) => [
       formatDate(l.created_at),
       l.platform,
@@ -228,7 +244,7 @@ function DonationsInner() {
       String(l.amount),
       l.currency,
       l.message.replace(/"/g, '""'),
-      getMediaShare(l.raw) || '',
+      getMediaUrl(l.raw) || '',
       l.transaction_id || '',
     ]);
     const csv = [headers.join(','), ...rows.map((r) => r.map((c) => `"${c}"`).join(','))].join('\n');
@@ -255,6 +271,7 @@ function DonationsInner() {
           <div className="flex items-center gap-2">
             <button onClick={fetchLogs} className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 btn-secondary border rounded-xl text-[10px] font-black uppercase "><RefreshCw className={`w-3 h-3 ${loading ? 'animate-spin' : ''}`} /> Refresh</button>
             <button onClick={handleExport} className="inline-flex items-center gap-1.5 px-3 py-1.5 btn-primary rounded-xl text-[10px] font-black uppercase "><Download className="w-3 h-3" /> Export CSV</button>
+            <Link href="/widgets/donation" className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 bg-white text-black rounded-xl text-[10px] font-black uppercase"><Gift className="w-3 h-3" /> Widget Alert</Link>
             <Link href="/widgets/donation-leaderboard" className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 bg-amber-500 text-black rounded-xl text-[10px] font-black uppercase"><Trophy className="w-3 h-3" /> Leaderboard</Link>
           </div>
         </header>
@@ -316,7 +333,7 @@ function DonationsInner() {
                     <th className="px-4 py-3">Donatur</th>
                     <th className="px-4 py-3">Jumlah</th>
                     <th className="px-4 py-3 hidden md:table-cell">Pesan</th>
-                    <th className="px-4 py-3 hidden lg:table-cell">MediaShare</th>
+                    <th className="px-4 py-3 hidden lg:table-cell">Media</th>
                     <th className="px-4 py-3 hidden xl:table-cell"><span className="flex items-center gap-1"><Hash className="w-3 h-3" /> Trx</span></th>
                     <th className="px-4 py-3 text-right">Aksi</th>
                   </tr>
@@ -349,7 +366,7 @@ function DonationsInner() {
                     </tr>
                   ) : (
                     paginated.map((l) => {
-                      const media = getMediaShare(l.raw);
+                      const media = getMediaUrl(l.raw);
                       const meta = PLATFORM_META[l.platform] || PLATFORM_META.generic;
                       return (
                         <tr key={l.id} className="hover:bg-white/[0.02] transition-colors">

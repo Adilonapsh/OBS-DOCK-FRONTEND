@@ -2,13 +2,14 @@
 
 import type { CSSProperties } from 'react';
 import type { PinnedChatCardProps } from './types';
-import { KB60, pinnedTypingState, StatusBody } from './shared';
+import { KB60, PinnedAmount, PinnedMedia, pinnedTypingState, StatusBody } from './shared';
 
 export const themeMeta = { value: 'monkey', label: 'Monkey - Teks + Keyboard Mengetik' } as const;
 
 export default function MonkeyTheme({
   item,
   fontSize,
+  accent,
   showTimestamp,
   timeStr,
   fxColor,
@@ -31,6 +32,7 @@ export default function MonkeyTheme({
       {!messageOnly && (
         <div className="flex items-center gap-2">
           <span className="pin-pc-username">{item.nickname}</span>
+          <PinnedAmount value={item.amount} accent={accent} />
           {showTimestamp && <span className="text-white/40 text-[10px] font-mono shrink-0">{timeStr}</span>}
         </div>
       )}
@@ -46,6 +48,7 @@ export default function MonkeyTheme({
           </>
         )}
       </div>
+      <PinnedMedia media={item.media} accent={accent} maxHeight={180} />
       {showKeyboard && (
         <div className="w-full" style={{ '--pin-accent': fxColor } as CSSProperties}>
           <div className={`pin-kb${kbTheme === 'light' ? ' kb-light' : kbTheme === 'cyber' ? ' kb-cyber' : ''}${kbGlow ? ' glow' : ''} kb-cap-${kbCaps}`}>

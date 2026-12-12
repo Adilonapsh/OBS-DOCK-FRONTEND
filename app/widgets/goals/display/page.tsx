@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, Suspense } from 'react';
+import { useCallback, useEffect, useRef, useState, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { io, Socket } from 'socket.io-client';
 import { getSocketUrl } from '../../_shared/utils/socket';
@@ -9,6 +9,8 @@ import { loadGoogleFont } from '../../_shared/utils/font';
 import { getPositionStyle } from '../../_shared/constants/positions';
 import { AutoScale } from '../../_shared/components/AutoScale';
 import { goalThemeComponents } from '../themes/registry';
+import { useCountUp } from '../hooks/useCountUp';
+import { GOAL_SOUND_DEFAULT } from '../config';
 import { createClient } from '@/utils/supabase/client';
 
 function sumDonationRows(rows: Record<string, unknown>[]): number {
@@ -52,6 +54,12 @@ function GoalsInner() {
   const showLabel = getBoolParam(params, 'showLabel', true);
   const showCounts = getBoolParam(params, 'showCounts', true);
   const showBar = getBoolParam(params, 'showBar', true);
+  // Animasi angka naik saat target/current berubah.
+  const countUp = getBoolParam(params, 'countUp', true);
+  // Efek suara saat goal tercapai (100%).
+  const goalSoundEnabled = getBoolParam(params, 'goalSoundEnabled', true);
+  const goalSoundUrl = getStringParam(params, 'goalSoundUrl', GOAL_SOUND_DEFAULT);
+  const goalSoundVolume = Math.max(0, Math.min(100, getIntParam(params, 'goalSoundVolume', 80)));
   const brutalistBg = getStringParam(params, 'brutalistBg', '#FFFFFF');
   const brutalistTextColor = getStringParam(params, 'brutalistTextColor', '#000000');
   const brutalistBadgeBg = getStringParam(params, 'brutalistBadgeBg', '#FFFFFF');
@@ -73,6 +81,62 @@ function GoalsInner() {
   const donationLiveSum = useRef(0);
   const donationLiveTx = useRef<Set<string>>(new Set());
   const donationLogsReady = useRef(false);
+  const animatedCurrent = useCountUp(current, countUp);
+
+  // --- Suara goal tercapai ---
+  // Diputar sekali saat nilai melewati target (100%). Tidak diputar saat
+  // halaman baru dimuat/reload OBS, hanya saat benar-benar naik melewati target.
+  const goalAudioRef = useRef<HTMLAudioElement | null>(null);
+  const goalSoundRef = useRef({ enabled: goalSoundEnabled, url: goalSoundUrl, volume: goalSoundVolume });
+  goalSoundRef.current = { enabled: goalSoundEnabled, url: goalSoundUrl, volume: goalSoundVolume };
+
+  const playGoalSound = useCallback(() => {
+    const cfg = goalSoundRef.current;
+    if (!cfg.enabled || !cfg.url) return;
+    try {
+      let a = goalAudioRef.current;
+      if (!a) {
+        a = new Audio(cfg.url);
+        goalAudioRef.current = a;
+      }
+      a.currentTime = 0;
+      a.volume = Math.max(0, Math.min(1, cfg.volume / 100));
+      a.play().catch(() => {});
+    } catch { /* audio tidak tersedia / diblokir browser */ }
+  }, []);
+
+  // Preload audio sekali supaya saat goal tercapai tidak delay.
+  useEffect(() => {
+    if (typeof Audio === 'undefined') return;
+    if (!goalSoundEnabled || !goalSoundUrl) {
+      goalAudioRef.current?.pause();
+      goalAudioRef.current = null;
+      return;
+    }
+    const a = new Audio(goalSoundUrl);
+    a.volume = goalSoundVolume / 100;
+    a.preload = 'auto';
+    goalAudioRef.current = a;
+    return () => {
+      a.pause();
+      if (goalAudioRef.current === a) goalAudioRef.current = null;
+    };
+  }, [goalSoundEnabled, goalSoundUrl, goalSoundVolume]);
+
+  // `armed` mencegah suara saat load pertama (mis. OBS reload di tengah stream).
+  const goalSoundArmed = useRef(false);
+  const goalReachedRef = useRef(false);
+  useEffect(() => {
+    const t = window.setTimeout(() => { goalSoundArmed.current = true; }, 1200);
+    return () => window.clearTimeout(t);
+  }, []);
+
+  useEffect(() => {
+    const reached = current >= target;
+    const crossed = reached && !goalReachedRef.current;
+    goalReachedRef.current = reached;
+    if (crossed && goalSoundArmed.current && !simulate) playGoalSound();
+  }, [current, target, simulate, playGoalSound]);
 
   useEffect(() => loadGoogleFont(font, '400;700;900', 'goals-font'), [font]);
   useEffect(() => {
@@ -80,14 +144,14 @@ function GoalsInner() {
     if (theme === 'neonbar') loadGoogleFont('Orbitron', '700;900', 'goals-orbitron');
   }, [theme]);
 
-  // simulate increment
+  // simulate increment (boleh melewati target supaya preview >100% terlihat)
   useEffect(() => {
     if (!simulate) return;
     const t = window.setInterval(() => {
-      setCurrent((c) => Math.min(target, c + Math.floor(Math.random() * 2)));
+      setCurrent((c) => c + Math.floor(Math.random() * 2));
     }, 3000);
     return () => window.clearInterval(t);
-  }, [simulate, target]);
+  }, [simulate]);
 
   // Donation Goal: current = nominal awal + total donation logs.
   // p_before = waktu halaman dibuka, supaya donasi live yang masuk setelahnya
@@ -171,7 +235,7 @@ function GoalsInner() {
     socket.on('connect', () => { setConnected(true); socket.emit('join-room', room); });
     socket.on('disconnect', () => setConnected(false));
 
-    const inc = (n = 1) => setCurrent((c) => Math.min(target, c + n));
+    const inc = (n = 1) => setCurrent((c) => c + n);
 
     const handleFollow = (data: Record<string, unknown>) => {
       if (goalType !== 'follow') return;
@@ -225,6 +289,9 @@ function GoalsInner() {
     // Total historis diambil dari donation_logs; event ini hanya untuk update live.
     socket.on('donation', (data: Record<string, unknown>) => {
       if (goalType !== 'donation') return;
+      // Transaksi yang dikirim ulang hanya untuk view/alert (DB tetap 1x),
+      // jadi jangan menambah total goal lagi.
+      if (data.repeat === true) return;
       const d = data as { amount?: unknown };
       const amount = Math.max(0, Math.floor(Number(d.amount) || 0));
       if (amount <= 0) return;
@@ -239,7 +306,10 @@ function GoalsInner() {
     return () => { socket.disconnect(); };
   }, [privateKey, simulate, goalType, target]);
 
-  const percent = Math.min(100, Math.round((current / Math.max(1, target)) * 100));
+  const displayCurrent = countUp ? animatedCurrent : current;
+  // Persen tidak dibatasi 100: kalau goal terlampaui, angka terus naik
+  // (mis. 137%). Tema yang menampilkan bar tetap membatasi lebar visualnya.
+  const percent = Math.max(0, Math.round((displayCurrent / Math.max(1, target)) * 100));
   const Theme = goalThemeComponents[theme] || goalThemeComponents.standard;
 
   return (
@@ -252,7 +322,7 @@ function GoalsInner() {
         <AutoScale defaultBase={420} baseWidth={theme === 'minimal' ? 320 : theme === 'gamehud' ? 540 : 420}>
           <Theme
             title={title}
-            current={current}
+            current={displayCurrent}
             target={target}
             percent={percent}
             goalType={goalType}

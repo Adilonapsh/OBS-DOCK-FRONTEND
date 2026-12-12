@@ -19,7 +19,9 @@ function hexToRgb(hex: string): [number, number, number] {
 // Video diambil dari /video/banner.mp4 (file: FRONTEND/public/video/banner.mp4).
 // Tanpa file = background hitam.
 export default function NeonBar({ title, current, target, percent, font, fontSize, accent, showLabel, showCounts, showBar, completedText }: GoalThemeProps) {
-  const pct = Math.min(100, Math.max(0, Math.round(percent)));
+  // Persen boleh >100 (goal terlampaui). Bar tetap penuh, angka terus naik.
+  const rawPct = Math.max(0, Math.round(percent));
+  const visualPct = Math.min(100, rawPct);
   const [displayed, setDisplayed] = useState(0);
   const [completed, setCompleted] = useState(false);
   const displayedRef = useRef(0);
@@ -44,7 +46,7 @@ export default function NeonBar({ title, current, target, percent, font, fontSiz
     setCompleted(false);
 
     const from = displayedRef.current;
-    const dist = pct - from;
+    const dist = rawPct - from;
     const duration = Math.max(500, Math.abs(dist) * 15);
     let start: number | null = null;
 
@@ -58,9 +60,10 @@ export default function NeonBar({ title, current, target, percent, font, fontSiz
       if (p < 1) {
         rafRef.current = requestAnimationFrame(step);
       } else {
-        displayedRef.current = pct;
-        setDisplayed(pct);
-        if (pct === 100) {
+        displayedRef.current = rawPct;
+        setDisplayed(rawPct);
+        // Sekuens COMPLETED hanya saat pertama kali melewati 100%.
+        if (rawPct >= 100 && from < 100) {
           timers.current.push(window.setTimeout(() => {
             setCompleted(true);
             timers.current.push(window.setTimeout(() => setCompleted(false), 2500));
@@ -74,7 +77,7 @@ export default function NeonBar({ title, current, target, percent, font, fontSiz
       timers.current.forEach((t) => window.clearTimeout(t));
       timers.current = [];
     };
-  }, [pct]);
+  }, [rawPct]);
 
   const [gr, gg, gb] = hexToRgb(accent || '#bd93f9');
   // Font mengikuti setting user; default 'Outfit' (bawaan global) = tetap Orbitron sesuai desain
@@ -147,7 +150,7 @@ export default function NeonBar({ title, current, target, percent, font, fontSiz
           <div className="relative flex-1 h-full overflow-hidden" style={{ zIndex: 10 }}>
             <div
               className="h-full bg-white relative flex items-center overflow-hidden"
-              style={{ width: `${pct}%`, transition: 'width 0.8s cubic-bezier(0.25, 1, 0.5, 1)', borderRight: '3px solid rgba(255,255,255,0.9)', boxShadow: '5px 0 15px rgba(255,255,255,0.2)' }}
+              style={{ width: `${visualPct}%`, transition: 'width 0.8s cubic-bezier(0.25, 1, 0.5, 1)', borderRight: '3px solid rgba(255,255,255,0.9)', boxShadow: '5px 0 15px rgba(255,255,255,0.2)' }}
             >
               <span
                 className="absolute font-black whitespace-nowrap"
@@ -184,12 +187,12 @@ export default function NeonBar({ title, current, target, percent, font, fontSiz
         </div>
       ) : (
         <div className="text-center font-black text-white" style={{ fontFamily: ff, fontSize: Math.max(14, fontSize) }}>
-          {title}- {current.toLocaleString()} / {target.toLocaleString()} ({pct}%)
+          {title}- {current.toLocaleString()} / {target.toLocaleString()} ({rawPct}%)
         </div>
       )}
       {!showLabel && showCounts && showBar && (
         <div className="text-center mt-1 font-bold text-white/60" style={{ fontSize: 12 }}>
-          {current.toLocaleString()} / {target.toLocaleString()} ({pct}%)
+          {current.toLocaleString()} / {target.toLocaleString()} ({rawPct}%)
         </div>
       )}
     </div>

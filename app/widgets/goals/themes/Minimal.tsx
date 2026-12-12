@@ -13,7 +13,7 @@ export default function Minimal({ title, current, target, percent, goalType, fon
       )}
       {showBar && (
         <div className="h-1.5 bg-white/10 rounded-full overflow-hidden">
-          <div className="h-full rounded-full transition-all duration-700" style={{ width: `${percent}%`, background: accent }} />
+          <div className="h-full rounded-full transition-all duration-700" style={{ width: `${Math.min(100, Math.max(0, percent))}%`, background: accent }} />
         </div>
       )}
       <div className="text-[9px] font-bold uppercase tracking-widest" style={{ color: accent }}>{goalType} goal</div>

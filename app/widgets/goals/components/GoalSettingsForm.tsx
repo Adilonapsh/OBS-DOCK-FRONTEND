@@ -1,8 +1,9 @@
 'use client';
 
-import { Palette, Target, Type, Clock, Monitor } from 'lucide-react';
+import { Palette, Target, Type, Clock, Monitor, Volume2 } from 'lucide-react';
 import { GOALS_THEMES, GOALS_FONTS, GOAL_TYPES, GOALS_ANIMS, type GoalsSettings } from '../config';
 import { PositionPicker } from '../../_shared/components/PositionPicker';
+import { SfxPicker } from '../../_shared/components/SfxPicker';
 
 type Props = {
   state: GoalsSettings;
@@ -269,6 +270,32 @@ export function GoalSettingsForm({ state, update }: Props) {
             <label className="flex items-center justify-between p-2.5 bg-black/30 rounded-xl border border-white/5 cursor-pointer"><span className="text-[11px] font-bold text-white">Angka</span><input type="checkbox" checked={state.showCounts} onChange={(e) => update('showCounts', e.target.checked)} className="w-4 h-4 accent-white" /></label>
             <label className="flex items-center justify-between p-2.5 bg-black/30 rounded-xl border border-white/5 cursor-pointer"><span className="text-[11px] font-bold text-white">Bar</span><input type="checkbox" checked={state.showBar} onChange={(e) => update('showBar', e.target.checked)} className="w-4 h-4 accent-white" /></label>
           </div>
+          <label className="flex items-center justify-between p-2.5 bg-black/30 rounded-xl border border-white/5 cursor-pointer"><span className="text-[11px] font-bold text-white">Animasi angka naik (count-up)</span><input type="checkbox" checked={state.countUp} onChange={(e) => update('countUp', e.target.checked)} className="w-4 h-4 accent-white" /></label>
+        </div>
+      </div>
+
+      <div className="space-y-3">
+        <h2 className="text-white font-black uppercase text-[11px] tracking-widest flex items-center gap-2"><Volume2 className="w-4 h-4 text-amber-300" /> Suara Goal Tercapai</h2>
+        <div className="space-y-3 bg-white/5 border border-white/10 rounded-2xl p-3">
+          <label className="flex items-center justify-between p-2 bg-black/30 rounded-xl border border-white/5 cursor-pointer">
+            <span className="text-[11px] font-bold text-white">Pakai Suara</span>
+            <input type="checkbox" checked={state.goalSoundEnabled} onChange={(e) => update('goalSoundEnabled', e.target.checked)} className="w-4 h-4 accent-white" />
+          </label>
+          <label className="block">
+            <span className="text-[10px] font-bold text-gray-300">Sumber Suara</span>
+            <div className="mt-1"><SfxPicker value={state.goalSoundUrl || ''} onChange={(v) => update('goalSoundUrl', v)} placeholder="https://.../goal.mp3" /></div>
+          </label>
+          <label className="block">
+            <span className="text-[10px] font-bold text-gray-300">Volume - {state.goalSoundVolume}%</span>
+            <input type="range" min={0} max={100} value={state.goalSoundVolume} onChange={(e) => update('goalSoundVolume', parseInt(e.target.value) || 80)} className="mt-1 w-full accent-white" />
+          </label>
+          <button
+            onClick={() => { if (!state.goalSoundUrl) return; const a = new Audio(state.goalSoundUrl); a.volume = state.goalSoundVolume / 100; a.play().catch(() => {}); }}
+            className="w-full h-7 btn-secondary border rounded-xl text-[10px] font-black uppercase flex items-center justify-center gap-1.5"
+          >
+            <Volume2 className="w-3 h-3" /> Test Suara
+          </button>
+          <p className="text-[10px] text-gray-500">Suara diputar sekali saat angka goal melewati target (100%).</p>
         </div>
       </div>
 

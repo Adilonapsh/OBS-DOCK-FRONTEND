@@ -19,7 +19,115 @@ export function platformLogo(p?: string): string {
   if (v.includes('youtube') || v === 'yt') return '/assets/logo/youtube.png';
   if (v.includes('twitch')) return '/assets/logo/twitch.png';
   if (v.includes('kick')) return '/assets/logo/sbot.png';
+  // Platform donasi (dipakai widget Donation Alert, aman untuk Pinned juga).
+  if (v.includes('saweria')) return '/assets/logo/saweria.png';
+  if (v.includes('tiptap')) return '/assets/logo/tiptap.ico';
+  if (v.includes('trakteer')) return '/assets/logo/trakteer.png';
+  if (v.includes('bagibagi')) return '/assets/logo/bagibagi.png';
+  if (v.includes('socialbuzz') || v.includes('sociabuzz')) return '/assets/logo/sociabuzz.png';
+  if (v.includes('tako')) return '/assets/logo/tako.png';
+  if (v.includes('sibagi')) return '/assets/logo/sibagi.webp';
   return '/assets/logo/tik-tok.png';
+}
+
+function youtubeId(url: string): string | null {
+  try {
+    const u = new URL(url);
+    const host = u.hostname.replace(/^www\./, '').toLowerCase();
+    if (host === 'youtu.be') return u.pathname.split('/').filter(Boolean)[0] || null;
+    if (host.endsWith('youtube.com')) {
+      if (u.pathname === '/watch') return u.searchParams.get('v');
+      const m = u.pathname.match(/^\/(?:shorts|embed|live)\/([^/?#]+)/);
+      if (m) return m[1];
+    }
+  } catch { /* bukan URL valid */ }
+  return null;
+}
+
+// Nominal donasi di setiap tema. Hanya muncul kalau item.amount diisi
+// (Donation Alert); Pinned Chat biasa tidak terpengaruh.
+export function PinnedAmount({ value, accent, className = '', style }: {
+  value?: string;
+  accent: string;
+  className?: string;
+  style?: CSSProperties;
+}) {
+  if (!value) return null;
+  return (
+    <span
+      className={`pin-amount shrink-0 inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-black uppercase tracking-wider ${className}`}
+      style={{ background: accent, color: '#000', ...style }}
+    >
+      {value}
+    </span>
+  );
+}
+
+// Lampiran media donasi: gambar tampil langsung, video/audio bisa diputar,
+// link YouTube tampil sebagai kartu thumbnail.
+export function PinnedMedia({ media, accent, maxHeight = 220, className = '' }: {
+  media?: PinnedCardItem['media'];
+  accent: string;
+  maxHeight?: number;
+  className?: string;
+}) {
+  if (!media?.url) return null;
+  const type = String(media.type || 'link');
+  const label = media.title || 'Lampiran dari donatur';
+
+  if (type === 'image') {
+    return (
+      <a href={media.url} target="_blank" rel="noreferrer" className={`block mt-2 ${className}`}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={media.url} alt={label} loading="lazy" className="w-full object-cover rounded-xl border border-white/10 bg-black/30" style={{ maxHeight }} />
+      </a>
+    );
+  }
+
+  if (type === 'video') {
+    return (
+      <video
+        src={media.url}
+        poster={media.thumbnailUrl}
+        controls
+        playsInline
+        preload="metadata"
+        className={`w-full mt-2 rounded-xl border border-white/10 bg-black ${className}`}
+        style={{ maxHeight }}
+      />
+    );
+  }
+
+  if (type === 'audio') {
+    return (
+      <div className={`mt-2 rounded-xl border border-white/10 bg-black/40 px-2 py-1.5 ${className}`}>
+        <div className="text-[10px] font-bold text-white/70 truncate mb-1">{label}</div>
+        <audio src={media.url} controls preload="metadata" className="w-full" />
+      </div>
+    );
+  }
+
+  const yt = type === 'youtube' ? youtubeId(media.url) : null;
+  const thumb = media.thumbnailUrl || (yt ? `https://img.youtube.com/vi/${yt}/hqdefault.jpg` : undefined);
+  return (
+    <a
+      href={media.url}
+      target="_blank"
+      rel="noreferrer"
+      className={`mt-2 flex items-center gap-2 rounded-xl overflow-hidden border border-white/10 bg-black/40 hover:bg-black/60 transition-colors ${className}`}
+    >
+      {thumb ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={thumb} alt="" loading="lazy" className="w-20 h-14 object-cover shrink-0" />
+      ) : (
+        <span className="w-10 h-10 m-2 grid place-items-center rounded-lg bg-white/10 text-white text-lg shrink-0">▶</span>
+      )}
+      <span className="min-w-0 py-2 pr-3">
+        <span className="block text-[9px] font-black uppercase tracking-widest" style={{ color: accent }}>{type === 'youtube' ? 'Video donatur' : 'Lampiran'}</span>
+        <span className="block text-[11px] font-bold text-white/80 truncate">{label}</span>
+      </span>
+    </a>
+  );
 }
 
 export function pinnedBaseWidth(theme: string): number {

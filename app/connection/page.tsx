@@ -838,7 +838,7 @@ export default function ConfigPage() {
                                     };
                                     const hint = meta[plat]?.hint || 'Header: x-webhook-token';
                                     const docs = meta[plat]?.docs || '#';
-                                    const platLabel = plat.charAt(0).toUpperCase() + plat.slice(1);
+                                    const platLabel = plat === 'sibagi' ? 'SiBagi' : plat === 'socialbuzz' ? 'SocialBuzz' : plat.charAt(0).toUpperCase() + plat.slice(1);
                                     return (
                                         <div key={plat} className={`rounded-xl border p-4 space-y-3 transition-all ${isActive ? 'bg-white/[0.04] border-emerald-500/25' : cfg.enabled ? 'bg-white/[0.03] border-amber-500/30' : 'bg-black/20 border-white/10'}`}>
                                             <div className="flex items-center gap-3">

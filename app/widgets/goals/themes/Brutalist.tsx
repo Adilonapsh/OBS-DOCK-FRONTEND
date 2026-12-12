@@ -23,8 +23,9 @@ export default function Brutalist({
   brutalistUppercase = true,
   brutalistInline = false,
 }: GoalThemeProps) {
-  const labelMap: Record<string, string> = { follow: 'Followers', subs: 'Subscribers', like: 'Likes' };
-  const unit = labelMap[goalType] || 'Likes';
+  const labelMap: Record<string, string> = { follow: 'Followers', subs: 'Subscribers', like: 'Likes', donation: 'Donasi' };
+  // Jangan fallback ke "Likes" untuk tipe goal lain (mis. donation).
+  const unit = labelMap[goalType] || goalType;
   const visualPct = Math.min(Math.max(percent, 0), 100);
   const border = `4px solid ${brutalistBorderColor}`;
   const shadow = `${brutalistShadow}px ${brutalistShadow}px 0px 0px ${brutalistBorderColor}`;

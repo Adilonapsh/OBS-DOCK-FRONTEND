@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState, useRef, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Editor from '@monaco-editor/react';
-import { ArrowLeft, Copy, Check, Eye, ExternalLink, Layers, Monitor, Save, Trash2, Plus, GripVertical, EyeOff, Settings2, Menu, Type, Clock, MessageSquare, Timer, BarChart3, Share2, Pencil, X, Code2, FileCode2, Gamepad2, Trophy, Target, Disc3, Music, ScrollText, Images, Megaphone, Pin, Mic, Gift, UserPlus, QrCode, HeartPulse, Crosshair, ListChecks, RefreshCw } from 'lucide-react';
+import { ArrowLeft, Copy, Check, Eye, ExternalLink, Layers, Monitor, Save, Trash2, Plus, GripVertical, EyeOff, Settings2, Menu, Type, Clock, MessageSquare, Timer, BarChart3, Share2, Pencil, X, Code2, FileCode2, Gamepad2, Trophy, Target, Disc3, Music, ScrollText, Images, Megaphone, Pin, Mic, Gift, UserPlus, QrCode, HeartPulse, Crosshair, ListChecks, RefreshCw, Heart } from 'lucide-react';
 import { createClient } from '@/utils/supabase/client';
 import { WIDGET_CATEGORY_LABELS } from '@/lib/auth/widgets';
 import Sidebar from '../../components/Sidebar';
@@ -102,6 +102,7 @@ const LAYER_ICON: Record<TemplateLayerType, any> = {
 // Ikon per widget untuk panel "Add Widget Layer".
 const WIDGET_ICON: Record<string, any> = {
   chat: MessageSquare, pinned: Pin, speak: Mic, event: Gift, follow: UserPlus,
+  donation: Heart,
   timer: Timer, task: ListChecks, poll: BarChart3, games: Gamepad2, goals: Target,
   'donation-leaderboard': Trophy, clock: Clock, 'media-player': Disc3, lyrics: ScrollText,
   'info-slides': Images, ticker: Megaphone, 'social-rotator': Share2, 'view-counter': Eye,

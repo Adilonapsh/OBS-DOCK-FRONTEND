@@ -9,8 +9,9 @@ export default function Passion({ title, current, target, percent, goalType, fon
   const textMuted = '#6b7280';
   const visualPct = Math.min(Math.max(percent, 0), 100);
 
-  const labelMap: Record<string, string> = { follow: 'Followers', subs: 'Subscribers', like: 'Likes' };
-  const unit = labelMap[goalType] || 'Likes';
+  const labelMap: Record<string, string> = { follow: 'Followers', subs: 'Subscribers', like: 'Likes', donation: 'Donasi' };
+  // Jangan fallback ke "Likes" untuk tipe goal lain (mis. donation).
+  const unit = labelMap[goalType] || goalType;
   return (
     <div className="w-full max-w-[640px] p-2" style={{ fontFamily: `'Passion One', '${font}', sans-serif` }}>
       <div className="rounded-lg p-4 w-full" style={{ backgroundColor: bgColor, boxShadow: '0 10px 15px -3px rgba(0,0,0,0.1)' }}>

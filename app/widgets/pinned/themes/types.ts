@@ -1,8 +1,19 @@
+export type PinnedCardMedia = {
+  url: string;
+  type?: 'image' | 'video' | 'audio' | 'youtube' | 'link' | string;
+  thumbnailUrl?: string;
+  title?: string;
+};
+
 export type PinnedCardItem = {
   nickname: string;
   comment: string;
   profilePictureUrl?: string;
   platform?: string;
+  // Nominal donasi (mis. "Rp 50.000"). Hanya diisi oleh Donation Alert.
+  amount?: string;
+  // Lampiran media donasi (gambar/video/audio/link YouTube).
+  media?: PinnedCardMedia;
 };
 
 export type PinnedCardStatus = 'loading' | 'error';

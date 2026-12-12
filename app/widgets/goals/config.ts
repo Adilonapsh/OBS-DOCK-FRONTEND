@@ -26,6 +26,9 @@ export const HUD_DEFAULTS = {
 
 export const GOALS_FONTS = WIDGET_FONTS;
 
+// Suara default saat goal tercapai (100%). Bisa diganti lewat SfxPicker.
+export const GOAL_SOUND_DEFAULT = 'https://cdn.pixabay.com/download/audio/2021/08/04/audio_0625c8ad9c.mp3';
+
 export const GOALS_ANIMS = [
   { value: 'elegant', label: 'Elegant (Recommended)' },
   { value: 'softPop', label: 'Soft Pop' },
@@ -55,6 +58,12 @@ export const GOALS_DEFAULTS = {
   showLabel: true,
   showCounts: true,
   showBar: true,
+  // Animasi angka naik (count-up) saat nilai goal berubah.
+  countUp: true,
+  // Efek suara saat goal pertama kali tercapai (100%).
+  goalSoundEnabled: true,
+  goalSoundUrl: GOAL_SOUND_DEFAULT,
+  goalSoundVolume: 80,
   anim: 'elegant' as string,
   hideAnim: 'fade' as string,
   ...BRUTALIST_DEFAULTS,
@@ -79,6 +88,10 @@ export function buildGoalsUrl(base: string, s: GoalsSettings): string {
   p.set('showLabel', s.showLabel ? '1' : '0');
   p.set('showCounts', s.showCounts ? '1' : '0');
   p.set('showBar', s.showBar ? '1' : '0');
+  p.set('countUp', s.countUp ? '1' : '0');
+  p.set('goalSoundEnabled', s.goalSoundEnabled ? '1' : '0');
+  if (s.goalSoundUrl) p.set('goalSoundUrl', s.goalSoundUrl);
+  p.set('goalSoundVolume', String(s.goalSoundVolume ?? 80));
   p.set('anim', s.anim);
   p.set('hideAnim', s.hideAnim);
   appendBrutalistParams(p, s as unknown as Record<string, unknown>);

@@ -149,6 +149,18 @@ export const WIDGET_LAYER_PRESETS: WidgetLayerPreset[] = [
     fields: [themes([['standard', 'Standard - Dark Glass'], ['minimal', 'Minimal'], ['perchar', 'Per-Char'], ['monkey', 'Monkey - Keyboard'], ['island', 'Island - Dynamic Island'], ['plain', 'Plain'], ['brutalist', 'Brutalist']]), font(), fontSize(), accent(), bool('showAvatar', 'Avatar'), bool('showPlatform', 'Platform'), pos()],
   },
   {
+    key: 'donation', title: 'Donation Alert', category: 'alert', path: '/widgets/donation/display',
+    size: { w: 30, h: 14 },
+    params: { theme: 'standard', pos: 'center', fontSize: '15', holdSec: '8', showAmount: '1' },
+    fields: [
+      themes([['standard', 'Standard - Dark Glass'], ['minimal', 'Minimal'], ['perchar', 'Per-Char'], ['monkey', 'Monkey - Keyboard'], ['island', 'Island - Dynamic Island'], ['plain', 'Plain'], ['brutalist', 'Brutalist'], ['gta6', 'GTA 6']]),
+      font(), fontSize(), accent(),
+      num('holdSec', 'Durasi tampil (detik, 0 = tetap)', 0, 120),
+      num('minAmount', 'Minimal nominal (Rp)', 0),
+      bool('showAmount', 'Nominal'), bool('showAvatar', 'Avatar'), bool('showPlatform', 'Platform'), pos(),
+    ],
+  },
+  {
     key: 'event', title: 'Event Overlay', category: 'alert', path: '/widgets/event/display',
     size: { w: 30, h: 22 },
     params: { theme: 'standard', pos: 'center', fontSize: '14' },
@@ -345,6 +357,7 @@ export const WIDGET_SETTINGS_KEYS: Record<WidgetLayerKey, string> = {
   pinned: 'pinned-settings',
   speak: 'speak-settings',
   event: 'event-settings',
+  donation: 'donation-settings',
   follow: 'follow-settings',
   timer: 'timer-settings',
   task: 'task-settings',

@@ -493,9 +493,10 @@ function LyricsDisplayInner() {
   const hasContent = Boolean(track || artist || shownLyrics.length || shownPlainLyrics || error);
   const wrapperVisible = hasContent && visible;
   const themeWrapper = `theme-${theme}`;
-  // Tema kinetic & retro cartoon memakai seluruh area window
-  // (tanpa AutoScale & tanpa padding) supaya tidak ada teks yang ter-crop.
-  const isFullBleed = theme === 'kinetic-scenes';
+  // Kinetic Scenes memakai AutoScale untuk lebar, lalu tema menghitung skala
+  // scene sendiri agar selalu muat lebar & tinggi viewport - tidak ada teks
+  // yang ter-crop saat window pendek / layer OBS kecil (seperti Retro Cartoon).
+  const isKinetic = theme === 'kinetic-scenes';
 
   return (
     <>
@@ -527,10 +528,10 @@ function LyricsDisplayInner() {
         .anim-slide-out-left { animation: slide-out-left 0.5s ease forwards }
         .anim-slide-out-right { animation: slide-out-right 0.5s ease forwards }
       `}</style>
-      <div id="lyrics-root" className={`w-screen flex ${isFullBleed ? 'p-0' : 'p-6 min-h-screen'} ${obsMode ? 'bg-transparent !bg-transparent' : 'bg-[#0a0a0a]'}`} style={{ fontFamily: font ? `'${font}'` : undefined, background: obsMode ? 'transparent' : undefined, ...(isFullBleed ? { height: '100vh' } : null), ...posStyle } as any}>
-        <AutoScale defaultEnabled={!isFullBleed} defaultBase={560} baseWidth={maxWidth > 0 ? maxWidth : 560} defaultFitBoth={false}>
-          <div id="main-container" className={`flex w-full ${alignmentCls} ${themeWrapper}`} style={{ maxWidth: isFullBleed ? '100%' : maxWidth > 0 ? `${maxWidth}px` : '100%', height: isFullBleed ? '100%' : undefined }}>
-          <div id="main-wrapper" className={`relative w-full overflow-hidden ${wrapperVisible ? '' : 'opacity-0 pointer-events-none'} ${wrapperVisible ? 'anim-' + animClass : ''}`} style={isFullBleed ? { ...containerStyle, maxWidth: '100%', height: '100%' } : containerStyle}>
+      <div id="lyrics-root" className={`w-screen flex p-6 min-h-screen ${obsMode ? 'bg-transparent !bg-transparent' : 'bg-[#0a0a0a]'}`} style={{ fontFamily: font ? `'${font}'` : undefined, background: obsMode ? 'transparent' : undefined, ...posStyle } as any}>
+        <AutoScale defaultBase={560} baseWidth={maxWidth > 0 ? maxWidth : 560} defaultFitBoth={false}>
+          <div id="main-container" className={`flex w-full ${alignmentCls} ${themeWrapper}`} style={{ maxWidth: maxWidth > 0 ? `${maxWidth}px` : '100%' }}>
+          <div id="main-wrapper" className={`relative w-full ${isKinetic ? 'overflow-visible' : 'overflow-hidden'} ${wrapperVisible ? '' : 'opacity-0 pointer-events-none'} ${wrapperVisible ? 'anim-' + animClass : ''}`} style={isKinetic ? { ...containerStyle, maxWidth: '100%' } : containerStyle}>
             {(() => {
               const themeProps = {
                 track: primaryText, artist: secondaryText, art, bgArt, palette, accent, bgColor, textColor,

@@ -4,7 +4,7 @@
 
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { PinnedChatCardProps } from './types';
-import { pinnedTypingState, platformLogo, StatusBody } from './shared';
+import { PinnedAmount, PinnedMedia, pinnedTypingState, platformLogo, StatusBody } from './shared';
 
 export const themeMeta = { value: 'gta6', label: 'GTA 6' } as const;
 
@@ -196,6 +196,11 @@ export default function Gta6Theme({
               {showTimestamp && (
                 <span className="shrink-0" style={{ fontSize: 10, color: ink.message, opacity: 0.55, fontFamily: 'monospace' }}>{timeStr}</span>
               )}
+              <PinnedAmount
+                value={item.amount}
+                accent={accent}
+                style={{ background: `${accent}22`, color: ink.name, border: `1px solid ${accent}55` }}
+              />
             </div>
           )}
 
@@ -220,6 +225,7 @@ export default function Gta6Theme({
               </>
             )}
           </p>
+          {!status && <PinnedMedia media={item.media} accent={accent} maxHeight={200} />}
         </div>
       </div>
     </div>

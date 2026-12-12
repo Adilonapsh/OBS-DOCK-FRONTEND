@@ -8,9 +8,11 @@ import { BrutalistSettingsSection } from '../../_shared/components/BrutalistSett
 type Props = {
   state: PinnedSettings;
   update: (k: keyof PinnedSettings, v: unknown) => void;
+  /** Panel info khusus Pin - disembunyikan saat form dipakai widget Donation. */
+  showPinInfo?: boolean;
 };
 
-export function PinnedSettingsForm({ state, update }: Props) {
+export function PinnedSettingsForm({ state, update, showPinInfo = true }: Props) {
   return (
     <>
       {/* Tema & Font */}
@@ -153,12 +155,14 @@ export function PinnedSettingsForm({ state, update }: Props) {
       </div>
 
       {/* Info */}
-      <div className="space-y-3">
-        <h2 className="text-white font-black uppercase text-[11px] tracking-widest flex items-center gap-2"><MessageSquare className="w-4 h-4 text-gray-400" /> Pin</h2>
-        <div className="bg-white/5 border border-white/10 rounded-2xl p-3">
-          <p className="text-[11px] text-gray-500 leading-relaxed">Pin chat dari dock (klik pesan → Pin). Widget ini ikut realtime. Unpin dari dock untuk melepas.</p>
+      {showPinInfo && (
+        <div className="space-y-3">
+          <h2 className="text-white font-black uppercase text-[11px] tracking-widest flex items-center gap-2"><MessageSquare className="w-4 h-4 text-gray-400" /> Pin</h2>
+          <div className="bg-white/5 border border-white/10 rounded-2xl p-3">
+            <p className="text-[11px] text-gray-500 leading-relaxed">Pin chat dari dock (klik pesan → Pin). Widget ini ikut realtime. Unpin dari dock untuk melepas.</p>
+          </div>
         </div>
-      </div>
+      )}
     </>
   );
 }

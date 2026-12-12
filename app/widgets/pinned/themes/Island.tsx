@@ -3,7 +3,7 @@
 /* eslint-disable @next/next/no-img-element */
 
 import type { PinnedChatCardProps } from './types';
-import { platformLogo, pinnedTypingState, StatusBody } from './shared';
+import { PinnedAmount, PinnedMedia, platformLogo, pinnedTypingState, StatusBody } from './shared';
 
 export const themeMeta = { value: 'island', label: 'Island - Dynamic Island' } as const;
 
@@ -43,6 +43,7 @@ export default function IslandTheme({
                 <img src={platformLogo(item.platform)} alt={item.platform} className="w-3.5 h-3.5 rounded-full object-contain bg-white p-0.5 shrink-0" />
               )}
               {showTimestamp && <span className="text-white/40 text-[9px] font-mono shrink-0">{timeStr}</span>}
+              <PinnedAmount value={item.amount} accent={accent} />
             </div>
           )}
           <div className={`text-white/85 font-bold ${messageOnly ? 'break-words' : 'truncate'}`} style={{ fontSize: Math.max(11, fontSize - 2) }}>
@@ -51,6 +52,7 @@ export default function IslandTheme({
         </div>
         {!messageOnly && <span className="pin-island-dot shrink-0" style={{ background: accent }} />}
       </div>
+      {!messageOnly && <PinnedMedia media={item.media} accent={accent} maxHeight={170} />}
     </div>
   );
 }

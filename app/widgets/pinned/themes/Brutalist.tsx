@@ -3,7 +3,7 @@
 /* eslint-disable @next/next/no-img-element */
 
 import type { PinnedChatCardProps } from './types';
-import { platformLogo, pinnedTypingState, StatusBody } from './shared';
+import { PinnedAmount, PinnedMedia, platformLogo, pinnedTypingState, StatusBody } from './shared';
 
 export const themeMeta = { value: 'brutalist', label: 'Brutalist' } as const;
 
@@ -49,6 +49,11 @@ export default function BrutalistTheme({
             <span>{item.nickname}</span>
             {showPlatform && item.platform && <img src={platformLogo(item.platform)} alt={item.platform} style={{ width: 14, height: 14, objectFit: 'contain' }} />}
             {showTimestamp && <span className="text-[10px] font-mono" style={{ color: brutalistTextColor, opacity: 0.6 }}>{timeStr}</span>}
+            <PinnedAmount
+              value={item.amount}
+              accent={brutalistBorderColor}
+              style={{ background: brutalistBadgeBg, color: brutalistTextColor, border: `2px solid ${brutalistBorderColor}`, borderRadius: 0, fontSize: 10 }}
+            />
           </div>
         )}
         <div className="relative p-4 px-6 w-full" style={{ border: `4px solid ${brutalistBorderColor}`, backgroundColor: brutalistBg, color: brutalistTextColor, boxShadow: `${brutalistShadow}px ${brutalistShadow}px 0px 0px ${brutalistBorderColor}`, fontStyle: brutalistItalic ? 'italic' : 'normal', textTransform: brutalistUppercase ? 'uppercase' : 'none', fontWeight: 700, fontSize }}>
@@ -61,6 +66,7 @@ export default function BrutalistTheme({
           )}
           <div className="relative z-10" style={{ wordBreak: 'break-word' }}>
             {status ? <StatusBody status={status} text={item.comment} /> : <>{visible}{showCursor && <span className="pin-type-cursor" />}</>}
+            {!status && <PinnedMedia media={item.media} accent={brutalistBorderColor} maxHeight={200} />}
           </div>
         </div>
       </div>

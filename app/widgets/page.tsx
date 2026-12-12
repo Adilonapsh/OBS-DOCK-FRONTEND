@@ -25,7 +25,7 @@ type WidgetItem = {
   tags: string[];
   layout: string;
   params: string; // extra query
-  preview: "chat" | "gift" | "pinned" | "speak" | "like" | "counter" | "goal" | "ticker" | "clock" | "social" | "minimal" | "full" | "media" | "lyrics" | "poll" | "task" | "timer" | "follow" | "social-rotator" | "pin" | "music" | "qr" | "heartrate" | "valorant" | "donation-leaderboard" | "games" | "stream-bar" | "subtitle" | "stinger";
+  preview: "chat" | "gift" | "pinned" | "speak" | "like" | "counter" | "goal" | "ticker" | "clock" | "social" | "minimal" | "full" | "media" | "lyrics" | "poll" | "task" | "timer" | "follow" | "social-rotator" | "pin" | "music" | "qr" | "heartrate" | "valorant" | "donation" | "donation-leaderboard" | "games" | "stream-bar" | "subtitle" | "stinger";
   recommended?: boolean;
   w: number;
   h: number;
@@ -43,6 +43,18 @@ const WIDGETS: WidgetItem[] = [
     preview: "chat",
     recommended: true,
     w: 420, h: 520,
+  },
+  {
+    id: "donation",
+    title: "Donation Alert",
+    desc: "Kartu notifikasi donasi webhook (Saweria/TipTap/Trakteer/BagiBagi/SocialBuzz/Tako/SiBagi) — tampil seperti Pinned Chat dengan nominal + pesan donatur, auto-hide, 8 tema. Terpisah dari Goals.",
+    category: "alert",
+    tags: ["Donasi", "Alert", "Saweria", "TipTap", "Webhook"],
+    layout: "donation",
+    params: "theme=standard&font=Outfit&pos=center&fontSize=15&holdSec=8&showAmount=1",
+    preview: "donation",
+    recommended: true,
+    w: 420, h: 300,
   },
   {
     id: "event",
@@ -545,6 +557,20 @@ function PreviewThumb({ type }: { type: WidgetItem["preview"] }) {
       </div>
     );
   }
+  if (type === "donation") {
+    return (
+      <div className="w-full h-full bg-black flex flex-col items-center justify-center p-2">
+        <div className="w-[170px] rounded-xl overflow-hidden border border-white/10 bg-black/70">
+          <div className="flex items-center gap-1.5 px-2 py-1.5 border-b border-white/10 bg-amber-500/15">
+            <div className="w-5 h-5 rounded-full bg-white shrink-0" />
+            <div className="text-white font-black text-[6px] truncate">BudiSantuy</div>
+            <span className="ml-auto px-1 py-px rounded-full bg-amber-400 text-black text-[5px] font-black whitespace-nowrap">DONASI Rp 50.000</span>
+          </div>
+          <div className="px-2 py-1.5 text-white text-[6px] font-bold">Semangat terus bang!</div>
+        </div>
+      </div>
+    );
+  }
   if (type === "speak") {
     return (
       <div className="w-full h-full bg-black flex flex-col items-center justify-center p-2 gap-1">
@@ -918,6 +944,10 @@ function WidgetsListing() {
       const base = `${window.location.origin}/widgets/valorant/display?${item.params}${privateKey ? `&key=${privateKey}` : ''}`;
       return transparent ? `${base}&obs=1` : base;
     }
+    if (item.id === 'donation') {
+      const base = `${window.location.origin}/widgets/donation/display?${item.params}${privateKey ? `&key=${privateKey}` : ''}`;
+      return transparent ? `${base}&obs=1` : `${base}&simulate=1`;
+    }
     if (item.id === 'donation-leaderboard') {
       const base = `${window.location.origin}/widgets/donation-leaderboard/display?${item.params}${privateKey ? `&key=${privateKey}` : ''}`;
       return transparent ? `${base}&obs=1` : base;
@@ -1161,6 +1191,10 @@ function WidgetsListing() {
                         <Link href={`/widgets/valorant${privateKey ? `?key=${privateKey}` : ''}`} className="h-8 flex items-center justify-center gap-1 btn-primary border rounded-xl text-[9px] font-black uppercase">
                           <Cog className="w-3 h-3" /> Settings
                         </Link>
+                      ) : item.id === 'donation' ? (
+                        <Link href={`/widgets/donation${privateKey ? `?key=${privateKey}` : ''}`} className="h-8 flex items-center justify-center gap-1 btn-primary border rounded-xl text-[9px] font-black uppercase">
+                          <Cog className="w-3 h-3" /> Settings
+                        </Link>
                       ) : item.id === 'donation-leaderboard' ? (
                         <Link href={`/widgets/donation-leaderboard${privateKey ? `?key=${privateKey}` : ''}`} className="h-8 flex items-center justify-center gap-1 btn-primary border rounded-xl text-[9px] font-black uppercase">
                           <Cog className="w-3 h-3" /> Settings
@@ -1183,7 +1217,7 @@ function WidgetsListing() {
                         </Link>
                       )}
                     </div>
-                    {(item.id === 'media-player' || item.id === 'lyrics' || item.id === 'clock' || item.id === 'poll' || item.id === 'games' || item.id === 'pinned' || item.id === 'speak' || item.id === 'view-counter' || item.id === 'goals' || item.id === 'music' || item.id === 'qr' || item.id === 'heartrate' || item.id === 'valorant' || item.id === 'donation-leaderboard' || item.id === 'stream-bar' || item.id === 'chat' || item.id === 'event' || item.id === 'task' || item.id === 'timer' || item.id === 'follow' || item.id === 'info-slides' || item.id === 'ticker' || item.id === 'subtitle' || item.id === 'stinger' || item.id === 'social-rotator' || item.id === 'custom') && (
+                    {(item.id === 'media-player' || item.id === 'lyrics' || item.id === 'clock' || item.id === 'poll' || item.id === 'games' || item.id === 'pinned' || item.id === 'speak' || item.id === 'view-counter' || item.id === 'goals' || item.id === 'music' || item.id === 'qr' || item.id === 'heartrate' || item.id === 'valorant' || item.id === 'donation' || item.id === 'donation-leaderboard' || item.id === 'stream-bar' || item.id === 'chat' || item.id === 'event' || item.id === 'task' || item.id === 'timer' || item.id === 'follow' || item.id === 'info-slides' || item.id === 'ticker' || item.id === 'subtitle' || item.id === 'stinger' || item.id === 'social-rotator' || item.id === 'custom') && (
                       <a
  href={urlObs}
  draggable

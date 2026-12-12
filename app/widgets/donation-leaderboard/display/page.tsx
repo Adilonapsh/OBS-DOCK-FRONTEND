@@ -216,6 +216,8 @@ function DonationLeaderboardInner() {
       });
     });
     socket.on('donation', (data: Record<string, unknown>) => {
+      // Transaksi repeat tidak menambah total (DB tetap 1x per id).
+      if (data.repeat === true) return;
       // data sudah punya timestamp, kalau dari table sudah ada created_at, socket data akan punya timestamp
       setDonations((prev) => [data, ...prev].slice(0, 100));
     });

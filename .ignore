@@ -1,0 +1,5 @@
+# Folder output build/cache tidak boleh ikut dipindai Tailwind (auto content
+# detection) — file biner di dalamnya bisa menghasilkan class CSS rusak.
+.next/
+.next-check/
+node_modules/

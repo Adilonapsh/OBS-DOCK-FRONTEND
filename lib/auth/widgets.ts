@@ -10,6 +10,7 @@ export const WIDGET_CATALOG = [
   { key: 'pinned', title: 'Pinned Chat', category: 'chat' },
   { key: 'speak', title: 'Speak AI', category: 'chat' },
   { key: 'event', title: 'Event Overlay', category: 'alert' },
+  { key: 'donation', title: 'Donation Alert', category: 'alert' },
   { key: 'follow', title: 'Follow Overlay', category: 'alert' },
   { key: 'timer', title: 'Timer', category: 'progress' },
   { key: 'task', title: 'Task List', category: 'progress' },

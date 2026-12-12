@@ -3,7 +3,7 @@
 /* eslint-disable @next/next/no-img-element */
 
 import type { PinnedChatCardProps } from './types';
-import { platformLogo, pinnedTypingState, SpinWrap, StatusBody } from './shared';
+import { PinnedAmount, PinnedMedia, platformLogo, pinnedTypingState, SpinWrap, StatusBody } from './shared';
 
 export const themeMeta = { value: 'perchar', label: 'Per-Char - Bubble + Huruf Mengetik' } as const;
 
@@ -37,6 +37,7 @@ export default function PerCharTheme({
             <img src={platformLogo(item.platform)} alt={item.platform} className="w-[22px] h-[22px] rounded-md object-contain bg-white p-0.5 shrink-0" />
           )}
           <span className="pin-pc-username">{item.nickname}</span>
+          <PinnedAmount value={item.amount} accent={accent} />
           {showTimestamp && <span className="text-white/40 text-[10px] font-mono shrink-0">{timeStr}</span>}
         </div>
       )}
@@ -58,6 +59,7 @@ export default function PerCharTheme({
           </div>
         </SpinWrap>
       </div>
+      <PinnedMedia media={item.media} accent={accent} maxHeight={180} />
     </div>
   );
 }

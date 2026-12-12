@@ -3,7 +3,7 @@
 /* eslint-disable @next/next/no-img-element */
 
 import type { PinnedChatCardProps } from './types';
-import { platformLogo, pinnedTypingState, SpinWrap, StatusBody } from './shared';
+import { PinnedAmount, PinnedMedia, platformLogo, pinnedTypingState, SpinWrap, StatusBody } from './shared';
 
 export const themeMeta = { value: 'standard', label: 'Standard - Dark Glass' } as const;
 
@@ -43,6 +43,7 @@ export default function StandardTheme({
                 <img src={platformLogo(item.platform)} alt={item.platform} className="w-4 h-4 rounded-full object-contain bg-white p-0.5 shrink-0" />
               )}
               {showTimestamp && <span className="text-white/40 text-[9px] font-mono shrink-0">{timeStr}</span>}
+              <PinnedAmount value={item.amount} accent={accent} />
             </div>
           </div>
           {badge && <span className="text-[9px] font-black uppercase tracking-widest px-2 py-1 rounded-full text-black shrink-0" style={{ background: accent }}>{badge}</span>}
@@ -51,6 +52,7 @@ export default function StandardTheme({
       <SpinWrap active={spinActive} accent={fxColor} radius="12px" solid>
         <div className={`${messageOnly ? 'px-5 py-4' : 'px-3 py-2.5'} text-white font-bold break-words leading-relaxed`} style={{ fontSize: fontSize + 1 }}>
           {status ? <StatusBody status={status} text={item.comment} /> : <>{visible}{showCursor && <span className="pin-type-cursor" />}</>}
+          {!status && <PinnedMedia media={item.media} accent={accent} />}
         </div>
       </SpinWrap>
     </div>

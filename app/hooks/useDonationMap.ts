@@ -14,7 +14,7 @@ export type DonationEntry = {
   eventEnabled?: boolean; // tampil di Event overlay & Goals (default true)
   timerEnabled?: boolean; // donasi menambah waktu timer (default false)
   timerTiers?: TimerTier[]; // aturan "Rp X = Y menit", bisa banyak (default [{2000,1}])
-  songPriority?: boolean; // request lagu donatur (mediaShareUrl) masuk prioritas (default false)
+  songPriority?: boolean; // request lagu/media donatur (link video/YouTube) masuk prioritas (default false)
   goalEnabled?: boolean; // donasi dihitung di donation goal (default true)
   // legacy (otomatis migrasi ke timerTiers)
   timerRpPerMinute?: number;

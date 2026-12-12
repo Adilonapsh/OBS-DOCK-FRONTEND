@@ -447,7 +447,7 @@ function LyricsSettingsInner() {
                         <option value="mint" className="bg-white text-zinc-900">Mint - aksen coral</option>
                         <option value="green" className="bg-white text-zinc-900">Green - aksen kuning</option>
                       </select>
-                      <p className="mt-1 text-[10px] leading-snug text-gray-500">Latar tema 2D Motion Graphics selalu transparan (aman untuk OBS) dan otomatis memenuhi seluruh window.</p>
+                      <p className="mt-1 text-[10px] leading-snug text-gray-500">Latar tema 2D Motion Graphics selalu transparan (aman untuk OBS). Ukuran teks mengikuti lebar widget dan otomatis menyusut kalau baris terlalu panjang, jadi tidak ter-crop.</p>
                     </label>
 
                     <label className="block">

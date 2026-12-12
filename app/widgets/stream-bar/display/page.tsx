@@ -462,9 +462,11 @@ function StreamBarInner() {
     });
 
     socket.on('donation', (data: Record<string, unknown>) => {
-      const d = data as { donorName?: string; nickname?: string; amount?: unknown };
+      const d = data as { donorName?: string; nickname?: string; amount?: unknown; repeat?: boolean };
       const amount = Math.max(0, Math.floor(Number(d.amount) || 0));
       enqueueAlert({ type: 'donation', name: d.donorName || d.nickname || 'Donatur', amount });
+      // Repeat tetap memicu alert, tapi tidak menambah goal/live sum lagi.
+      if (d.repeat === true) return;
       noteDonationLive(data, amount);
       bumpGoals('donation', amount);
     });

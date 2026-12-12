@@ -14,11 +14,25 @@ pnpm dev
 bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Buka [http://localhost:3001](http://localhost:3001) di browser. Dev server juga listen
+di `0.0.0.0`, jadi bisa dibuka dari perangkat lain di jaringan yang sama lewat
+`http://<IP-LAN>:3001`.
 
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+
+## Build
+
+```bash
+npm run build         # build normal ke .next (hentikan `npm run dev` dulu)
+npm run build:check   # build verifikasi ke .next-check, aman saat dev masih jalan
+```
+
+`next build` biasa menulis ke `.next`, folder yang sama dengan cache `next dev`.
+Kalau build dijalankan saat dev aktif, dev bisa 404/500 sampai di-restart. Untuk
+verifikasi sambil dev tetap jalan, pakai `npm run build:check` (distDir
+`.next-check` lewat `NEXT_DIST_DIR`).
 
 ## Learn More
 

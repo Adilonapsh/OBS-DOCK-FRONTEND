@@ -933,7 +933,7 @@ export default function Home() {
     // task-get/song-get tidak dihitung sebagai perubahan.
     const prevTasksRef = useRef<{ len: number; done: number; items?: Array<{ id: string; text: string; user?: string; completed?: boolean }> } | null>({ len: 0, done: 0, items: [] });
     const prevTimerRef = useRef<{ isRunning?: boolean; totalSeconds?: number } | null>({ isRunning: false, totalSeconds: undefined });
-    const prevSongRef = useRef<{ len: number; index: number; currentId: string | null } | null>({ len: 0, index: 0, currentId: null });
+    const prevSongRef = useRef<{ len: number; index: number; currentId: string | null; endedSeq: number } | null>({ len: 0, index: 0, currentId: null, endedSeq: 0 });
 
     // Kirim DoAction ke Streamer.bot. Diam jika action kosong / SB tidak konek.
     const fireSbAction = (actionName: string, args: Record<string, unknown>) => {
@@ -955,7 +955,7 @@ export default function Home() {
 
     // Helper Widget → SB: cek enabled + kirim DoAction. Key sesuai useWidgetSbMap.
     // Params custom (template {variabel}) di-resolve dari args aktual lalu digabung.
-    const fireWidgetSb = (key: "poll_started" | "poll_ended" | "task_added" | "task_done" | "task_removed" | "task_cleared" | "timer_started" | "timer_finished" | "timer_extended" | "timer_reduced" | "song_requested" | "song_next" | "chat_pinned" | "chat_unpinned" | "speak_started" | "speak_stopped", args: Record<string, unknown>) => {
+    const fireWidgetSb = (key: "poll_started" | "poll_ended" | "task_added" | "task_done" | "task_removed" | "task_cleared" | "timer_started" | "timer_finished" | "timer_extended" | "timer_reduced" | "song_requested" | "song_ended" | "song_next" | "chat_pinned" | "chat_unpinned" | "speak_started" | "speak_stopped", args: Record<string, unknown>) => {
         try {
             const entry = widgetSbMapRef.current?.[key];
             if (!entry?.enabled) return false;
@@ -1440,9 +1440,10 @@ export default function Home() {
                 const idx = typeof st?.currentIndex === 'number' ? st.currentIndex : 0;
                 const current = len > 0 ? st.queue[Math.min(idx, len - 1)] : null;
                 const currentId = current?.id ?? null;
+                const endedSeq = typeof st?.endedSeq === 'number' ? st.endedSeq : 0;
                 // Response song-get = snapshot awal, bukan request/lagu baru.
                 if (st?.initial) {
-                    prevSongRef.current = { len, index: idx, currentId };
+                    prevSongRef.current = { len, index: idx, currentId, endedSeq };
                     return;
                 }
                 const prev = prevSongRef.current;
@@ -1461,10 +1462,19 @@ export default function Home() {
                     const last = st.queue[st.queue.length - 1];
                     fireWidgetSb('song_requested', songInfo(last));
                 }
+                // Lagu habis natural (player ENDED, bukan skip manual) -> event
+                // khusus. endedSeq hanya naik saat display melaporkan ENDED.
+                if (prev && endedSeq > prev.endedSeq && st?.lastEnded) {
+                    fireWidgetSb('song_ended', {
+                        ...songInfo(st.lastEnded),
+                        queueLength: len,
+                        nextTitle: String(current?.title || ''),
+                    });
+                }
                 if (prev && currentId && currentId !== prevCurrentId && prev.len > 0) {
                     fireWidgetSb('song_next', songInfo(current));
                 }
-                prevSongRef.current = { len, index: idx, currentId };
+                prevSongRef.current = { len, index: idx, currentId, endedSeq };
             } catch { }
         });
         // Donasi webhook -> tampil di dock (gift & chat & log), siap untuk timer/song/goal
@@ -1478,7 +1488,8 @@ export default function Home() {
                 const formatted = String(d?.amountFormatted || `${currency === 'IDR' ? 'Rp' : currency} ${amount.toLocaleString('id-ID')}`);
                 const txId = String(d?.transactionId ?? d?.id ?? '');
                 addGiftLog(donor, msg || '', platform, { amount: formatted, giftName: `Donasi ${platform} ${formatted}`, avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(donor)}` });
-                bumpSessionStat('gifts', 1);
+                // Repeat webhook hanya untuk view/alert; statistik sesi tetap 1x.
+                if (d?.repeat !== true) bumpSessionStat('gifts', 1);
                 addSystemLog(`💰 [DONASI ${platform.toUpperCase()}] ${donor}: ${formatted} ${msg}`, 'success');
                 fireDonationSb('donation', { type: 'donation', donorName: donor, amount, amountFormatted: formatted, currency, message: msg, platform, transactionId: txId });
                 // PREPARED HOOKS (aktifkan nanti sesuai config donasi):

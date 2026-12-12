@@ -268,20 +268,20 @@ function useSceneFit(fitKey: string, heightEm: number) {
 
   useLayoutEffect(() => {
     const fit = () => {
-      const outer = outerRef.current;
       const inner = innerRef.current;
-      if (!outer || !inner) return;
-      const ow = outer.offsetWidth;
-      const oh = outer.offsetHeight;
+      if (!inner || typeof window === 'undefined') return;
       const cur = zoomRef.current > 0 ? zoomRef.current : 1;
-      // getBoundingClientRect ikut ter-zoom; offsetWidth/Height inner tidak.
-      // Normalisasi dengan zoom saat ini supaya ukuran natural tetap konsisten.
+      // getBoundingClientRect sudah dalam CSS px (ikut semua zoom induk),
+      // jadi bisa dibandingkan langsung dengan ukuran viewport OBS.
       const rect = inner.getBoundingClientRect();
-      const iw = rect.width > 0 ? rect.width / cur : 0;
-      const ih = rect.height > 0 ? rect.height / cur : 0;
-      if (!ow || !oh || !iw || !ih) return;
-      // Isi SELURUH kotak widget (boleh diperbesar, bukan cuma dikecilkan).
-      const next = Math.max(0.05, Math.min((ow * 0.98) / iw, (oh * 0.98) / ih));
+      if (!rect.width || !rect.height) return;
+      // Ruang efektif display: root memakai padding 24px di tiap sisi.
+      const availW = Math.max(120, window.innerWidth - 48);
+      const availH = Math.max(80, window.innerHeight - 48);
+      // Isi lebar widget, tapi selalu muat tinggi viewport. Sisa ruang dipakai
+      // untuk overshoot animasi (pop/push/drop) supaya teks tidak ter-crop.
+      const ratio = Math.min((availW * 0.94) / rect.width, (availH * 0.88) / rect.height);
+      const next = Math.max(0.05, Math.min(12, cur * ratio));
       if (Math.abs(next - zoomRef.current) > 0.002) {
         zoomRef.current = next;
         setZoom(next);
@@ -291,7 +291,18 @@ function useSceneFit(fitKey: string, heightEm: number) {
     const ro = new ResizeObserver(fit);
     if (outerRef.current) ro.observe(outerRef.current);
     if (innerRef.current) ro.observe(innerRef.current);
-    return () => ro.disconnect();
+    window.addEventListener('resize', fit);
+    // Font Google dimuat async - ukur ulang setelah font siap supaya skala
+    // tidak nyangkut di ukuran font fallback (penyebab teks meluber / ter-crop).
+    if (typeof document !== 'undefined' && document.fonts?.ready) {
+      document.fonts.ready.then(fit).catch(() => {});
+    }
+    const timer = window.setTimeout(fit, 300);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', fit);
+      window.clearTimeout(timer);
+    };
   }, [fitKey, heightEm]);
 
   return { outerRef, innerRef, zoom };
@@ -478,11 +489,11 @@ function Scene({
       ref={outerRef}
       style={{
         width: '100%',
-        height: '100%',
+        minHeight: '1em',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        overflow: 'hidden',
+        overflow: 'visible',
       }}
     >
       <div ref={innerRef} style={{ zoom, transformOrigin: 'center center', display: 'inline-flex' }}>
@@ -586,10 +597,9 @@ export default function KineticScenesTheme({
     <div
       style={{
         width: '100%',
-        height: '100%',
         fontFamily,
         position: 'relative',
-        overflow: 'hidden',
+        overflow: 'visible',
         background: 'transparent',
       }}
     >
@@ -599,7 +609,6 @@ export default function KineticScenesTheme({
         style={{
           position: 'relative',
           width: '100%',
-          height: '100%',
         }}
       >
         {kineticBrush && sceneText ? <Brush key={`brush-${safeActive}-${scene}`} color={colors.secondary} /> : null}
@@ -613,12 +622,11 @@ export default function KineticScenesTheme({
             alignItems: 'center',
             justifyContent: 'center',
             width: '100%',
-            height: '100%',
             fontSize: `${baseSize}px`,
             color: colors.primary,
           }}
         >
-          <div key={`${safeActive}-${scene}-${sceneText}`} style={{ width: '100%', height: '100%' }}>
+          <div key={`${safeActive}-${scene}-${sceneText}`} style={{ width: '100%' }}>
             <Scene
               scene={scene}
               text={sceneText}

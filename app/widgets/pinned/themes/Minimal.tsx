@@ -3,7 +3,7 @@
 /* eslint-disable @next/next/no-img-element */
 
 import type { PinnedChatCardProps } from './types';
-import { platformLogo, pinnedTypingState, SpinWrap, StatusBody } from './shared';
+import { PinnedAmount, PinnedMedia, platformLogo, pinnedTypingState, SpinWrap, StatusBody } from './shared';
 
 export const themeMeta = { value: 'minimal', label: 'Minimal - Baris Bersih' } as const;
 
@@ -43,11 +43,13 @@ export default function MinimalTheme({
                 <img src={platformLogo(item.platform)} alt={item.platform} className="w-3.5 h-3.5 rounded-full object-contain bg-white p-0.5 shrink-0" />
               )}
               {showTimestamp && <span className="text-white/40 text-[9px] font-mono shrink-0">{timeStr}</span>}
+              <PinnedAmount value={item.amount} accent={accent} className="!px-1.5 !py-0.5" />
               {badge && <span className="text-[9px] font-black uppercase tracking-widest px-1.5 py-0.5 rounded" style={{ background: `${accent}33`, color: accent }}>{badge}</span>}
             </div>
           )}
           <div className="text-white/90 font-bold break-words" style={{ fontSize }}>
             {status ? <StatusBody status={status} text={item.comment} /> : <>{visible}{showCursor && <span className="pin-type-cursor" />}</>}
+            {!status && <PinnedMedia media={item.media} accent={accent} maxHeight={180} />}
           </div>
         </div>
       </div>

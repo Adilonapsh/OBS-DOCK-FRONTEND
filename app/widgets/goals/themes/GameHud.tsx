@@ -87,6 +87,8 @@ export default function GameHud({
   hudEndCap = true,
 }: GoalThemeProps) {
   const pct = clampPct(percent);
+  // Persen mentah untuk teks (boleh >100), pct hanya untuk lebar bar.
+  const rawPct = Math.max(0, Math.round(percent));
   const color = accent || '#f4b3c8';
   const donation = goalType === 'donation';
   const iconName = resolveIcon(hudIcon, goalType);
@@ -209,7 +211,7 @@ export default function GameHud({
 
           {!showBar && showCounts && !showLabel && (
             <div className="text-right font-extrabold tabular-nums" style={{ color, fontSize: amountSize, }}>
-              {formatValue(current, donation)} / {formatValue(target, donation)} ({pct}%)
+              {formatValue(current, donation)} / {formatValue(target, donation)} ({rawPct}%)
             </div>
           )}
         </div>

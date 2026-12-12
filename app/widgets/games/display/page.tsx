@@ -759,6 +759,8 @@ function GamesInner() {
 
   const handleDonation = useCallback(
     (data: ChatPayload) => {
+      // Repeat webhook hanya untuk view/alert; poin game cukup sekali.
+      if ((data as any).repeat === true) return;
       const name = data.nickname || data.uniqueId || data.donorName || data.donor_name || data.name || 'Donatur';
       awardBonus(name, data.profilePictureUrl, cfgRef.current.donationPoints, data.platform);
       getPlayer(name, data.profilePictureUrl, data.platform);

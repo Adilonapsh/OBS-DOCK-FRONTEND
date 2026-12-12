@@ -20,6 +20,7 @@ export type WidgetSbEventKey =
   | 'timer_extended'
   | 'timer_reduced'
   | 'song_requested'
+  | 'song_ended'
   | 'song_next'
   | 'chat_pinned'
   | 'chat_unpinned'
@@ -72,6 +73,7 @@ export const WIDGET_SB_GROUPS: Array<{
     desc: 'Song request via !song',
     events: [
       { key: 'song_requested', label: 'Song Requested', hint: 'title, url, requestedBy, platform' },
+      { key: 'song_ended', label: 'Song Ended', hint: 'title, url, requestedBy, queueLength, nextTitle' },
       { key: 'song_next', label: 'Song Next / Skip', hint: 'title, url, requestedBy' },
     ],
   },
@@ -118,6 +120,7 @@ export const WIDGET_SB_TEST_ARGS: Record<WidgetSbEventKey, Record<string, unknow
   timer_extended: { type: 'timer_extended', addedSeconds: 300, totalSeconds: 3300, mode: 'powerup', session: 1, totalSessions: 3 },
   timer_reduced: { type: 'timer_reduced', reducedSeconds: 300, totalSeconds: 2700, mode: 'powerup', session: 1, totalSessions: 3 },
   song_requested: { type: 'song_requested', songId: '1', title: 'Test Song', url: 'https://youtu.be/dQw4w9WgXcQ', videoId: 'dQw4w9WgXcQ', kind: 'youtube', requestedBy: 'TestUser', platform: 'tiktok', queueLength: 2 },
+  song_ended: { type: 'song_ended', songId: '1', title: 'Test Song', url: 'https://youtu.be/dQw4w9WgXcQ', videoId: 'dQw4w9WgXcQ', kind: 'youtube', requestedBy: 'TestUser', platform: 'tiktok', queueLength: 1, nextTitle: 'Test Song (next)' },
   song_next: { type: 'song_next', songId: '2', title: 'Test Song (next)', url: 'https://youtu.be/dQw4w9WgXcQ', videoId: 'dQw4w9WgXcQ', kind: 'youtube', requestedBy: 'TestUser', platform: 'tiktok', queueLength: 1 },
   chat_pinned: { type: 'chat_pinned', nickname: 'TestUser', comment: 'Gass keun bang! (tes)', profilePictureUrl: '', platform: 'tiktok' },
   chat_unpinned: { type: 'chat_unpinned', platform: 'tiktok' },

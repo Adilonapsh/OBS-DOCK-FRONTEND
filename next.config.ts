@@ -2,6 +2,9 @@ import type { NextConfig } from "next";
 import { withSentryConfig } from "@sentry/nextjs/config";
 
 const nextConfig: NextConfig = {
+  // Dev memakai .next. Build verifikasi bisa memakai folder lain lewat
+  // NEXT_DIST_DIR agar tidak menimpa cache dev yang sedang berjalan (penyebab 404).
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   allowedDevOrigins: ["127.0.0.1", "localhost"],
   async redirects() {
     return [
