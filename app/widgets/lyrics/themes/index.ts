@@ -13,3 +13,6 @@ export { default as Plain } from './Plain';
 export { default as AppleWipe } from './AppleWipe';
 export { default as RetroCartoon } from './RetroCartoon';
 export { default as KineticScenes } from './KineticScenes';
+export { default as RansomCollage } from './RansomCollage';
+export { default as ComicInkSlash } from './ComicInkSlash';
+export { default as HumankindInk } from './HumankindInk';

@@ -1,0 +1,200 @@
+/* Ransom Note Collage - kinetic lyric typography (potongan kertas majalah) */
+
+.ransom-collage-stage {
+  position: relative;
+  overflow: visible;
+}
+
+/* Pembungkus luar tiap huruf: ringan, GPU-accelerated, satu drop-shadow saja. */
+.ransom-float {
+  display: inline-block;
+  position: relative;
+  z-index: 2;
+  margin-left: -0.015em;
+  margin-right: -0.015em;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.35));
+  animation: ransomDrift var(--rf-dur, 2.8s) ease-in-out infinite;
+  animation-delay: var(--rf-delay, 0s);
+  will-change: transform;
+}
+
+.ransom-float:first-child {
+  margin-left: 0;
+}
+
+/* Potongan kertas per karakter: border putih 2px + guntingan organik. */
+.ransom-tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  padding: 0.08em 0.2em;
+  line-height: 0.96;
+  border: 2px solid #ffffff;
+  border-radius: var(--rt-radius, 3px 6px 4px 7px);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
+  opacity: 0;
+  transform-origin: center center;
+  animation: ransomStampIn 0.42s cubic-bezier(0.22, 1.45, 0.36, 1) forwards;
+  animation-delay: var(--rt-delay, 0s);
+  will-change: transform, opacity;
+}
+
+/* Huruf yang sudah lewat (widget dibuka di tengah baris) tampil langsung. */
+.ransom-tile-static {
+  opacity: 1;
+  animation: none;
+}
+
+/* Tekstur kertas majalah ringan (CSS gradient, tanpa SVG filter berat). */
+.ransom-grunge .ransom-tile::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at var(--rt-scuff-x, 30%) var(--rt-scuff-y, 35%), rgba(0, 0, 0, 0.1) 0%, transparent 55%),
+    repeating-linear-gradient(
+      -45deg,
+      rgba(255, 255, 255, 0.06) 0px,
+      rgba(255, 255, 255, 0.06) 2px,
+      rgba(0, 0, 0, 0.03) 2px,
+      rgba(0, 0, 0, 0.03) 4px
+    );
+}
+
+/* Grain global halus di atas collage. */
+.ransom-grain {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+  opacity: 0.4;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 0);
+  background-size: 4px 4px;
+}
+
+/* Baris teks + plat dekorasi brutalism di belakangnya. */
+.ransom-row {
+  position: relative;
+  margin-top: 0.04em;
+  margin-bottom: 0.04em;
+}
+
+.ransom-plate {
+  position: absolute;
+  inset: -4px -10px;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0;
+  animation: ransomPlateIn 0.32s cubic-bezier(0.22, 1.35, 0.36, 1) forwards;
+  animation-delay: var(--rp-delay, 0s);
+}
+
+.ransom-plate-yellow {
+  background-color: rgba(250, 204, 21, 0.88);
+  border: 2px solid #18181b;
+  box-shadow: 4px 4px 0px #18181b;
+}
+
+.ransom-plate-hazard {
+  background: repeating-linear-gradient(
+    -45deg,
+    rgba(24, 24, 27, 0.85),
+    rgba(24, 24, 27, 0.85) 7px,
+    rgba(244, 244, 245, 0.85) 7px,
+    rgba(244, 244, 245, 0.85) 14px
+  );
+  border: 2px solid #18181b;
+  box-shadow: 4px 4px 0px #dc2626;
+}
+
+.ransom-plate-wire {
+  background-color: rgba(24, 24, 27, 0.28);
+  border: 2px dashed rgba(255, 255, 255, 0.85);
+  box-shadow: 4px 4px 0px rgba(24, 24, 27, 0.75);
+}
+
+.ransom-plate-red {
+  background-color: rgba(220, 38, 38, 0.88);
+  border: 2px solid #18181b;
+  box-shadow: -4px 4px 0px #18181b;
+}
+
+/* Stiker pastel di sekeliling lirik. */
+.ransom-sticker {
+  position: absolute;
+  pointer-events: none;
+  z-index: 1;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.3));
+  opacity: 0;
+  animation:
+    ransomStickerIn 0.48s cubic-bezier(0.22, 1.6, 0.36, 1) var(--rs-delay, 0.1s) forwards,
+    ransomStickerFloat var(--rs-dur, 2.6s) ease-in-out calc(var(--rs-delay, 0.1s) + 0.48s) infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes ransomStampIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(var(--rt-tx, 0px), var(--rt-ty, 14px), 0) scale(0.5) rotate(var(--rt-rot-start, -12deg));
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(0px, calc(var(--rt-ty-end, 0px) - 2px), 0) scale(calc(var(--rt-scale, 1) * 1.05)) rotate(calc(var(--rt-rot-end, 0deg) * -0.4));
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0px, var(--rt-ty-end, 0px), 0) scale(var(--rt-scale, 1)) rotate(var(--rt-rot-end, 0deg));
+  }
+}
+
+@keyframes ransomDrift {
+  0%, 100% {
+    transform: translate3d(0px, 0px, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(var(--rf-x, 1.2px), calc(-1 * var(--rf-y, 2.5px)), 0) rotate(var(--rf-rot, 1deg));
+  }
+}
+
+@keyframes ransomPlateIn {
+  0% {
+    opacity: 0;
+    transform: scaleX(0.4) rotate(var(--rp-rot, 0deg));
+  }
+  100% {
+    opacity: 1;
+    transform: scaleX(1) rotate(var(--rp-rot, 0deg));
+  }
+}
+
+@keyframes ransomStickerIn {
+  0% {
+    opacity: 0;
+    transform: scale(0) rotate(var(--rs-rot-start, -35deg));
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.2) rotate(calc(var(--rs-rot-end, 12deg) + 6deg));
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(var(--rs-rot-end, 12deg));
+  }
+}
+
+@keyframes ransomStickerFloat {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1) rotate(var(--rs-rot-end, 12deg));
+  }
+  50% {
+    transform: translate3d(0, -5px, 0) scale(1.07) rotate(calc(var(--rs-rot-end, 12deg) + 6deg));
+  }
+}
+
+/* Jangan crop teks/stiker/overshoot animasi. */
+.theme-ransom-collage,
+.theme-ransom-collage #main-wrapper {
+  overflow: visible !important;
+}

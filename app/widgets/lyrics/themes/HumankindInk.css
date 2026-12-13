@@ -1,0 +1,201 @@
+/* HumanKind Ink Illustration - huruf blok tinta + maskot sketsa.
+   Semua ukuran memakai em dari ukuran huruf supaya proporsi tetap sama
+   dengan referensi saat widget di-zoom AutoScale. */
+
+.hk-lines {
+  font-family: 'Anton', 'Archivo Black', sans-serif;
+  letter-spacing: -0.012em;
+  font-weight: 400;
+  line-height: 0.88;
+  text-transform: uppercase;
+  position: relative;
+  z-index: 1;
+}
+
+/* Huruf blok hitam bertekstur sketsa tinta & stipple */
+.hk-letter {
+  display: inline-block;
+  position: relative;
+  color: transparent;
+  background-image:
+    radial-gradient(circle at 25% 25%, rgba(255, 255, 255, 0.34) 0.004em, transparent 0.0076em),
+    radial-gradient(circle at 75% 75%, rgba(255, 255, 255, 0.26) 0.0036em, transparent 0.0073em),
+    linear-gradient(#181818, #181818);
+  background-size: 0.0218em 0.0218em, 0.0218em 0.0218em, 100% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-stroke: 0.0218em #ffffff;
+  paint-order: stroke fill;
+  opacity: 0;
+  transform-origin: center bottom;
+  animation: var(--letter-anim, inkLetterPop) 0.52s cubic-bezier(0.22, 1.45, 0.36, 1) forwards;
+  animation-delay: var(--delay, 0s);
+  will-change: transform, opacity;
+}
+
+/* Bayangan putih + shadow lembut di belakang huruf */
+.hk-letter-outer {
+  display: inline-block;
+  position: relative;
+  filter: url(#inkRough) drop-shadow(0 0.0145em 0 #ffffff) drop-shadow(0 0.029em 0.058em rgba(0, 0, 0, 0.12));
+}
+
+/* Gerakan hidup halus setelah huruf muncul */
+.hk-letter-idle {
+  display: inline-block;
+  animation: inkLetterBreathe var(--idle-dur, 2.8s) ease-in-out infinite;
+  animation-delay: var(--idle-delay, 0s);
+  will-change: transform;
+}
+
+.hk-letter-static {
+  opacity: 1;
+  animation: none;
+  transform: translate3d(0, 0, 0) scale(1) rotate(var(--letter-tilt, 0deg));
+}
+
+.hk-letter-hidden {
+  opacity: 0;
+  animation: none;
+}
+
+/* ---------- Maskot sketsa tinta ---------- */
+
+.hk-mascot {
+  position: absolute;
+  pointer-events: none;
+  z-index: 15;
+  opacity: 0;
+  transform-origin: center bottom;
+  animation:
+    mascotEnter 0.55s cubic-bezier(0.22, 1.5, 0.36, 1) var(--m-delay, 0.25s) forwards,
+    mascotBob var(--m-bob-dur, 2.6s) ease-in-out calc(var(--m-delay, 0.25s) + 0.55s) infinite;
+  will-change: transform, opacity;
+}
+
+.hk-mk .o { fill: #fff; stroke: #141414; stroke-width: 3; }
+.hk-mk .k { fill: #141414; stroke: none; }
+.hk-mk .l { fill: none; stroke: #141414; stroke-width: 1.8; }
+.hk-mk .g { fill: none; stroke: #141414; stroke-width: 1.6; }
+.hk-mk .s { fill: url(#inkStip); stroke: none; }
+.hk-mk .h { fill: url(#inkHatch); stroke: none; }
+.hk-mk .d { fill: url(#inkDark); stroke: none; }
+.hk-mk * { stroke-linecap: round; stroke-linejoin: round; }
+.hk-mk .bl { transform-box: fill-box; transform-origin: 50% 50%; animation: mkBlink 4.2s infinite; }
+.hk-mk .lg1 { transform-box: fill-box; transform-origin: 50% 0; animation: mkSwing 1.8s ease-in-out infinite; }
+.hk-mk .lg2 { transform-box: fill-box; transform-origin: 50% 0; animation: mkSwing 1.8s ease-in-out -0.9s infinite; }
+.hk-mk .arm { transform-origin: 24px 84px; animation: mkArm 2.4s ease-in-out infinite; }
+.hk-mk .br { transform-box: fill-box; transform-origin: 50% 100%; animation: mkBreathe 3s ease-in-out infinite; }
+.hk-mk .bn { transform-box: fill-box; transform-origin: 50% 100%; animation: mkSway 2.6s ease-in-out infinite; }
+.hk-mk .ft { transform-box: fill-box; transform-origin: 100% 0; animation: mkFoot 1.6s ease-in-out infinite; }
+.hk-mk .ear { transform-box: fill-box; transform-origin: 0 100%; animation: mkEar 3.2s ease-in-out infinite; }
+.hk-mk .ant { transform-box: fill-box; transform-origin: 50% 100%; animation: mkSway 3s ease-in-out infinite; }
+.hk-mk .pl { transform-origin: 30px 76px; animation: mkPlank 2.2s ease-in-out infinite; }
+.hk-mk .g { transform-box: fill-box; transform-origin: 50% 100%; animation: mkGrass 2.2s ease-in-out infinite; }
+.hk-mk .g:nth-of-type(odd) { animation-delay: -1.1s; }
+.hk-mascot svg { transform-origin: 50% 100%; }
+.hk-mascot svg.hop { animation: mkHop 0.75s cubic-bezier(0.3, 1.4, 0.5, 1); }
+
+/* Subteks sketsa di bawah huruf */
+.hk-caption {
+  opacity: 0;
+  animation: captionFadeIn 0.45s ease-out 0.38s forwards;
+}
+
+/* ---------- Keyframes (persis referensi) ---------- */
+
+@keyframes inkLetterBreathe {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  50% { transform: translate3d(0, -3px, 0) rotate(var(--idle-rot, 0.8deg)); }
+}
+
+@keyframes inkLetterPop {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 32px, 0) scale(0.35, 0.15) rotate(-5deg);
+  }
+  62% {
+    opacity: 1;
+    transform: translate3d(0, -6px, 0) scale(1.06, 1.12) rotate(2deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1, 1) rotate(var(--letter-tilt, 0deg));
+  }
+}
+
+@keyframes inkLetterSnap {
+  0% {
+    opacity: 0;
+    transform: translate3d(var(--snap-x, -36px), 16px, 0) scale(0.75) rotate(-8deg);
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(4px, -3px, 0) scale(1.05) rotate(2deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1) rotate(var(--letter-tilt, 0deg));
+  }
+}
+
+@keyframes inkLetterDrop {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -64px, 0) scale(0.8, 1.3) rotate(6deg);
+  }
+  60% {
+    opacity: 1;
+    transform: translate3d(0, 6px, 0) scale(1.1, 0.85) rotate(-3deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1) rotate(var(--letter-tilt, 0deg));
+  }
+}
+
+@keyframes mascotEnter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, var(--m-enter-y, 18px), 0) scale(0.35) rotate(var(--m-rot, 0deg));
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(0, -3px, 0) scale(1.1) rotate(var(--m-rot, 0deg));
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1) rotate(var(--m-rot, 0deg));
+  }
+}
+
+@keyframes mascotBob {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(var(--m-rot, 0deg)); }
+  50% { transform: translate3d(0, var(--m-bob-y, -3.5px), 0) rotate(calc(var(--m-rot, 0deg) + var(--m-bob-rot, 1.8deg))); }
+}
+
+@keyframes captionFadeIn {
+  0% { opacity: 0; transform: translateY(6px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes mkBlink { 0%, 90%, 100% { transform: scaleY(1); } 94% { transform: scaleY(0.08); } }
+@keyframes mkSwing { 0%, 100% { transform: rotate(-9deg); } 50% { transform: rotate(9deg); } }
+@keyframes mkArm { 0%, 100% { transform: rotate(-5deg); } 50% { transform: rotate(9deg); } }
+@keyframes mkBreathe { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(0.99, 1.02); } }
+@keyframes mkSway { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
+@keyframes mkFoot { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-14deg); } }
+@keyframes mkEar { 0%, 65%, 100% { transform: rotate(0); } 75% { transform: rotate(12deg); } 85% { transform: rotate(-4deg); } }
+@keyframes mkPlank { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(5deg); } }
+@keyframes mkGrass { 0%, 100% { transform: skewX(-6deg); } 50% { transform: skewX(7deg); } }
+@keyframes mkHop {
+  0% { transform: none; }
+  20% { transform: scale(1.08, 0.88); }
+  45% { transform: translateY(-16px) scale(0.94, 1.1); }
+  70% { transform: scale(1.06, 0.92); }
+  100% { transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hk-mk *, .hk-mascot svg, .hk-letter-idle { animation: none !important; }
+}

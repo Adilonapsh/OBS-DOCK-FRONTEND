@@ -29,6 +29,9 @@ const themes = [
   { value: 'apple-wipe', label: 'Apple Music - Karaoke Wipe' },
   { value: 'retro-cartoon', label: 'Retro Cartoon - Kinetic Typography' },
   { value: 'kinetic-scenes', label: '2D Motion Graphics - Kinetic Scenes' },
+  { value: 'ransom-collage', label: 'Ransom Note - Collage' },
+  { value: 'comic-ink-slash', label: 'Comic Ink-Slash - Sketch' },
+  { value: 'humankind-ink', label: 'HumanKind Ink - Sketch' },
 ];
 const fontsList = [...WIDGET_FONTS];
 const sources = [
@@ -98,6 +101,26 @@ function buildUrl(base: string, state: any): string {
   p.set('kineticUppercase', String(state.kineticUppercase));
   p.set('kineticTextColor', state.kineticTextColor);
   p.set('kineticAccentColor', state.kineticAccentColor);
+  // Ransom Note Collage
+  p.set('ransomStagger', String(state.ransomStagger));
+  p.set('ransomBackdrop', state.ransomBackdrop);
+  p.set('ransomBrutalism', String(state.ransomBrutalism));
+  p.set('ransomGrunge', String(state.ransomGrunge));
+  p.set('ransomStickers', String(state.ransomStickers));
+  p.set('ransomUppercase', String(state.ransomUppercase));
+  // Comic Ink-Slash
+  p.set('comicStagger', String(state.comicStagger));
+  p.set('comicAnim', state.comicAnim);
+  p.set('comicFont', state.comicFont);
+  p.set('comicBackdrop', state.comicBackdrop);
+  p.set('comicSlash', String(state.comicSlash));
+  p.set('comicTagline', String(state.comicTagline));
+  // HumanKind Ink Illustration
+  p.set('inkStagger', String(state.inkStagger));
+  p.set('inkAnim', state.inkAnim);
+  p.set('inkBackdrop', state.inkBackdrop);
+  p.set('inkMascots', String(state.inkMascots));
+  p.set('inkCaption', String(state.inkCaption));
   return `${base}?${p.toString()}`;
 }
 
@@ -160,6 +183,26 @@ const defaults = {
   kineticUppercase: true,
   kineticTextColor: '#ffffff',
   kineticAccentColor: '#ffd000',
+  // Ransom Note Collage
+  ransomStagger: 28,
+  ransomBackdrop: 'none',
+  ransomBrutalism: false,
+  ransomGrunge: true,
+  ransomStickers: true,
+  ransomUppercase: false,
+  // Comic Ink-Slash
+  comicStagger: 26,
+  comicAnim: 'random',
+  comicFont: 'comic',
+  comicBackdrop: 'none',
+  comicSlash: true,
+  comicTagline: true,
+  // HumanKind Ink Illustration
+  inkStagger: 35,
+  inkAnim: 'random',
+  inkBackdrop: 'none',
+  inkMascots: true,
+  inkCaption: true,
   ...BRUTALIST_DEFAULTS,
 };
 
@@ -481,6 +524,148 @@ function LyricsSettingsInner() {
 
                     <div className="text-[10px] text-gray-500 bg-black/30 rounded-xl p-2 border border-white/5">
                       Semua 5 scene referensi (blok diputar, teks besar, tangga miring) digabung jadi satu tema dan bergiliran tiap baris lirik. Mode Auto memakai warna scene asli; pilih Transparan untuk overlay OBS tanpa background.
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {state.theme === 'ransom-collage' && (
+                <div className="space-y-3">
+                  <h2 className="text-white font-black uppercase text-[11px] tracking-widest flex items-center gap-2"><Sparkles className="w-4 h-4 text-amber-300" /> Ransom Note Collage</h2>
+                  <div className="space-y-3 bg-white/5 border border-white/10 rounded-2xl p-3">
+                    <label className="block">
+                      <span className="text-[11px] font-bold text-gray-300">Latar Belakang</span>
+                      <select value={state.ransomBackdrop} onChange={e => update('ransomBackdrop', e.target.value)} className="mt-1 w-full h-9 bg-black/40 border border-white/10 rounded-xl px-3 text-sm text-white">
+                        <option value="none" className="bg-white text-zinc-900">Transparan (OBS)</option>
+                        <option value="stream-scenery" className="bg-white text-zinc-900">Scenery Blur (Referensi)</option>
+                        <option value="dark-studio" className="bg-white text-zinc-900">Dark Studio</option>
+                        <option value="green-screen" className="bg-white text-zinc-900">Green Screen (Chroma)</option>
+                        <option value="blue-screen" className="bg-white text-zinc-900">Blue Screen (Chroma)</option>
+                      </select>
+                    </label>
+
+                    <div className="space-y-1">
+                      <div className="flex justify-between text-[11px] font-bold text-gray-300">
+                        <span>Stagger Antar Huruf</span>
+                        <span className="font-mono text-amber-300">{state.ransomStagger}ms</span>
+                      </div>
+                      <input type="range" min={10} max={75} step={1} value={state.ransomStagger} onChange={e => update('ransomStagger', parseInt(e.target.value))} className="w-full accent-amber-300 cursor-pointer" />
+                      <p className="text-[10px] leading-snug text-gray-500">Kalau lirik punya timing per kata (word-sync), kemunculan huruf otomatis mengikuti waktu lagu. Slider ini dipakai untuk lirik tanpa timing.</p>
+                    </div>
+
+                    <Toggle label="Brutalism BG" desc="Plat kuning, garis hazard, dan kotak wire di belakang tiap baris." checked={state.ransomBrutalism} onChange={v => update('ransomBrutalism', v)} />
+                    <Toggle label="Tekstur Grunge" desc="Noda kertas majalah dan grain halus di atas kolase." checked={state.ransomGrunge} onChange={v => update('ransomGrunge', v)} />
+                    <Toggle label="Stiker & ? / !" desc="Stiker pastel (bintang, petir, hati, not) plus tanda tanya/seru." checked={state.ransomStickers} onChange={v => update('ransomStickers', v)} />
+                    <Toggle label="Huruf Kapital" desc="Ubah semua lirik jadi uppercase ala potongan majalah." checked={state.ransomUppercase} onChange={v => update('ransomUppercase', v)} />
+
+                    <div className="text-[10px] text-gray-500 bg-black/30 rounded-xl p-2 border border-white/5">
+                      Tiap huruf otomatis memakai font majalah, warna kertas, sudut, dan ukuran acak (stabil per baris). Default transparan untuk OBS; pilih backdrop kalau ingin tampil sebagai panel penuh.
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {state.theme === 'comic-ink-slash' && (
+                <div className="space-y-3">
+                  <h2 className="text-white font-black uppercase text-[11px] tracking-widest flex items-center gap-2"><Palette className="w-4 h-4 text-fuchsia-300" /> Comic Ink-Slash</h2>
+                  <div className="space-y-3 bg-white/5 border border-white/10 rounded-2xl p-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <label className="block">
+                        <span className="text-[11px] font-bold text-gray-300">Latar Belakang</span>
+                        <select value={state.comicBackdrop} onChange={e => update('comicBackdrop', e.target.value)} className="mt-1 w-full h-9 bg-black/40 border border-white/10 rounded-xl px-3 text-sm text-white">
+                          <option value="none" className="bg-white text-zinc-900">Transparan (OBS)</option>
+                          <option value="paper" className="bg-white text-zinc-900">Putih Bersih (Referensi)</option>
+                          <option value="halftone" className="bg-white text-zinc-900">Komik Halftone Dots</option>
+                          <option value="dark-ink" className="bg-white text-zinc-900">Hitam Pekat (Inverted)</option>
+                          <option value="green-screen" className="bg-white text-zinc-900">Green Screen (Chroma)</option>
+                        </select>
+                      </label>
+                      <label className="block">
+                        <span className="text-[11px] font-bold text-gray-300">Gaya Tinta Huruf</span>
+                        <select value={state.comicFont} onChange={e => update('comicFont', e.target.value)} className="mt-1 w-full h-9 bg-black/40 border border-white/10 rounded-xl px-3 text-sm text-white">
+                          <option value="comic" className="bg-white text-zinc-900">Bangers Comic (Referensi)</option>
+                          <option value="marker" className="bg-white text-zinc-900">Permanent Marker (Brush)</option>
+                        </select>
+                      </label>
+                    </div>
+
+                    <label className="block">
+                      <span className="text-[11px] font-bold text-gray-300">Animasi Masuk</span>
+                      <select value={state.comicAnim} onChange={e => update('comicAnim', e.target.value)} className="mt-1 w-full h-9 bg-black/40 border border-white/10 rounded-xl px-3 text-sm text-white">
+                        <option value="random" className="bg-white text-zinc-900">Mix Acak (12 Gaya)</option>
+                        <option value="comicGlyphSlam" className="bg-white text-zinc-900">Comic Slam (Referensi)</option>
+                        <option value="comicGlyphWhip" className="bg-white text-zinc-900">Whip Slide Samping</option>
+                        <option value="comicGlyphSquash" className="bg-white text-zinc-900">Rubber Squash Pop</option>
+                        <option value="comicGlyphDrop" className="bg-white text-zinc-900">Sky Drop Smash</option>
+                        <option value="comicGlyphSpin" className="bg-white text-zinc-900">Spin Vortex Twist</option>
+                        <option value="comicGlyphGlitch" className="bg-white text-zinc-900">Glitch Jitter Snap</option>
+                        <option value="comicGlyphZoomPunch" className="bg-white text-zinc-900">Zoom Punch Out</option>
+                        <option value="comicGlyphFlip" className="bg-white text-zinc-900">3D Flip Swing</option>
+                        <option value="comicGlyphPendulum" className="bg-white text-zinc-900">Pendulum Swing</option>
+                        <option value="comicGlyphStretchX" className="bg-white text-zinc-900">Accordion Stretch X</option>
+                        <option value="comicGlyphTornado" className="bg-white text-zinc-900">Tornado Spiral</option>
+                        <option value="comicGlyphSplitWave" className="bg-white text-zinc-900">Split Wave Up/Down</option>
+                      </select>
+                    </label>
+
+                    <div className="space-y-1">
+                      <div className="flex justify-between text-[11px] font-bold text-gray-300">
+                        <span>Stagger Antar Huruf</span>
+                        <span className="font-mono text-fuchsia-300">{state.comicStagger}ms</span>
+                      </div>
+                      <input type="range" min={10} max={70} step={1} value={state.comicStagger} onChange={e => update('comicStagger', parseInt(e.target.value))} className="w-full accent-fuchsia-300 cursor-pointer" />
+                      <p className="text-[10px] leading-snug text-gray-500">Kalau lirik punya timing per kata (word-sync), kemunculan huruf otomatis mengikuti waktu lagu. Slider ini dipakai untuk lirik tanpa timing.</p>
+                    </div>
+
+                    <Toggle label="Goresan Ink Slash" desc="Semburan goresan tinta diagonal + percikan di belakang teks (4 varian acak)." checked={state.comicSlash} onChange={v => update('comicSlash', v)} />
+                    <Toggle label="Subteks Artis" desc="Teks miring kecil di bawah emblem (nama artis) seperti tagline referensi." checked={state.comicTagline} onChange={v => update('comicTagline', v)} />
+
+                    <div className="text-[10px] text-gray-500 bg-black/30 rounded-xl p-2 border border-white/5">
+                      Baris lirik dipecah jadi dua tingkat: bagian atas lebih kecil dan bagian bawah raksasa, dimiringkan seperti emblem komik. Default transparan untuk OBS; pilih latar Putih/Halftone/Hitam/Green Screen kalau ingin panel penuh. Mode Hitam Pekat otomatis membalik huruf jadi hitam dengan outline putih.
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {state.theme === 'humankind-ink' && (
+                <div className="space-y-3">
+                  <h2 className="text-white font-black uppercase text-[11px] tracking-widest flex items-center gap-2"><Palette className="w-4 h-4 text-emerald-300" /> HumanKind Ink Illustration</h2>
+                  <div className="space-y-3 bg-white/5 border border-white/10 rounded-2xl p-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <label className="block">
+                        <span className="text-[11px] font-bold text-gray-300">Latar Belakang</span>
+                        <select value={state.inkBackdrop} onChange={e => update('inkBackdrop', e.target.value)} className="mt-1 w-full h-9 bg-black/40 border border-white/10 rounded-xl px-3 text-sm text-white">
+                          <option value="none" className="bg-white text-zinc-900">Transparan (OBS)</option>
+                          <option value="paper" className="bg-white text-zinc-900">Kertas Sketsa (Referensi)</option>
+                          <option value="vellum" className="bg-white text-zinc-900">Warm Vellum</option>
+                          <option value="green" className="bg-white text-zinc-900">Green Screen (Chroma)</option>
+                        </select>
+                      </label>
+                      <label className="block">
+                        <span className="text-[11px] font-bold text-gray-300">Animasi Masuk</span>
+                        <select value={state.inkAnim} onChange={e => update('inkAnim', e.target.value)} className="mt-1 w-full h-9 bg-black/40 border border-white/10 rounded-xl px-3 text-sm text-white">
+                          <option value="random" className="bg-white text-zinc-900">Mix Acak (3 Gaya)</option>
+                          <option value="inkLetterPop" className="bg-white text-zinc-900">Pop Organik (Referensi)</option>
+                          <option value="inkLetterSnap" className="bg-white text-zinc-900">Sketch Snap</option>
+                          <option value="inkLetterDrop" className="bg-white text-zinc-900">Bounce Drop</option>
+                        </select>
+                      </label>
+                    </div>
+
+                    <div className="space-y-1">
+                      <div className="flex justify-between text-[11px] font-bold text-gray-300">
+                        <span>Stagger Antar Huruf</span>
+                        <span className="font-mono text-emerald-300">{state.inkStagger}ms</span>
+                      </div>
+                      <input type="range" min={15} max={90} step={1} value={state.inkStagger} onChange={e => update('inkStagger', parseInt(e.target.value))} className="w-full accent-emerald-300 cursor-pointer" />
+                      <p className="text-[10px] leading-snug text-gray-500">Kalau lirik punya timing per kata (word-sync), kemunculan huruf otomatis mengikuti waktu lagu. Slider ini dipakai untuk lirik tanpa timing.</p>
+                    </div>
+
+                    <Toggle label="Karakter Maskot" desc="Delapan karakter sketsa tinta (monster, anak beruang, mohawk, penjelajah, dan lainnya) yang duduk & bergoyang di sekitar huruf." checked={state.inkMascots} onChange={v => update('inkMascots', v)} />
+                    <Toggle label="Subteks Artis" desc="Subteks miring ala buku cerita di bawah rerumputan (nama artis/lagu)." checked={state.inkCaption} onChange={v => update('inkCaption', v)} />
+
+                    <div className="text-[10px] text-gray-500 bg-black/30 rounded-xl p-2 border border-white/5">
+                      Huruf blok hitam bertekstur stipple/arsir tinta dengan outline putih, garis rerumputan sketsa, dan maskot tinta di sekitarnya. Default transparan untuk OBS; pilih Kertas/Vellum/Green Screen kalau ingin panel penuh. Teks otomatis diskalakan agar tidak ter-crop.
                     </div>
                   </div>
                 </div>

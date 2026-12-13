@@ -25,6 +25,9 @@ import BrutalistTheme from '../themes/Brutalist';
 import AppleWipeTheme from '../themes/AppleWipe';
 import RetroCartoonTheme from '../themes/RetroCartoon';
 import KineticScenesTheme from '../themes/KineticScenes';
+import RansomCollageTheme from '../themes/RansomCollage';
+import ComicInkSlashTheme from '../themes/ComicInkSlash';
+import HumankindInkTheme from '../themes/HumankindInk';
 import type { AccentPalette, LyricLine } from '../themes/types';
 
 const PlaybackStatus = {
@@ -158,6 +161,26 @@ function LyricsDisplayInner() {
   const kineticUppercase = getBoolParam(params, 'kineticUppercase', true);
   const kineticTextColor = params.get('kineticTextColor') || '#ffffff';
   const kineticAccentColor = params.get('kineticAccentColor') || '#ffd000';
+  // Ransom Note Collage
+  const ransomStagger = getIntParam(params, 'ransomStagger', 28);
+  const ransomBackdrop = params.get('ransomBackdrop') || 'none';
+  const ransomBrutalism = getBoolParam(params, 'ransomBrutalism', false);
+  const ransomGrunge = getBoolParam(params, 'ransomGrunge', true);
+  const ransomStickers = getBoolParam(params, 'ransomStickers', true);
+  const ransomUppercase = getBoolParam(params, 'ransomUppercase', false);
+  // Comic Ink-Slash
+  const comicStagger = getIntParam(params, 'comicStagger', 26);
+  const comicAnim = params.get('comicAnim') || 'random';
+  const comicFont = params.get('comicFont') || 'comic';
+  const comicBackdrop = params.get('comicBackdrop') || 'none';
+  const comicSlash = getBoolParam(params, 'comicSlash', true);
+  const comicTagline = getBoolParam(params, 'comicTagline', true);
+  // HumanKind Ink Illustration
+  const inkStagger = getIntParam(params, 'inkStagger', 35);
+  const inkAnim = params.get('inkAnim') || 'random';
+  const inkBackdrop = params.get('inkBackdrop') || 'none';
+  const inkMascots = getBoolParam(params, 'inkMascots', true);
+  const inkCaption = getBoolParam(params, 'inkCaption', true);
 
   const PLACEHOLDER = 'https://via.placeholder.com/300/1d1d1d/ffffff?text=%E2%99%AA';
   const [track, setTrack] = useState('');
@@ -496,7 +519,7 @@ function LyricsDisplayInner() {
   // Kinetic Scenes memakai AutoScale untuk lebar, lalu tema menghitung skala
   // scene sendiri agar selalu muat lebar & tinggi viewport - tidak ada teks
   // yang ter-crop saat window pendek / layer OBS kecil (seperti Retro Cartoon).
-  const isKinetic = theme === 'kinetic-scenes';
+  const isKinetic = theme === 'kinetic-scenes' || theme === 'ransom-collage' || theme === 'comic-ink-slash' || theme === 'humankind-ink';
 
   return (
     <>
@@ -543,6 +566,9 @@ function LyricsDisplayInner() {
                 retroTextColor, retroOutlineColor, retroUppercase, retroCharSplit,
                 kineticFont, kineticSpeed, kineticPalette, kineticScene, kineticBrush,
                 kineticUppercase, kineticTextColor, kineticAccentColor,
+                ransomStagger, ransomBackdrop, ransomBrutalism, ransomGrunge, ransomStickers, ransomUppercase,
+                comicStagger, comicAnim, comicFont, comicBackdrop, comicSlash, comicTagline,
+                inkStagger, inkAnim, inkBackdrop, inkMascots, inkCaption,
                 ...brutalist,
               };
               switch (theme) {
@@ -561,6 +587,9 @@ function LyricsDisplayInner() {
                 case 'apple-wipe': return <AppleWipeTheme {...themeProps} />;
                 case 'retro-cartoon': return <RetroCartoonTheme {...themeProps} />;
                 case 'kinetic-scenes': return <KineticScenesTheme {...themeProps} />;
+                case 'ransom-collage': return <RansomCollageTheme {...themeProps} />;
+                case 'comic-ink-slash': return <ComicInkSlashTheme {...themeProps} />;
+                case 'humankind-ink': return <HumankindInkTheme {...themeProps} />;
                 case 'standard':
                 default: return <StandardTheme {...themeProps} />;
               }

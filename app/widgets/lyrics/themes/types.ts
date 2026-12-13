@@ -85,6 +85,35 @@ export type LyricsThemeProps = {
   kineticUppercase?: boolean;
   kineticTextColor?: string;
   kineticAccentColor?: string;
+  // Ransom Note Collage
+  /** Jarak kemunculan antar huruf (ms), 10-75. */
+  ransomStagger?: number;
+  /** none | stream-scenery | green-screen | blue-screen | dark-studio */
+  ransomBackdrop?: string;
+  ransomBrutalism?: boolean;
+  ransomGrunge?: boolean;
+  ransomStickers?: boolean;
+  ransomUppercase?: boolean;
+  // Comic Ink-Slash
+  /** Jarak kemunculan antar huruf (ms), 10-70. */
+  comicStagger?: number;
+  /** random | comicGlyphSlam | comicGlyphWhip | ... */
+  comicAnim?: string;
+  /** comic | marker */
+  comicFont?: string;
+  /** none | paper | halftone | dark-ink | green-screen */
+  comicBackdrop?: string;
+  comicSlash?: boolean;
+  comicTagline?: boolean;
+  // HumanKind Ink Illustration
+  /** Jarak kemunculan antar huruf (ms), 15-90. */
+  inkStagger?: number;
+  /** random | inkLetterPop | inkLetterSnap | inkLetterDrop */
+  inkAnim?: string;
+  /** none | paper | vellum | green */
+  inkBackdrop?: string;
+  inkMascots?: boolean;
+  inkCaption?: boolean;
   lyricsAltAlign?: boolean;
   lyricsKaraoke?: boolean;
   lyricsBlur?: boolean;

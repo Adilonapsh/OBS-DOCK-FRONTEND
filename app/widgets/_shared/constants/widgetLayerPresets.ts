@@ -102,6 +102,9 @@ const LYRICS_THEMES: [string, string][] = [
   ['color-palette', 'Color Palette'], ['plain', 'Plain'], ['brutalist', 'Brutalist'],
   ['apple-wipe', 'Apple Music - Karaoke Wipe'], ['retro-cartoon', 'Retro Cartoon - Kinetic Typography'],
   ['kinetic-scenes', '2D Motion Graphics - Kinetic Scenes'],
+  ['ransom-collage', 'Ransom Note - Collage'],
+  ['comic-ink-slash', 'Comic Ink-Slash - Sketch'],
+  ['humankind-ink', 'HumanKind Ink - Sketch'],
 ];
 
 const MUSIC_THEMES: [string, string][] = [

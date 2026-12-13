@@ -1,0 +1,367 @@
+/* Comic Ink-Slash - kinetic lyric typography (komik tinta / brush slash) */
+
+/* Rig miring agresif seperti emblem "LONDON AFTER MIDNIGHT" */
+.comic-ink-rig {
+  transform: skewX(-11deg) rotate(-5deg);
+  transform-origin: center center;
+  will-change: transform;
+}
+
+.comic-ink-impact {
+  animation: comicImpactShake 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Goresan tinta diagonal di belakang teks */
+.comic-ink-slash {
+  position: absolute;
+  inset: -24% -26%;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  transform: scale(0.35) translateX(-30px);
+  animation: comicSlashWhipIn 0.45s cubic-bezier(0.16, 1.35, 0.3, 1) 0.05s forwards;
+  will-change: transform, opacity;
+}
+
+.comic-ink-stroke {
+  opacity: 0;
+  transform-origin: center;
+  animation: comicStrokeSliceFly 0.36s cubic-bezier(0.16, 1.35, 0.3, 1) forwards;
+  animation-delay: var(--stroke-delay, 0s);
+}
+
+.comic-ink-splatter {
+  transform-origin: center;
+  animation: comicInkPulse 2.6s ease-in-out infinite;
+}
+
+/* Huruf komik: isi putih + arsir kuas, outline hitam tebal, shadow keras */
+.comic-ink-glyph {
+  display: inline-block;
+  position: relative;
+  color: #ffffff;
+  background-image: repeating-linear-gradient(
+    104deg,
+    #ffffff 0px,
+    #ffffff 5px,
+    #d4d4d8 5px,
+    #d4d4d8 6.5px,
+    #ffffff 6.5px,
+    #ffffff 12px
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-stroke: 0.16em #09090b;
+  paint-order: stroke fill;
+  filter: drop-shadow(0.023em 0.038em 0px #09090b);
+  opacity: 0;
+  transform-origin: center bottom;
+  animation: var(--glyph-anim, comicGlyphSlam) 0.56s cubic-bezier(0.22, 1.48, 0.36, 1) forwards;
+  animation-delay: var(--delay, 0s);
+  will-change: transform, opacity;
+}
+
+/* Huruf yang sudah tampil sebelum baris berganti: tanpa animasi masuk */
+.comic-ink-glyph-static {
+  opacity: 1;
+  animation: none;
+  transform: translate3d(0px, var(--char-y, 0px), 0) scale(var(--char-scale, 1)) rotate(var(--char-rot, 0deg));
+}
+
+/* Huruf yang belum waktunya tampil: tetap menempati layout */
+.comic-ink-glyph-hidden {
+  opacity: 0;
+  animation: none;
+}
+
+/* Pembungkus luar tiap huruf untuk gerakan mengambang */
+.comic-ink-live {
+  display: inline-block;
+  animation: comicGlyphFloat var(--float-dur, 2.2s) ease-in-out infinite;
+  animation-delay: var(--float-delay, 0s);
+  will-change: transform;
+}
+
+/* Mode gelap / inverted: huruf hitam dengan outline putih */
+.comic-ink-dark .comic-ink-glyph {
+  background-image: repeating-linear-gradient(
+    104deg,
+    #18181b 0px,
+    #18181b 5px,
+    #3f3f46 5px,
+    #3f3f46 6.5px
+  );
+  color: #09090b;
+  -webkit-text-fill-color: #09090b;
+  -webkit-text-stroke: 0.16em #ffffff;
+  filter: drop-shadow(0.023em 0.038em 0px #ffffff);
+}
+
+.comic-ink-dark .comic-ink-glyph-static,
+.comic-ink-dark .comic-ink-glyph {
+  paint-order: stroke fill;
+}
+
+/* Subteks miring di bawah emblem */
+.comic-ink-tagline {
+  opacity: 0;
+  animation: comicTaglineFadeIn 0.45s ease-out 0.35s forwards;
+}
+
+/* Jangan crop rig/stroke yang keluar dari batas */
+.theme-comic-ink-slash,
+.theme-comic-ink-slash #main-wrapper {
+  overflow: visible !important;
+}
+
+/* ---------- Keyframes (persis referensi Comic Ink-Slash) ---------- */
+
+@keyframes comicGlyphSlam {
+  0% {
+    opacity: 0;
+    transform: translate3d(-32px, 55px, 0) scale(0.15) rotate(-28deg);
+  }
+  60% {
+    opacity: 1;
+    transform: translate3d(4px, -12px, 0) scale(calc(var(--char-scale, 1) * 1.24)) rotate(7deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0px, var(--char-y, 0px), 0) scale(var(--char-scale, 1)) rotate(var(--char-rot, 0deg));
+  }
+}
+
+@keyframes comicGlyphWhip {
+  0% {
+    opacity: 0;
+    transform: translate3d(130px, 0px, 0) skewX(-42deg) scale(0.45);
+  }
+  60% {
+    opacity: 1;
+    transform: translate3d(-18px, 0px, 0) skewX(18deg) scale(calc(var(--char-scale, 1) * 1.16));
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0px, var(--char-y, 0px), 0) skewX(0deg) scale(var(--char-scale, 1)) rotate(var(--char-rot, 0deg));
+  }
+}
+
+@keyframes comicGlyphSquash {
+  0% {
+    opacity: 0;
+    transform: translate3d(0px, 42px, 0) scale(2.3, 0.12);
+  }
+  55% {
+    opacity: 1;
+    transform: translate3d(0px, -18px, 0) scale(calc(var(--char-scale, 1) * 0.68), calc(var(--char-scale, 1) * 1.48));
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0px, var(--char-y, 0px), 0) scale(var(--char-scale, 1)) rotate(var(--char-rot, 0deg));
+  }
+}
+
+@keyframes comicGlyphDrop {
+  0% {
+    opacity: 0;
+    transform: translate3d(0px, -125px, 0) scale(0.65, 1.65) rotate(22deg);
+  }
+  58% {
+    opacity: 1;
+    transform: translate3d(0px, 16px, 0) scale(calc(var(--char-scale, 1) * 1.35), calc(var(--char-scale, 1) * 0.72)) rotate(-8deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0px, var(--char-y, 0px), 0) scale(var(--char-scale, 1)) rotate(var(--char-rot, 0deg));
+  }
+}
+
+@keyframes comicGlyphSpin {
+  0% {
+    opacity: 0;
+    transform: scale(0.05) rotate(-360deg);
+  }
+  62% {
+    opacity: 1;
+    transform: scale(calc(var(--char-scale, 1) * 1.28)) rotate(24deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0px, var(--char-y, 0px), 0) scale(var(--char-scale, 1)) rotate(var(--char-rot, 0deg));
+  }
+}
+
+@keyframes comicGlyphGlitch {
+  0% {
+    opacity: 0;
+    transform: translate3d(-55px, 22px, 0) skewX(55deg) scale(1.6, 0.4);
+  }
+  35% {
+    opacity: 1;
+    transform: translate3d(42px, -18px, 0) skewX(-48deg) scale(0.6, 1.55);
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(-16px, 8px, 0) skewX(20deg) scale(calc(var(--char-scale, 1) * 1.15));
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0px, var(--char-y, 0px), 0) skewX(0deg) scale(var(--char-scale, 1)) rotate(var(--char-rot, 0deg));
+  }
+}
+
+@keyframes comicGlyphZoomPunch {
+  0% {
+    opacity: 0;
+    transform: scale(4.2) rotate(-24deg);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(calc(var(--char-scale, 1) * 0.78)) rotate(8deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0px, var(--char-y, 0px), 0) scale(var(--char-scale, 1)) rotate(var(--char-rot, 0deg));
+  }
+}
+
+@keyframes comicGlyphFlip {
+  0% {
+    opacity: 0;
+    transform: perspective(320px) rotateX(110deg) rotateY(90deg) scale(0.4);
+  }
+  62% {
+    opacity: 1;
+    transform: perspective(320px) rotateX(-18deg) rotateY(-24deg) scale(calc(var(--char-scale, 1) * 1.2));
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(320px) rotateX(0deg) rotateY(0deg) translate3d(0px, var(--char-y, 0px), 0) scale(var(--char-scale, 1)) rotate(var(--char-rot, 0deg));
+  }
+}
+
+@keyframes comicGlyphPendulum {
+  0% {
+    opacity: 0;
+    transform: translate3d(0px, -65px, 0) rotate(-65deg) scale(0.3);
+  }
+  45% {
+    opacity: 1;
+    transform: translate3d(0px, 6px, 0) rotate(28deg) scale(calc(var(--char-scale, 1) * 1.15));
+  }
+  72% {
+    opacity: 1;
+    transform: translate3d(0px, -3px, 0) rotate(-14deg) scale(calc(var(--char-scale, 1) * 0.96));
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0px, var(--char-y, 0px), 0) scale(var(--char-scale, 1)) rotate(var(--char-rot, 0deg));
+  }
+}
+
+@keyframes comicGlyphStretchX {
+  0% {
+    opacity: 0;
+    transform: scale(3.4, 0.15) skewX(30deg);
+  }
+  58% {
+    opacity: 1;
+    transform: scale(calc(var(--char-scale, 1) * 0.65), calc(var(--char-scale, 1) * 1.35)) skewX(-12deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0px, var(--char-y, 0px), 0) scale(var(--char-scale, 1)) rotate(var(--char-rot, 0deg)) skewX(0deg);
+  }
+}
+
+@keyframes comicGlyphTornado {
+  0% {
+    opacity: 0;
+    transform: translate3d(95px, -95px, 0) scale(0.1) rotate(540deg);
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(-10px, 10px, 0) scale(calc(var(--char-scale, 1) * 1.22)) rotate(-18deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0px, var(--char-y, 0px), 0) scale(var(--char-scale, 1)) rotate(var(--char-rot, 0deg));
+  }
+}
+
+@keyframes comicGlyphSplitWave {
+  0% {
+    opacity: 0;
+    transform: translate3d(0px, var(--split-dir, 90px), 0) scale(1.4, 0.5);
+  }
+  60% {
+    opacity: 1;
+    transform: translate3d(0px, calc(var(--split-dir, 90px) * -0.18), 0) scale(calc(var(--char-scale, 1) * 0.92), calc(var(--char-scale, 1) * 1.18));
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0px, var(--char-y, 0px), 0) scale(var(--char-scale, 1)) rotate(var(--char-rot, 0deg));
+  }
+}
+
+@keyframes comicGlyphFloat {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(0, var(--float-y, -4px), 0) rotate(var(--float-rot, 1.5deg));
+  }
+}
+
+@keyframes comicSlashWhipIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.35) translateX(-36px);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.06) translateX(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateX(0px);
+  }
+}
+
+@keyframes comicInkPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.18); }
+}
+
+@keyframes comicStrokeSliceFly {
+  0% {
+    opacity: 0;
+    transform: scale(0.2) translate(-28px, 14px);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.06) translate(4px, -2px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translate(0, 0);
+  }
+}
+
+@keyframes comicImpactShake {
+  0%, 100% { transform: skewX(-11deg) rotate(-5deg) translate(0, 0); }
+  20% { transform: skewX(-13deg) rotate(-6.5deg) translate(-5px, 4px); }
+  45% { transform: skewX(-9deg) rotate(-3.5deg) translate(5px, -3px); }
+  70% { transform: skewX(-12deg) rotate(-5.5deg) translate(-3px, -2px); }
+}
+
+@keyframes comicTaglineFadeIn {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0px);
+  }
+}
