@@ -127,6 +127,8 @@ function Phrase({
         fontWeight: weight,
         lineHeight: 0.98,
         letterSpacing: '0.01em',
+        maxWidth: '100%',
+        minWidth: 0,
       }}
     >
       {words.map((word, i) => {
@@ -271,18 +273,32 @@ function useSceneFit(fitKey: string, heightEm: number) {
       const inner = innerRef.current;
       if (!inner || typeof window === 'undefined') return;
       const cur = zoomRef.current > 0 ? zoomRef.current : 1;
-      // getBoundingClientRect sudah dalam CSS px (ikut semua zoom induk),
-      // jadi bisa dibandingkan langsung dengan ukuran viewport OBS.
-      const rect = inner.getBoundingClientRect();
-      if (!rect.width || !rect.height) return;
-      // Ruang efektif display: root memakai padding 24px di tiap sisi.
-      const availW = Math.max(120, window.innerWidth - 48);
-      const availH = Math.max(80, window.innerHeight - 48);
-      // Isi lebar widget, tapi selalu muat tinggi viewport. Sisa ruang dipakai
-      // untuk overshoot animasi (pop/push/drop) supaya teks tidak ter-crop.
-      const ratio = Math.min((availW * 0.94) / rect.width, (availH * 0.88) / rect.height);
-      const next = Math.max(0.05, Math.min(12, cur * ratio));
-      if (Math.abs(next - zoomRef.current) > 0.002) {
+      // Ukur gabungan bounding box semua kata. getBoundingClientRect sudah
+      // termasuk rotate/scale di dalamnya, jadi teks tangga miring / blok
+      // vertikal yang melebar tetap terdeteksi (scrollWidth tidak melihat
+      // overflow hasil transform).
+      let minX = Infinity;
+      let maxX = -Infinity;
+      let minY = Infinity;
+      let maxY = -Infinity;
+      inner.querySelectorAll('span').forEach((el) => {
+        const r = el.getBoundingClientRect();
+        if (!r.width && !r.height) return;
+        if (r.left < minX) minX = r.left;
+        if (r.right > maxX) maxX = r.right;
+        if (r.top < minY) minY = r.top;
+        if (r.bottom > maxY) maxY = r.bottom;
+      });
+      if (!Number.isFinite(minX) || !Number.isFinite(maxX)) return;
+      const availW = Math.max(160, window.innerWidth - 24);
+      const availH = Math.max(120, window.innerHeight - 24);
+      const contentW = Math.max(1, maxX - minX);
+      const contentH = Math.max(1, maxY - minY);
+      const ratio = Math.min(availW / contentW, availH / contentH);
+      // Bebas memperbesar sampai 1x (ukuran dasar vw/vh) dan hanya menyusut
+      // kalau kontennya memang lebih lebar/tinggi dari layar OBS.
+      const next = Math.max(0.05, Math.min(1, cur * ratio));
+      if (Math.abs(next - zoomRef.current) > 0.004) {
         zoomRef.current = next;
         setZoom(next);
       }
@@ -379,12 +395,12 @@ function Scene({
     const cCount = clampNumber(Math.round(n * 0.25), 1, 2);
     const [a, b, c, d] = splitGroups(words, times, [aCount, bCount, cCount]);
     layout = (
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5em' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5em', flexWrap: 'wrap', maxWidth: '100%' }}>
         <VerticalBlock fitKey={`${text}:0`} heightEm={3} widthEm={1.9}>
           {renderPhrase(a, { sizeEm: 0.9, color: primary, delayBase: 0, anim: 'pop' })}
           {renderPhrase(b, { sizeEm: 0.8, color: secondary, delayBase: 0.34, anim: 'pop' })}
         </VerticalBlock>
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '0.02em' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '0.02em', minWidth: 0, maxWidth: '100%', flex: '1 1 auto' }}>
           {renderPhrase(c, { sizeEm: 1, color: secondary, delayBase: 0.78, anim: 'pop', align: 'left' })}
           {renderPhrase(d, { sizeEm: 0.9, color: primary, delayBase: 1, anim: 'drop', align: 'left' })}
         </div>
@@ -404,7 +420,7 @@ function Scene({
       </VerticalBlock>
     );
     const right = (
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: mirror ? 'flex-end' : 'flex-start', gap: '0.02em' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: mirror ? 'flex-end' : 'flex-start', gap: '0.02em', minWidth: 0, maxWidth: '100%', flex: '1 1 auto' }}>
         {renderPhrase(c, {
           sizeEm: 1,
           color: mirror ? secondary : primary,
@@ -429,6 +445,8 @@ function Scene({
           alignItems: 'center',
           justifyContent: 'center',
           gap: '0.5em',
+          flexWrap: 'wrap',
+          maxWidth: '100%',
         }}
       >
         {vertical}
@@ -440,7 +458,7 @@ function Scene({
     const aCount = Math.max(1, Math.round(n * 0.55));
     const [a, b] = splitGroups(words, times, [aCount]);
     layout = (
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '0.04em' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '0.04em', maxWidth: '100%', minWidth: 0, width: '100%' }}>
         {renderPhrase(a, { sizeEm: 0.6, color: primary, delayBase: 0, anim: 'pop' })}
         {renderPhrase(b, { sizeEm: 1.15, color: secondary, delayBase: 0.32, anim: 'pop' })}
       </div>
@@ -496,7 +514,7 @@ function Scene({
         overflow: 'visible',
       }}
     >
-      <div ref={innerRef} style={{ zoom, transformOrigin: 'center center', display: 'inline-flex' }}>
+      <div ref={innerRef} style={{ zoom, transformOrigin: 'center center', display: 'flex', width: '100%', maxWidth: '100%', justifyContent: 'center' }}>
         {layout}
       </div>
     </div>
@@ -555,11 +573,43 @@ export default function KineticScenesTheme({
   kineticTextColor = '#ffffff',
   kineticAccentColor = '#ffd000',
 }: LyricsThemeProps) {
+  const themeRef = useRef<HTMLDivElement>(null);
+  const [viewportBase, setViewportBase] = useState<number | null>(null);
+
   const fixedScene = kineticScene !== 'auto' ? clampNumber(parseInt(kineticScene, 10) || 0, 0, 4) : null;
   const safeActive = lyrics.length ? clampNumber(activeIndex < 0 ? 0 : activeIndex, 0, lyrics.length - 1) : -1;
   // Sebelum baris pertama jatuh tempo (intro / instrumental) tampilkan kosong
   // total - jangan memunculkan scene pertama lebih awal.
   const started = lyrics.length ? activeIndex >= 0 : Boolean(plainLyrics);
+
+  // Ukuran dasar responsif vw/vh: ~10,5% tinggi window (1 layar OBS), bukan
+  // ukuran fix px. AutoScale display me-zoom seluruh widget, jadi ukuran
+  // desain dihitung dari rasio zoom itu supaya hasil akhir di OBS konsisten
+  // (tidak kecil di layer besar, tidak raksasa di layer kecil).
+  // Root baru di-render setelah lirik mulai, jadi `started` ikut jadi
+  // dependency supaya ukuran dihitung ulang begitu ref tersedia.
+  useLayoutEffect(() => {
+    const el = themeRef.current;
+    if (!el) return;
+    const compute = () => {
+      const designW = el.offsetWidth || 0;
+      const scaledW = el.getBoundingClientRect().width || 0;
+      const zoom = designW > 0 && scaledW > 0 ? scaledW / designW : 1;
+      const vh = window.innerHeight || 1080;
+      const factor = clampNumber((Number(lyricsFontSize) || 20) / 20, 0.5, 3);
+      const design = (vh * 0.105 * factor) / Math.max(0.2, zoom);
+      setViewportBase(clampNumber(design, 12, 220));
+    };
+    compute();
+    const ro = new ResizeObserver(compute);
+    ro.observe(el);
+    window.addEventListener('resize', compute);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', compute);
+    };
+  }, [lyricsFontSize, started]);
+
   if (!started) return null;
   const scene = fixedScene ?? (safeActive >= 0 ? safeActive % 5 : 0);
 
@@ -578,7 +628,10 @@ export default function KineticScenesTheme({
   const speed = clampNumber((Number(kineticSpeed) || 100) / 100, 0.6, 1.6);
   const fontFamily = FONT_STACK[kineticFont] || FONT_STACK['Bowlby One SC'];
   const weight = kineticFont === 'Archivo Black' ? 900 : 400;
-  const baseSize = clampNumber((Number(lyricsFontSize) || 20) * 1.8, 28, 96);
+  // Ukuran dasar dari vw/vh (lihat viewportBase di atas). Sebelum terukur,
+  // pakai nilai setting supaya SSR/render awal tidak kosong. Scene hanya
+  // menyusut kalau baris terlalu panjang, jadi ukuran tetap konsisten.
+  const baseSize = viewportBase ?? clampNumber(Number(lyricsFontSize) || 20, 16, 64);
   // Tanpa drop shadow hitam - teks tetap bersih di atas background apa pun.
   const glow = undefined;
 
@@ -595,6 +648,7 @@ export default function KineticScenesTheme({
 
   return (
     <div
+      ref={themeRef}
       style={{
         width: '100%',
         fontFamily,

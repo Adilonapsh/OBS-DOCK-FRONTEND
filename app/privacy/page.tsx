@@ -57,7 +57,7 @@ export default function PrivacyPage() {
                         <ul className="list-disc pl-5 space-y-1.5">
                             <li><span className="text-white font-bold">Supabase</span>: autentikasi, database, dan penyimpanan akun/widget.</li>
                             <li><span className="text-white font-bold">Google</span>: login OAuth (profil dasar) dan YouTube Data API (pencarian lagu).</li>
-                            <li><span className="text-white font-bold">lrclib.net</span>: pencarian lirik lagu berdasarkan judul.</li>
+                            <li><span className="text-white font-bold">lrclib.net, lrc.red, lyrics.ovh, Lyrist</span>: penyedia lirik lagu (fallback berurutan) berdasarkan judul/artis.</li>
                             <li><span className="text-white font-bold">API Valorant & layanan MMR</span>: data rank publik berdasarkan Riot ID yang kamu masukkan.</li>
                             <li><span className="text-white font-bold">Platform streaming</span> (Twitch, YouTube, TikTok) dan <span className="text-white font-bold">Streamer.bot / OBS</span> milikmu, data live (chat, viewer, gift) yang kamu hubungkan sendiri.</li>
                         </ul>

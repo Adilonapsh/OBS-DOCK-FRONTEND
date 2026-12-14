@@ -65,7 +65,7 @@ export default function TermsPage() {
                     </Section>
 
                     <Section no="05" title="Layanan pihak ketiga">
-                        <p>Beberapa fitur bergantung pada layanan eksternal (Supabase, Google, YouTube API, lrclib, API rank Valorant, Streamer.bot, platform live). Jika layanan tersebut berubah, dibatasi, atau mati, fitur terkait bisa terganggu tanpa pemberitahuan, itu di luar kendali kami.</p>
+                        <p>Beberapa fitur bergantung pada layanan eksternal (Supabase, Google, YouTube API, lrclib, lrc.red, lyrics.ovh, Lyrist, API rank Valorant, Streamer.bot, platform live). Jika layanan tersebut berubah, dibatasi, atau mati, fitur terkait bisa terganggu tanpa pemberitahuan, itu di luar kendali kami.</p>
                     </Section>
 
                     <Section no="06" title="Ketersediaan & garansi">

@@ -12,7 +12,16 @@ export type LyricLine = {
   words?: LyricWord[];
 };
 export type LyricsStatus = 'idle' | 'loading' | 'synced' | 'plain' | 'none' | 'error';
-export type LyricsResult = { synced: LyricLine[]; plain: string; instrumental?: boolean; wordSync?: boolean };
+export type LyricsProvider = 'lrclib' | 'lrc.red' | 'lyrics.ovh' | 'lyrist' | 'none';
+export type LyricsResult = {
+  synced: LyricLine[];
+  plain: string;
+  instrumental?: boolean;
+  wordSync?: boolean;
+  /** Durasi track menurut provider (ms) - untuk menyelaraskan timing. */
+  durationMs?: number;
+  source?: LyricsProvider;
+};
 
 export type LyricWordTiming = { text: string; timeMs: number | null };
 
@@ -334,8 +343,8 @@ type RawLyricsRecord = {
   lyricsfile?: unknown;
 };
 
-function toResult(data: unknown): LyricsResult {
-  if (!data || typeof data !== 'object') return { synced: [], plain: '' };
+function toResult(data: unknown, source: LyricsProvider = 'lrclib'): LyricsResult {
+  if (!data || typeof data !== 'object') return { synced: [], plain: '', source: 'none' };
   const row = data as RawLyricsRecord;
   const lineSynced = parseLRC(typeof row.syncedLyrics === 'string' ? row.syncedLyrics : '');
   // Word-sync hanya tersedia lewat `lyricsfile`, bukan di `syncedLyrics`.
@@ -347,6 +356,8 @@ function toResult(data: unknown): LyricsResult {
     plain: typeof row.plainLyrics === 'string' ? row.plainLyrics.trim() : '',
     instrumental: row.instrumental === true,
     wordSync: wordSynced.length > 0,
+    durationMs: Number((row as any).duration) > 0 ? Number((row as any).duration) * 1000 : 0,
+    source,
   };
 }
 
@@ -381,9 +392,12 @@ function isWeakResult(result: LyricsResult): boolean {
   return false;
 }
 
-async function getJson(url: string): Promise<unknown | null> {
+async function getJson(url: string, timeoutMs = 6000): Promise<unknown | null> {
   try {
-    const res = await fetch(url, { cache: 'no-store' });
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    const res = await fetch(url, { cache: 'no-store', signal: ctrl.signal });
+    clearTimeout(timer);
     if (!res.ok) return null;
     return await res.json();
   } catch {
@@ -391,10 +405,152 @@ async function getJson(url: string): Promise<unknown | null> {
   }
 }
 
+async function getText(url: string, timeoutMs = 6000): Promise<string | null> {
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    const res = await fetch(url, { cache: 'no-store', signal: ctrl.signal });
+    clearTimeout(timer);
+    if (!res.ok) return null;
+    return await res.text();
+  } catch {
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// lrc.red (TTML dengan word-sync)
+// ---------------------------------------------------------------------------
+
+/** `0.000`, `12.5`, atau `00:00:12.500` -> ms. */
+function parseTtmlTime(raw: string): number | null {
+  const value = String(raw || '').trim();
+  if (!value) return null;
+  if (value.includes(':')) {
+    const parts = value.split(':');
+    const sec = parseFloat(parts.pop() || '0');
+    const min = parseFloat(parts.pop() || '0');
+    const hour = parseFloat(parts.pop() || '0');
+    return Math.max(0, Math.round((hour * 3600 + min * 60 + sec) * 1000));
+  }
+  const sec = parseFloat(value);
+  return Number.isFinite(sec) ? Math.max(0, Math.round(sec * 1000)) : null;
+}
+
+export function parseTTML(xml: string): LyricLine[] {
+  if (!xml || !xml.includes('<p')) return [];
+  const decode = (s: string) => s
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'");
+  const result: LyricLine[] = [];
+  const pRe = /<p\b([^>]*)>([\s\S]*?)<\/p>/gi;
+  let pMatch: RegExpExecArray | null;
+  while ((pMatch = pRe.exec(xml)) !== null) {
+    const attrs = pMatch[1] || '';
+    const body = pMatch[2] || '';
+    const timeMs = parseTtmlTime(attrs.match(/\bbegin="([^"]+)"/i)?.[1] || '');
+    if (timeMs === null) continue;
+    const endMs = parseTtmlTime(attrs.match(/\bend="([^"]+)"/i)?.[1] || '');
+
+    const words: LyricWord[] = [];
+    const spanRe = /<span\b([^>]*)>([\s\S]*?)<\/span>/gi;
+    let sMatch: RegExpExecArray | null;
+    while ((sMatch = spanRe.exec(body)) !== null) {
+      const sAttrs = sMatch[1] || '';
+      const text = decode(sMatch[2]?.replace(/<[^>]*>/g, '') || '').replace(/\s+/g, ' ').trim();
+      const sBegin = parseTtmlTime(sAttrs.match(/\bbegin="([^"]+)"/i)?.[1] || '');
+      if (!text || sBegin === null) continue;
+      words.push({ timeMs: sBegin, text });
+    }
+
+    const text = decode(body.replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
+    if (!text) continue;
+    result.push({
+      timeMs,
+      text,
+      ...(endMs !== null && endMs > timeMs ? { endMs } : {}),
+      ...(words.length ? { words } : {}),
+    });
+  }
+  result.sort((a, b) => a.timeMs - b.timeMs);
+  return result;
+}
+
+async function fetchLrcRed(artist: string, track: string, durationSec = 0): Promise<LyricsResult | null> {
+  const query = [artist, track].filter(Boolean).join(' ').trim();
+  if (!query) return null;
+  const data = await getJson(`https://lrc.red/api/v1?q=${encodeURIComponent(query)}&limit=10`);
+  const rows = Array.isArray((data as any)?.results) ? ((data as any).results as any[]) : [];
+  if (!rows.length) return null;
+
+  const scored = rows
+    .map((row) => {
+      if (!namesMatch(String(row.track_name || ''), track)) return { row, score: -1 };
+      let score = 10;
+      const timing = String(row.timing_type || '').toLowerCase();
+      if (timing === 'word') score += 5;
+      else if (timing === 'line') score += 2;
+      if (artist) {
+        if (namesMatch(String(row.artist_name || ''), artist)) score += 5;
+        else score -= 2;
+      }
+      const rowDuration = Number(row.duration) || 0;
+      if (durationSec > 0 && rowDuration > 0) {
+        const diff = Math.abs(rowDuration - durationSec);
+        if (diff <= 2) score += 3;
+        else if (diff <= 6) score += 1;
+        else if (diff > 25) score -= 4;
+      }
+      return { row, score };
+    })
+    .filter((item) => item.score >= 10 && item.row.lyricsUrl)
+    .sort((a, b) => b.score - a.score);
+
+  for (const { row } of scored.slice(0, 3)) {
+    const xml = await getText(String(row.lyricsUrl));
+    if (!xml) continue;
+    const synced = parseTTML(xml);
+    if (isWeakResult({ synced, plain: '' })) continue;
+    return {
+      synced,
+      plain: '',
+      wordSync: synced.some((line) => Boolean(line.words?.length)),
+      durationMs: (Number(row.duration) || 0) * 1000,
+      source: 'lrc.red',
+    };
+  }
+  return null;
+}
+
+async function fetchLyricsOvh(artist: string, track: string): Promise<LyricsResult | null> {
+  if (!artist || !track) return null;
+  const data = await getJson(
+    `https://api.lyrics.ovh/v1/${encodeURIComponent(artist)}/${encodeURIComponent(track)}`,
+  );
+  const plain = String((data as any)?.lyrics || '').trim();
+  if (plain.length < 16) return null;
+  return { synced: [], plain, source: 'lyrics.ovh', durationMs: 0 };
+}
+
+async function fetchLyrist(artist: string, track: string): Promise<LyricsResult | null> {
+  if (!track) return null;
+  const url = artist
+    ? `https://lyrist.vercel.app/api/${encodeURIComponent(track)}/${encodeURIComponent(artist)}`
+    : `https://lyrist.vercel.app/api/${encodeURIComponent(track)}`;
+  const data = await getJson(url);
+  const plain = String((data as any)?.lyrics || '').trim();
+  if (plain.length < 16) return null;
+  return { synced: [], plain, source: 'lyrist', durationMs: 0 };
+}
+
 export async function fetchLyrics(artist: string, track: string): Promise<LyricsResult> {
   const a = (artist || '').trim();
   const t = (track || '').trim();
-  if (!a && !t) return { synced: [], plain: '' };
+  if (!a && !t) return { synced: [], plain: '', source: 'none' };
 
   const cacheKey = `${a.toLowerCase()}|${t.toLowerCase()}`;
   const cached = lyricsCache.get(cacheKey);
@@ -422,6 +578,9 @@ export async function fetchLyrics(artist: string, track: string): Promise<Lyrics
       if (q.artist && !q.track) pushAttempt('search', q.artist, '');
     }
 
+    let bestLrclib: LyricsResult | null = null;
+    let instrumental = false;
+
     for (const attempt of attempts) {
       const qs = new URLSearchParams();
       if (attempt.track) qs.set('track_name', attempt.track);
@@ -431,34 +590,109 @@ export async function fetchLyrics(artist: string, track: string): Promise<Lyrics
       if (!data) continue;
 
       if (Array.isArray(data)) {
-        // Hasil search sudah relevance-ordered. Prioritas: record word-sync
-        // yang relevan dengan query; kalau tidak ada, pakai hasil line-sync
-        // pertama seperti sebelumnya.
         const rows = data as RawLyricsRecord[];
         const usable = rows
           .map((row) => ({ row, result: toResult(row) }))
           .filter(({ result }) => !result.instrumental && !isWeakResult(result));
-        if (usable.length) {
-          const wordSynced = usable.find(
-            ({ row, result }) => result.wordSync === true && isRelevantRecord(row, attempt.artist, attempt.track),
-          );
-          return (wordSynced || usable[0]).result;
-        }
+        if (!usable.length) continue;
+        const wordSynced = usable.find(
+          ({ row, result }) => result.wordSync === true && isRelevantRecord(row, attempt.artist, attempt.track),
+        );
+        if (wordSynced) return wordSynced.result;
+        const relevant = usable.find(({ row }) => isRelevantRecord(row, attempt.artist, attempt.track));
+        const picked = (relevant || usable[0]).result;
+        if (picked.synced.length) return picked;
+        if (!bestLrclib) bestLrclib = picked;
       } else {
         const parsed = toResult(data);
         // An explicit instrumental match is more trustworthy than a same-title
         // vocal track from the search fallback.
-        if (parsed.instrumental) return { synced: [], plain: '' };
-        if (!isWeakResult(parsed)) return parsed;
+        if (parsed.instrumental) {
+          instrumental = true;
+          break;
+        }
+        if (isWeakResult(parsed)) continue;
+        if (parsed.synced.length) return parsed;
+        if (!bestLrclib) bestLrclib = parsed;
       }
     }
 
-    return { synced: [], plain: '' };
+    if (instrumental) return { synced: [], plain: '', instrumental: true, source: 'lrclib' };
+
+    // Fallback provider gratis. Timed lyrics selalu menang atas plain.
+    const lrcRed = await fetchLrcRed(normalized.artist || a, normalized.track || t, 0);
+    if (lrcRed?.synced.length) return lrcRed;
+
+    if (bestLrclib?.plain) return bestLrclib;
+    if (lrcRed?.plain) return lrcRed;
+
+    const ovh = await fetchLyricsOvh(normalized.artist || a, normalized.track || t);
+    if (ovh) return ovh;
+
+    const lyrist = await fetchLyrist(normalized.artist || a, normalized.track || t);
+    if (lyrist) return lyrist;
+
+    return bestLrclib || { synced: [], plain: '', source: 'none' };
   })();
 
   lyricsCache.set(cacheKey, promise);
   promise.catch(() => lyricsCache.delete(cacheKey));
+  // Hasil kosong di-cache singkat supaya lagu yang baru ditambah liriknya
+  // bisa dicoba lagi tanpa menunggu selamanya.
+  promise.then((result) => {
+    if (!result.synced.length && !result.plain) {
+      setTimeout(() => lyricsCache.delete(cacheKey), 10 * 60 * 1000);
+    }
+  }).catch(() => {});
   return promise;
+}
+
+// ---------------------------------------------------------------------------
+// Penyelarasan timing provider dengan durasi lagu yang benar-benar diputar
+// ---------------------------------------------------------------------------
+/**
+ * Provider lirik memakai durasi track studio, sedangkan YouTube bisa punya
+ * intro/outro atau versi sedikit berbeda. Tanpa koreksi, lirik bisa masuk
+ * duluan atau telat.
+ *
+ * - Rasio durasi dalam ±2,5% -> skala waktu lirik (versi beda tempo/cut).
+ * - Selisih lebih besar -> anggap intro/outro, geser setengah selisih
+ *   (intro + outro biasanya berimbang), maksimal 15 detik.
+ * - `offsetMs` manual selalu ditambahkan di akhir.
+ */
+export function alignLyrics(
+  lines: LyricLine[],
+  providerDurationMs: number | undefined,
+  musicDurationMs: number | undefined,
+  offsetMs = 0,
+  autoSync = true,
+): LyricLine[] {
+  if (!lines.length) return lines;
+  const provider = Number(providerDurationMs) || 0;
+  const music = Number(musicDurationMs) || 0;
+  let scale = 1;
+  let shift = Number(offsetMs) || 0;
+
+  if (autoSync && provider > 0 && music > 0) {
+    const ratio = music / provider;
+    if (ratio >= 0.975 && ratio <= 1.025) {
+      scale = ratio;
+    } else {
+      const diff = music - provider;
+      if (Math.abs(diff) > 3000) {
+        shift += Math.max(-15000, Math.min(15000, diff / 2));
+      }
+    }
+  }
+
+  if (scale === 1 && shift === 0) return lines;
+  const mapTime = (ms: number) => Math.max(0, Math.round(ms * scale + shift));
+  return lines.map((line) => ({
+    ...line,
+    timeMs: mapTime(line.timeMs),
+    ...(line.endMs ? { endMs: mapTime(line.endMs) } : {}),
+    ...(line.words ? { words: line.words.map((w) => ({ ...w, timeMs: mapTime(w.timeMs) })) } : {}),
+  }));
 }
 
 export function findActiveLyricIndex(lines: LyricLine[], positionMs: number): number {

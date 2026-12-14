@@ -73,6 +73,8 @@ function buildUrl(base: string, state: any): string {
   p.set('lyricsFontSize', String(state.lyricsFontSize));
   p.set('maxLyricsLines', String(state.maxLyricsLines));
   p.set('lrclibEnabled', String(state.lrclibEnabled));
+  p.set('lyricsAutoSync', String(state.lyricsAutoSync));
+  p.set('lyricsOffset', String(state.lyricsOffset));
   p.set('lyricsAltAlign', String(state.lyricsAltAlign));
   p.set('lyricsKaraoke', String(state.lyricsKaraoke));
   p.set('lyricsBlur', String(state.lyricsBlur));
@@ -156,6 +158,8 @@ const defaults = {
   lyricsFontSize: 20,
   maxLyricsLines: 3,
   lrclibEnabled: true,
+  lyricsAutoSync: true,
+  lyricsOffset: 0,
   lyricsAltAlign: true,
   lyricsKaraoke: true,
   lyricsBlur: true,
@@ -490,7 +494,7 @@ function LyricsSettingsInner() {
                         <option value="mint" className="bg-white text-zinc-900">Mint - aksen coral</option>
                         <option value="green" className="bg-white text-zinc-900">Green - aksen kuning</option>
                       </select>
-                      <p className="mt-1 text-[10px] leading-snug text-gray-500">Latar tema 2D Motion Graphics selalu transparan (aman untuk OBS). Ukuran teks mengikuti lebar widget dan otomatis menyusut kalau baris terlalu panjang, jadi tidak ter-crop.</p>
+                      <p className="mt-1 text-[10px] leading-snug text-gray-500">Latar tema 2D Motion Graphics selalu transparan (aman untuk OBS). Ukuran teks responsif mengikuti tinggi layar OBS (vw/vh) dan otomatis menyusut kalau baris terlalu panjang, jadi tidak kecil dan tidak ter-crop.</p>
                     </label>
 
                     <label className="block">
@@ -698,9 +702,14 @@ function LyricsSettingsInner() {
                 <h2 className="text-white font-black uppercase text-[11px] tracking-widest flex items-center gap-2"><Mic2 className="w-4 h-4 text-white" /> Lyrics</h2>
                 <div className="space-y-3 bg-white/5 border border-white/10 rounded-2xl p-3">
                   <label className="flex items-center justify-between p-2.5 bg-black/30 rounded-xl border border-white/5">
-                    <div><div className="text-white font-bold text-[11px]">Enable LRCLIB</div><div className="text-gray-500 text-[10px]">Fetch synced lyrics dari https://lrclib.net</div></div>
+                    <div><div className="text-white font-bold text-[11px]">Ambil Lirik Otomatis</div><div className="text-gray-500 text-[10px]">LRCLIB → lrc.red → lyrics.ovh → Lyrist, satu fetch untuk semua overlay.</div></div>
                     <input type="checkbox" checked={state.lrclibEnabled} onChange={e => update('lrclibEnabled', e.target.checked)} className="w-4 h-4 accent-white shrink-0" />
                   </label>
+                  <label className="flex items-center justify-between p-2.5 bg-black/30 rounded-xl border border-white/5">
+                    <div><div className="text-white font-bold text-[11px]">Auto Sync Timing</div><div className="text-gray-500 text-[10px]">Samakan durasi lirik dengan lagu yang diputar (intro/outro ikut dikoreksi).</div></div>
+                    <input type="checkbox" checked={state.lyricsAutoSync} onChange={e => update('lyricsAutoSync', e.target.checked)} className="w-4 h-4 accent-white shrink-0" />
+                  </label>
+                  <label className="block"><span className="text-[11px] font-bold text-gray-300">Lyrics Offset (detik) <span className="font-normal opacity-60">positif = lirik lebih telat</span></span><input type="number" step="0.1" min={-15} max={15} value={state.lyricsOffset} onChange={e => update('lyricsOffset', parseFloat(e.target.value) || 0)} className="mt-1 w-full h-9 bg-black/40 border border-white/10 rounded-xl px-3 text-sm text-white" /></label>
                   <label className="block"><span className="text-[11px] font-bold text-gray-300">Visible Lines</span><select value={state.maxLyricsLines} onChange={e => update('maxLyricsLines', parseInt(e.target.value))} className="mt-1 w-full h-9 bg-black/40 border border-white/10 rounded-xl px-3 text-sm text-white"><option value={1} className="bg-white text-zinc-900">1 - current only</option><option value={2} className="bg-white text-zinc-900">2</option><option value={3} className="bg-white text-zinc-900">3 (default)</option><option value={5} className="bg-white text-zinc-900">5</option><option value={7} className="bg-white text-zinc-900">7</option></select></label>
                   <div className="text-[10px] text-gray-500 bg-black/30 rounded-xl p-2 border border-white/5">Hanya lirik yang tampil (cover &amp; progress dihilangkan). Active line highlight pakai accent. Jika synced tidak ada → plain lyrics. Instrumental / tanpa lirik → tidak ada teks yang ditampilkan.</div>
                 </div>
@@ -745,7 +754,7 @@ function LyricsSettingsInner() {
             </div>
             <div className="flex-1 bg-black border border-white/10 rounded-2xl overflow-hidden relative shadow-2xl min-h-[380px] flex p-4" style={getPositionStyle((state as any).pos || state.verticalAlignment || 'center') as any}>
               <iframe key={previewSimulate} src={previewSimulate} className="w-full h-full border-0 bg-black" allow="autoplay" />
-              <div className="absolute bottom-2 right-2 text-[9px] font-mono bg-black/60 backdrop-blur px-2 py-1 rounded-full text-white/60 border border-white/10 pointer-events-none">LRCLIB {state.lrclibEnabled ? 'ON' : 'OFF'} • {state.lyricsFontSize}px • {state.lyricsAlign} • {(state as any).pos || state.verticalAlignment || 'center'}</div>
+              <div className="absolute bottom-2 right-2 text-[9px] font-mono bg-black/60 backdrop-blur px-2 py-1 rounded-full text-white/60 border border-white/10 pointer-events-none">LYRICS {state.lrclibEnabled ? 'ON' : 'OFF'} • {state.lyricsFontSize}px • {state.lyricsAlign} • {(state as any).pos || state.verticalAlignment || 'center'}</div>
             </div>
             <div className="mt-3 grid grid-cols-3 gap-2 text-[10px]">
               <a href={obsUrl} target="_blank" className="h-9 btn-primary rounded-xl font-black uppercase flex items-center justify-center gap-1.5"><Monitor className="w-3 h-3" /> Buka OBS</a>

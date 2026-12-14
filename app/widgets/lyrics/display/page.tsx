@@ -9,6 +9,7 @@ import { getStringParam as getStringParamShared } from '../../_shared/utils/url'
 import { getSocketUrl } from '../../_shared/utils/socket';
 import { useLyrics } from '../../_shared/hooks/useLyrics';
 import { findActiveLyricIndex, parseLRC, splitArtistTrack } from '../../_shared/utils/lyrics';
+import { cleanText } from '../../_shared/utils/text';
 import StandardTheme from '../themes/Standard';
 import MatteTheme from '../themes/Matte';
 import MatteDarkTheme from '../themes/MatteDark';
@@ -130,6 +131,10 @@ function LyricsDisplayInner() {
   const lyricsFontSize = getIntParam(params, 'lyricsFontSize', 16);
   const maxLyricsLines = getIntParam(params, 'maxLyricsLines', 3);
   const lrclibEnabled = getBoolParam(params, 'lrclibEnabled', true);
+  // Selaraskan timing lirik dengan durasi lagu. `lyricsOffset` dalam detik
+  // (positif = lirik lebih telat) untuk koreksi manual.
+  const lyricsAutoSync = getBoolParam(params, 'lyricsAutoSync', true);
+  const lyricsOffsetMs = Math.round((parseFloat(params.get('lyricsOffset') || '0') || 0) * 1000);
   const lyricsAltAlign = getBoolParam(params, 'lyricsAltAlign', true);
   const lyricsKaraoke = getBoolParam(params, 'lyricsKaraoke', true);
   const lyricsBlur = getBoolParam(params, 'lyricsBlur', true);
@@ -233,6 +238,10 @@ function LyricsDisplayInner() {
     enabled: showLyrics && !simulate,
     lrclibEnabled,
     positionMs: currentPos,
+    durationMs: timeline?.EndTime || 0,
+    offsetMs: lyricsOffsetMs,
+    autoSync: lyricsAutoSync,
+    roomKey: musicRoomKey || 'global',
   });
   const demoActiveIndex = findActiveLyricIndex(demoLyrics, currentPos);
   const shownLyrics = demoLyrics.length ? demoLyrics : lyrics;
@@ -323,10 +332,10 @@ function LyricsDisplayInner() {
               const pal = await getVibrantPalette(newArt);
               if (cancelled) return;
               setPalette(pal);
-              setTrack(swapArtistTrack ? (mProps.Artist || '') : (mProps.Title || ''));
-              setArtist(swapArtistTrack ? (mProps.Title || '') : (mProps.Artist || ''));
-              setSongTitle(mProps.Title || '');
-              setSongArtist(mProps.Artist || '');
+              setTrack(swapArtistTrack ? cleanText(mProps.Artist || '') : cleanText(mProps.Title || ''));
+              setArtist(swapArtistTrack ? cleanText(mProps.Title || '') : cleanText(mProps.Artist || ''));
+              setSongTitle(cleanText(mProps.Title || ''));
+              setSongArtist(cleanText(mProps.Artist || ''));
               setArt(newArt);
               setBgArt(newArt);
               currentSongKeyRef.current = newKey;
@@ -399,9 +408,9 @@ function LyricsDisplayInner() {
         setVisibilityRef.current(false);
         return;
       }
-      const parsed = splitArtistTrack(song.title || '');
-      const displayTrack = parsed.track || song.title || '';
-      const displayArtist = parsed.artist || '';
+      const parsed = splitArtistTrack(cleanText(song.title || ''));
+      const displayTrack = cleanText(parsed.track || song.title || '');
+      const displayArtist = cleanText(parsed.artist || '');
       const playing = !!data.isPlaying;
       const newArt = song.videoId ? `https://i.ytimg.com/vi/${song.videoId}/mqdefault.jpg` : PLACEHOLDER;
       const newKey = `${song.id || ''}:${song.title || ''}`;

@@ -42,6 +42,7 @@ import {
 } from "@/app/lib/likedSongs";
 import type { PlayedSong } from "@/app/lib/songHistory";
 import { getSocketUrl } from "@/app/widgets/_shared/utils/socket";
+import { cleanText } from "@/app/widgets/_shared/utils/text";
 import { createClient } from "@/utils/supabase/client";
 
 type SearchResult = {
@@ -50,6 +51,9 @@ type SearchResult = {
   channel: string;
   thumbnail: string;
   url: string;
+  artist?: string;
+  album?: string;
+  durationMs?: number;
 };
 
 type KindFilter = "all" | "youtube" | "audio";
@@ -708,12 +712,12 @@ function SongsInner() {
                     <Search className="w-4 h-4" />
                   </span>
                   <div>
-                    <h2 className="text-white font-black uppercase text-[11px] tracking-widest">Cari di YouTube</h2>
-                    <p className="text-gray-500 text-[10px]">Simpan langsung dengan judul, channel, dan thumbnail.</p>
+                    <h2 className="text-white font-black uppercase text-[11px] tracking-widest">Cari di YouTube Music</h2>
+                    <p className="text-gray-500 text-[10px]">Lagu resmi (bukan video acak), simpan dengan judul + thumbnail.</p>
                   </div>
                 </div>
                 <span className="shrink-0 h-7 px-2 grid place-items-center rounded-lg bg-white/5 border border-white/10 text-[9px] font-black uppercase text-gray-400">
-                  {searching ? "…" : searchSource === "youtube-api" ? "API" : searchSource === "scrape" ? "Cad." : "YT"}
+                  {searching ? "…" : searchSource === "youtube-music" ? "YTM" : searchSource === "youtube-api" ? "API" : searchSource === "scrape" ? "Cad." : "YT"}
                 </span>
               </div>
 
@@ -744,8 +748,10 @@ function SongsInner() {
                         loading="lazy"
                       />
                       <span className="flex-1 min-w-0">
-                        <span className="block text-[10px] font-bold text-white truncate">{result.title}</span>
-                        <span className="block text-[8px] text-gray-500 truncate">{result.channel || result.url}</span>
+                        <span className="block text-[10px] font-bold text-white truncate">{cleanText(result.title)}</span>
+                        <span className="block text-[8px] text-gray-500 truncate">
+                          {[result.channel, result.album, result.durationMs ? `${Math.floor(result.durationMs / 60000)}:${String(Math.floor(result.durationMs / 1000) % 60).padStart(2, "0")}` : ""].filter(Boolean).join(" • ") || result.url}
+                        </span>
                       </span>
                       <Heart
                         className={`w-3.5 h-3.5 shrink-0 ${
@@ -862,7 +868,7 @@ function SongsInner() {
                           ) : (
                             <>
                               <div className="flex items-center gap-1.5 min-w-0">
-                                <span className="text-white font-black text-[12px] truncate">{song.title || song.url}</span>
+                                <span className="text-white font-black text-[12px] truncate">{cleanText(song.title) || song.url}</span>
                                 <span
                                   className={`shrink-0 px-1.5 py-0.5 rounded-full text-[8px] font-black uppercase ${
                                     song.kind === "audio"
@@ -1086,7 +1092,7 @@ function SongsInner() {
                               )}
                             </div>
                             <div className="flex-1 min-w-0">
-                              <div className="text-white font-black text-[12px] truncate">{item.title || item.url}</div>
+                              <div className="text-white font-black text-[12px] truncate">{cleanText(item.title) || item.url}</div>
                               <div className="text-gray-500 text-[10px] truncate">
                                 {item.channel || "—"} • diblokir {formatDate(item.createdAt)}
                               </div>
@@ -1224,7 +1230,7 @@ function SongsInner() {
                             <div className="flex-1 min-w-0">
                               <div className="flex items-center gap-1.5 min-w-0">
                                 <span className="text-white font-black text-[12px] truncate">
-                                  {item.title || item.url}
+                                  {cleanText(item.title) || item.url}
                                 </span>
                                 <span
                                   className={`shrink-0 px-1.5 py-0.5 rounded-full text-[8px] font-black uppercase ${

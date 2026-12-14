@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
 import { Music } from 'lucide-react';
 import { getSocketUrl } from '../../widgets/_shared/utils/socket';
+import { cleanText } from '../../widgets/_shared/utils/text';
 import type { SongState } from './MusicControl';
 
 // List queue music read-only untuk tab Statistik di dock.
@@ -55,7 +56,7 @@ export default function MusicQueueList({
       {current && (
         <div className="bg-green-500/10 border border-green-500/20 rounded-lg px-2.5 py-2 mb-2">
           <div className="text-[7px] font-black uppercase text-green-400 mb-0.5">Now Playing</div>
-          <div className="text-white text-[11px] font-black truncate">{current.title}</div>
+          <div className="text-white text-[11px] font-black truncate">{cleanText(current.title)}</div>
           <div className="text-gray-500 text-[8px] truncate">req by {current.requestedBy} • {current.platform}</div>
         </div>
       )}
@@ -76,7 +77,7 @@ export default function MusicQueueList({
                   {String(i + 1).padStart(2, '0')}
                 </span>
                 <div className="flex-1 min-w-0">
-                  <div className="text-[10px] font-bold text-white truncate">{q.title}</div>
+                  <div className="text-[10px] font-bold text-white truncate">{cleanText(q.title)}</div>
                   <div className="text-[8px] text-gray-500 truncate">{q.requestedBy}</div>
                 </div>
                 {isCurrent && <span className="w-1.5 h-1.5 rounded-full bg-green-400 animate-pulse shrink-0" />}

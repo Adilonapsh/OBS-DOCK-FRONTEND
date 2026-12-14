@@ -3,7 +3,7 @@
 /**
  * Music / BGM Control - self-contained (socket sendiri), reusable di dock mana pun.
  *
- * Fitur: now playing, play/pause/prev/next, seek, add URL, search YouTube via
+ * Fitur: now playing, play/pause/prev/next, seek, add URL, search YouTube Music via
  * backend, sort/remove queue, dan ganti room BGM. State server-authoritative
  * (`song-*`) sehingga sinkron dengan widget request queue & dock desktop.
  */
@@ -15,6 +15,7 @@ import {
   Settings, SkipBack, SkipForward, Trash2, Wifi, WifiOff,
 } from 'lucide-react';
 import { getSocketUrl } from '@/app/widgets/_shared/utils/socket';
+import { cleanText } from '@/app/widgets/_shared/utils/text';
 
 type SongItem = {
   id: string;
@@ -45,6 +46,9 @@ type YtSearchItem = {
   channel: string;
   thumbnail: string;
   url: string;
+  artist?: string;
+  album?: string;
+  durationMs?: number;
 };
 
 export type MusicControlProps = {
@@ -426,7 +430,7 @@ export default function MusicControl({ room, roomId, onSaveRoom }: MusicControlP
                   {String(i + 1).padStart(2, '0')}
                 </span>
                 <div className="flex-1 min-w-0">
-                  <div className="text-[10px] font-bold truncate">{item.title}</div>
+                  <div className="text-[10px] font-bold truncate">{cleanText(item.title)}</div>
                   <div className="text-[8px] text-[var(--text-label)] truncate">{item.requestedBy}</div>
                 </div>
                 <span className="shrink-0 flex flex-col" onClick={(e) => e.stopPropagation()}>
@@ -472,7 +476,7 @@ export default function MusicControl({ room, roomId, onSaveRoom }: MusicControlP
             onKeyDown={(e) => {
               if (e.key === 'Enter') search();
             }}
-            placeholder="Cari lagu YouTube..."
+            placeholder="Cari lagu di YouTube Music..."
             className="flex-1 text-xs px-3 py-2 border border-[var(--border-color)] bg-[var(--panel-bg)] rounded-md focus:outline-none"
           />
           <button
@@ -483,7 +487,7 @@ export default function MusicControl({ room, roomId, onSaveRoom }: MusicControlP
             {searching ? '...' : 'Cari'}
           </button>
           <span className="shrink-0 px-2 py-2 text-[9px] font-bold rounded-md border border-[var(--border-color)] text-[var(--text-label)]">
-            {searching ? '…' : searchSource === 'youtube-api' ? 'API' : searchSource === 'scrape' ? 'Cad.' : 'YT'}
+            {searching ? '…' : searchSource === 'youtube-music' ? 'YTM' : searchSource === 'youtube-api' ? 'API' : searchSource === 'scrape' ? 'Cad.' : 'YT'}
           </span>
         </div>
         {searchWarning && <p className="text-[10px] text-yellow-500">{searchWarning}</p>}
@@ -503,8 +507,12 @@ export default function MusicControl({ room, roomId, onSaveRoom }: MusicControlP
                   <img src={track.thumbnail} alt="" className="w-8 h-8 rounded object-cover bg-[var(--bg-color)] shrink-0" />
                 )}
                 <span className="min-w-0">
-                  <span className="block text-xs truncate">{track.title}</span>
-                  {track.channel && <span className="block text-[10px] truncate text-[var(--text-label)]">{track.channel}</span>}
+                  <span className="block text-xs truncate">{cleanText(track.title)}</span>
+                  {(track.channel || track.album || track.durationMs) && (
+                    <span className="block text-[10px] truncate text-[var(--text-label)]">
+                      {[track.channel, track.album, track.durationMs ? `${Math.floor(track.durationMs / 60000)}:${String(Math.floor(track.durationMs / 1000) % 60).padStart(2, '0')}` : ''].filter(Boolean).join(' • ')}
+                    </span>
+                  )}
                 </span>
               </button>
             ))}

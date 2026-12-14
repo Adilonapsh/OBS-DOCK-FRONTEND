@@ -7,6 +7,9 @@ import { useLikedSongs } from '@/app/hooks/useLikedSongs';
 import { useSongBlacklist } from '@/app/hooks/useSongBlacklist';
 import { useSongHistory } from '@/app/hooks/useSongHistory';
 import { parseYouTubeVideoId, type LikedSong } from '@/app/lib/likedSongs';
+import { useLyrics } from '../../widgets/_shared/hooks/useLyrics';
+import { splitArtistTrack } from '../../widgets/_shared/utils/lyrics';
+import { cleanText } from '../../widgets/_shared/utils/text';
 
 export type SongItem = {
   id: string;
@@ -29,57 +32,6 @@ export type SongState = {
   updatedAt: number;
 };
 
-type LyricLine = { timeMs: number; text: string };
-
-function parseLRC(lrc: string): LyricLine[] {
-  if (!lrc) return [];
-  const result: LyricLine[] = [];
-  const timeRe = /\[(\d+):(\d+)(?:\.(\d+))?\]/g;
-  for (const line of lrc.split('\n')) {
-    const times: number[] = [];
-    let m: RegExpExecArray | null;
-    timeRe.lastIndex = 0;
-    while ((m = timeRe.exec(line)) !== null) {
-      const msPart = m[3] ? m[3].padEnd(3, '0').slice(0, 3) : '0';
-      times.push(parseInt(m[1], 10) * 60000 + parseInt(m[2], 10) * 1000 + parseInt(msPart, 10));
-    }
-    const text = line.replace(/\[.*?\]/g, '').trim();
-    if (times.length === 0) continue;
-    for (const t of times) result.push({ timeMs: t, text });
-  }
-  result.sort((a, b) => a.timeMs - b.timeMs);
-  return result;
-}
-
-async function fetchLyrics(title: string): Promise<{ synced: LyricLine[]; plain: string }> {
-  // Judul format "Artis - Lagu" (dari oEmbed YouTube)
-  const parts = title.split(' - ');
-  const artist = parts.length > 1 ? parts[0].trim() : '';
-  const track = parts.length > 1 ? parts.slice(1).join(' - ').trim() : title.trim();
-  if (!track) return { synced: [], plain: '' };
-  try {
-    const qs = new URLSearchParams({ artist_name: artist, track_name: track });
-    const res = await fetch(`https://lrclib.net/api/get?${qs.toString()}`);
-    if (res.ok) {
-      const data = await res.json();
-      if (data && (data.syncedLyrics || data.plainLyrics)) {
-        return { synced: parseLRC(data.syncedLyrics || ''), plain: data.plainLyrics || '' };
-      }
-    }
-  } catch {}
-  try {
-    const qs2 = new URLSearchParams({ track_name: track, artist_name: artist });
-    const res2 = await fetch(`https://lrclib.net/api/search?${qs2.toString()}`);
-    if (res2.ok) {
-      const arr = await res2.json();
-      if (Array.isArray(arr) && arr.length > 0) {
-        return { synced: parseLRC(arr[0].syncedLyrics || ''), plain: arr[0].plainLyrics || '' };
-      }
-    }
-  } catch {}
-  return { synced: [], plain: '' };
-}
-
 function fmtTime(sec: number): string {
   const s = Math.max(0, Math.floor(sec || 0));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -94,7 +46,7 @@ export default function MusicControl({
   const [addUrl, setAddUrl] = useState('');
   // Search lagu via backend (YouTube Data API resmi, fallback scrape bila key/quota habis).
   const [searchQuery, setSearchQuery] = useState('');
-  const [searchResults, setSearchResults] = useState<Array<{ videoId: string; title: string; channel: string; thumbnail: string; url: string }>>([]);
+  const [searchResults, setSearchResults] = useState<Array<{ videoId: string; title: string; channel: string; thumbnail: string; url: string; artist?: string; album?: string; durationMs?: number }>>([]);
   const [searchSource, setSearchSource] = useState('');
   const [searchWarning, setSearchWarning] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
@@ -105,8 +57,6 @@ export default function MusicControl({
   const [likedQuery, setLikedQuery] = useState('');
   // Filter riwayat lagu yang sudah diputar.
   const [historyQuery, setHistoryQuery] = useState('');
-  const [lyrics, setLyrics] = useState<{ synced: LyricLine[]; plain: string }>({ synced: [], plain: '' });
-  const [lyricsFor, setLyricsFor] = useState('');
   // Posisi drag slider (seek) - dikirim ke server saat dilepas agar tidak spam.
   const [seekDrag, setSeekDrag] = useState<number | null>(null);
   // Sort queue via drag handle / tombol up-down - dikirim ke server (song-control move).
@@ -169,7 +119,7 @@ export default function MusicControl({
       setSong(st);
     };
     s.on('song-update', onUpdate);
-    const onSearchResult = (res: { q?: string; results?: Array<{ videoId: string; title: string; channel: string; thumbnail: string; url: string }>; source?: string; warning?: string }) => {
+    const onSearchResult = (res: { q?: string; results?: Array<{ videoId: string; title: string; channel: string; thumbnail: string; url: string; artist?: string; album?: string; durationMs?: number }>; source?: string; warning?: string }) => {
       setSearching(false);
       if (res?.q) {
         lastSearchedRef.current = String(res.q).trim();
@@ -226,12 +176,20 @@ export default function MusicControl({
     return () => clearTimeout(timer);
   }, [songId, refreshHistory]);
 
-  useEffect(() => {
-    if (!current || lyricsFor === current.id) return;
-    setLyricsFor(current.id);
-    setLyrics({ synced: [], plain: '' });
-    fetchLyrics(current.title).then(setLyrics);
-  }, [current, lyricsFor]);
+  // Lirik dari hub backend (satu fetch untuk Dock + semua overlay).
+  const lyricsQuery = useMemo(() => {
+    if (!current) return { artist: '', track: '' };
+    return splitArtistTrack(cleanText(current.title));
+  }, [current?.id, current?.title]);
+  const { lyrics, plainLyrics, source: lyricsSource } = useLyrics({
+    track: lyricsQuery.track,
+    artist: lyricsQuery.artist,
+    enabled: Boolean(current),
+    positionMs: effPos * 1000,
+    durationMs: (song?.duration || 0) * 1000,
+    roomKey: room,
+    musicKey: current ? `${current.id}:${current.title}` : '',
+  });
 
   const control = (action: string, extra: Record<string, unknown> = {}) => {
     const s = getSocket();
@@ -270,7 +228,7 @@ export default function MusicControl({
     return 'dock';
   };
 
-  // Search debounce 500ms ke backend (pakai YouTube API resmi bila YOUTUBE_API_KEY di-set).
+  // Search debounce 500ms ke backend (katalog YouTube Music, fallback YouTube).
   const handleSearchChange = (v: string) => {
     const next = v;
     setSearchQuery(next);
@@ -389,8 +347,8 @@ export default function MusicControl({
   const cmd = (song as (SongState & { settings?: { command?: string } }) | null)?.settings?.command || '!song';
   const lastError = (song as (SongState & { lastError?: string | null }) | null)?.lastError || null;
   const activeLyric =
-    lyrics.synced.length > 0 && song
-      ? [...lyrics.synced].reverse().find((l) => l.timeMs <= effPos * 1000)
+    lyrics.length > 0 && song
+      ? [...lyrics].reverse().find((l) => l.timeMs <= effPos * 1000)
       : null;
 
   return (
@@ -400,7 +358,7 @@ export default function MusicControl({
         <div className="flex items-center gap-2 min-w-0">
           <Music className="w-4 h-4 text-green-400 shrink-0" />
           <div className="flex-1 min-w-0">
-            <div className="text-white font-black text-[12px] truncate">{current ? current.title : 'Belum ada lagu'}</div>
+            <div className="text-white font-black text-[12px] truncate">{current ? cleanText(current.title) : 'Belum ada lagu'}</div>
             {current && (
               <div className="text-gray-500 text-[9px] truncate">
                 req by {current.requestedBy} • {current.platform}
@@ -506,17 +464,17 @@ export default function MusicControl({
             <Plus className="w-4 h-4" />
           </button>
         </div>
-        {/* search via YouTube API resmi (backend) */}
+        {/* pencarian lagu resmi via katalog YouTube Music (backend) */}
         <div className="space-y-1.5">
           <div className="flex gap-2">
             <input
               value={searchQuery}
               onChange={(e) => handleSearchChange(e.target.value)}
-              placeholder="Cari judul di YouTube… (resmi API)"
+              placeholder="Cari lagu di YouTube Music… (katalog resmi)"
               className="flex-1 h-9 bg-white/5 border border-white/10 rounded-xl px-3 text-[11px] text-white placeholder:text-gray-600 focus:outline-none focus:border-white/20"
             />
             <span className="shrink-0 h-9 px-2 grid place-items-center rounded-xl bg-white/5 border border-white/10 text-[9px] font-black uppercase text-gray-400">
-              {searching ? '…' : searchSource === 'youtube-api' ? 'API' : searchSource === 'scrape' ? 'Cad.' : 'YT'}
+              {searching ? '…' : searchSource === 'youtube-music' ? 'YTM' : searchSource === 'youtube-api' ? 'API' : searchSource === 'scrape' ? 'Cad.' : 'YT'}
             </span>
           </div>
           {searching && (
@@ -545,8 +503,12 @@ export default function MusicControl({
                     <img src={r.thumbnail} alt="" className="w-10 h-[22px] rounded object-cover shrink-0" loading="lazy" />
                   ) : null}
                   <span className="flex-1 min-w-0">
-                    <span className="block text-[10px] font-bold text-white truncate">{r.title}</span>
-                    {r.channel && <span className="block text-[8px] text-gray-500 truncate">{r.channel}</span>}
+                    <span className="block text-[10px] font-bold text-white truncate">{cleanText(r.title)}</span>
+                    {(r.channel || r.album || r.durationMs) && (
+                      <span className="block text-[8px] text-gray-500 truncate">
+                        {[r.channel, r.album, r.durationMs ? `${Math.floor(r.durationMs / 60000)}:${String(Math.floor(r.durationMs / 1000) % 60).padStart(2, '0')}` : ''].filter(Boolean).join(' • ')}
+                      </span>
+                    )}
                   </span>
                   <Plus className="w-3.5 h-3.5 text-green-400 shrink-0" />
                 </button>
@@ -566,19 +528,19 @@ export default function MusicControl({
         <div className="stat-card space-y-2 min-h-[180px]">
           <h4 className="text-gray-500 text-[9px] font-black uppercase flex items-center justify-between">
             Lirik
-            {current && (lyrics.synced.length > 0 || lyrics.plain) && (
-              <span className={`text-[8px] font-mono ${lyrics.synced.length > 0 ? 'text-green-400' : 'text-yellow-400'}`}>
-                {lyrics.synced.length > 0 ? 'SYNCED' : 'PLAIN'}
+            {current && (lyrics.length > 0 || plainLyrics) && (
+              <span className={`text-[8px] font-mono ${lyrics.length > 0 ? 'text-green-400' : 'text-yellow-400'}`}>
+                {lyrics.length > 0 ? 'SYNCED' : 'PLAIN'} · {lyricsSource === 'lrc.red' ? 'lrc.red' : lyricsSource === 'lyrics.ovh' ? 'lyrics.ovh' : lyricsSource === 'lyrist' ? 'Lyrist' : 'LRCLIB'}
               </span>
             )}
           </h4>
           <div className="min-h-[48px] flex items-center">
-            {lyrics.synced.length > 0 ? (
+            {lyrics.length > 0 ? (
               <div className="text-[13px] font-black text-white leading-relaxed">
                 {activeLyric ? activeLyric.text || '•' : '…'}
               </div>
-            ) : lyrics.plain ? (
-              <div className="text-[10px] text-gray-400 whitespace-pre-wrap leading-relaxed">{lyrics.plain.slice(0, 800)}</div>
+            ) : plainLyrics ? (
+              <div className="text-[10px] text-gray-400 whitespace-pre-wrap leading-relaxed">{plainLyrics.slice(0, 800)}</div>
             ) : (
               <div className="text-[10px] text-gray-600 italic">{current ? 'Lirik tidak ditemukan.' : 'Putar lagu untuk lihat lirik.'}</div>
             )}
@@ -634,7 +596,7 @@ export default function MusicControl({
                     {String(i + 1).padStart(2, '0')}
                   </span>
                   <div className="flex-1 min-w-0">
-                    <div className="text-[10px] font-bold text-white truncate">{q.title}</div>
+                    <div className="text-[10px] font-bold text-white truncate">{cleanText(q.title)}</div>
                     <div className="text-[8px] text-gray-500 truncate">{q.requestedBy}</div>
                   </div>
                   <span className="shrink-0 flex flex-col" onClick={(e) => e.stopPropagation()}>
@@ -769,7 +731,7 @@ export default function MusicControl({
                     </span>
                   )}
                   <div className="flex-1 min-w-0">
-                    <div className="text-[10px] font-bold text-white truncate">{liked.title}</div>
+                    <div className="text-[10px] font-bold text-white truncate">{cleanText(liked.title)}</div>
                     <div className={`text-[8px] truncate ${blocked ? 'text-orange-300/80' : 'text-gray-500'}`}>
                       {blocked ? 'Diblokir — unblock dulu' : liked.channel || (liked.kind === 'audio' ? 'Audio' : 'YouTube')}
                     </div>
@@ -880,7 +842,7 @@ export default function MusicControl({
                     </span>
                   )}
                   <div className="flex-1 min-w-0">
-                    <div className="text-[10px] font-bold text-white truncate">{item.title || item.url}</div>
+                    <div className="text-[10px] font-bold text-white truncate">{cleanText(item.title) || item.url}</div>
                     <div className={`text-[8px] truncate ${blocked ? 'text-orange-300/80' : 'text-gray-500'}`}>
                       {blocked
                         ? 'Diblokir — unblock dulu'
