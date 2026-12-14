@@ -1007,14 +1007,36 @@ function MusicInner() {
       const s = socketRef.current;
       if (!s || !liveRef.current.isPlaying) return;
       if (!leaderRef.current) return;
+      // Ambil posisi tepat saat kirim (bukan sampel polling 500ms terakhir)
+      // supaya overlay lirik tidak tertinggal beberapa ratus ms.
+      let position = liveRef.current.position;
+      let duration = liveRef.current.duration;
+      try {
+        if (ytPlayerRef.current && ytReadyRef.current) {
+          const t = ytPlayerRef.current.getCurrentTime();
+          if (isFinite(t)) position = t;
+          const d = ytPlayerRef.current.getDuration();
+          if (isFinite(d) && d > 0) duration = d;
+        } else if (audioRef.current) {
+          const a = audioRef.current;
+          if (isFinite(a.currentTime)) position = a.currentTime;
+          if (isFinite(a.duration) && a.duration > 0) duration = a.duration;
+        }
+      } catch { /* player belum siap */ }
+      liveRef.current.position = position;
+      liveRef.current.duration = duration;
       const room = privateKey || 'global';
       s.emit('song-progress', {
         key: privateKey,
         privateKey,
         room,
         clientId: clientIdRef.current,
-        position: liveRef.current.position,
-        duration: liveRef.current.duration,
+        // Nomor urut seek terakhir yang sudah diterapkan player ini. Backend
+        // memakainya untuk percaya posisi baru segera setelah ganti lagu/seek,
+        // tanpa menunggu masa tenggang 2,5 detik (penyebab lirik telat).
+        seekSeq: lastSeekSeqRef.current ?? 0,
+        position,
+        duration,
         isPlaying: true,
       });
     }, 1000);

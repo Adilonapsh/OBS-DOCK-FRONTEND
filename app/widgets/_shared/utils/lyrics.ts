@@ -651,13 +651,14 @@ export async function fetchLyrics(artist: string, track: string): Promise<Lyrics
 // Penyelarasan timing provider dengan durasi lagu yang benar-benar diputar
 // ---------------------------------------------------------------------------
 /**
- * Provider lirik memakai durasi track studio, sedangkan YouTube bisa punya
- * intro/outro atau versi sedikit berbeda. Tanpa koreksi, lirik bisa masuk
- * duluan atau telat.
+ * Provider lirik memakai durasi track studio, sedangkan yang diputar bisa
+ * versi lain: sped-up/slowed, radio edit, atau video dengan intro/outro.
  *
- * - Rasio durasi dalam ±2,5% -> skala waktu lirik (versi beda tempo/cut).
- * - Selisih lebih besar -> anggap intro/outro, geser setengah selisih
- *   (intro + outro biasanya berimbang), maksimal 15 detik.
+ * - Rasio durasi masuk akal (0,6x - 1,6x) -> **skala** seluruh timeline lirik.
+ *   Ini yang membuat lagu sped-up (pace cepat) tetap sinkron dari awal sampai
+ *   akhir; kalau hanya digeser konstan, lirik makin lama makin melenceng.
+ * - Rasio di luar rentang itu dianggap bukan versi lagu yang sama -> timing
+ *   provider dibiarkan apa adanya.
  * - `offsetMs` manual selalu ditambahkan di akhir.
  */
 export function alignLyrics(
@@ -671,17 +672,12 @@ export function alignLyrics(
   const provider = Number(providerDurationMs) || 0;
   const music = Number(musicDurationMs) || 0;
   let scale = 1;
-  let shift = Number(offsetMs) || 0;
+  const shift = Number(offsetMs) || 0;
 
   if (autoSync && provider > 0 && music > 0) {
     const ratio = music / provider;
-    if (ratio >= 0.975 && ratio <= 1.025) {
+    if (ratio >= 0.6 && ratio <= 1.6 && Math.abs(ratio - 1) > 0.004) {
       scale = ratio;
-    } else {
-      const diff = music - provider;
-      if (Math.abs(diff) > 3000) {
-        shift += Math.max(-15000, Math.min(15000, diff / 2));
-      }
     }
   }
 

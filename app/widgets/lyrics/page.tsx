@@ -706,7 +706,7 @@ function LyricsSettingsInner() {
                     <input type="checkbox" checked={state.lrclibEnabled} onChange={e => update('lrclibEnabled', e.target.checked)} className="w-4 h-4 accent-white shrink-0" />
                   </label>
                   <label className="flex items-center justify-between p-2.5 bg-black/30 rounded-xl border border-white/5">
-                    <div><div className="text-white font-bold text-[11px]">Auto Sync Timing</div><div className="text-gray-500 text-[10px]">Samakan durasi lirik dengan lagu yang diputar (intro/outro ikut dikoreksi).</div></div>
+                    <div><div className="text-white font-bold text-[11px]">Auto Sync Timing</div><div className="text-gray-500 text-[10px]">Samakan tempo lirik dengan durasi lagu yang diputar (termasuk versi sped-up/slowed).</div></div>
                     <input type="checkbox" checked={state.lyricsAutoSync} onChange={e => update('lyricsAutoSync', e.target.checked)} className="w-4 h-4 accent-white shrink-0" />
                   </label>
                   <label className="block"><span className="text-[11px] font-bold text-gray-300">Lyrics Offset (detik) <span className="font-normal opacity-60">positif = lirik lebih telat</span></span><input type="number" step="0.1" min={-15} max={15} value={state.lyricsOffset} onChange={e => update('lyricsOffset', parseFloat(e.target.value) || 0)} className="mt-1 w-full h-9 bg-black/40 border border-white/10 rounded-xl px-3 text-sm text-white" /></label>

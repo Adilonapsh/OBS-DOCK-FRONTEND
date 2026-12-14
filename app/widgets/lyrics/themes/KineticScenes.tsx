@@ -626,6 +626,14 @@ export default function KineticScenesTheme({
   };
 
   const speed = clampNumber((Number(kineticSpeed) || 100) / 100, 0.6, 1.6);
+  // Kecepatan masuk kata ikut slider "Kecepatan animasi": default dibuat
+  // cukup singkat (0,26 dtk) supaya lirik tidak terasa telat di lagu cepat.
+  const motionVars = {
+    '--motion-dur-pop': `${(0.26 / speed).toFixed(2)}s`,
+    '--motion-dur-slide': `${(0.28 / speed).toFixed(2)}s`,
+    '--motion-dur-push': `${(0.24 / speed).toFixed(2)}s`,
+    '--motion-dur-drop': `${(0.26 / speed).toFixed(2)}s`,
+  } as CSSProperties;
   const fontFamily = FONT_STACK[kineticFont] || FONT_STACK['Bowlby One SC'];
   const weight = kineticFont === 'Archivo Black' ? 900 : 400;
   // Ukuran dasar dari vw/vh (lihat viewportBase di atas). Sebelum terukur,
@@ -678,6 +686,7 @@ export default function KineticScenesTheme({
             width: '100%',
             fontSize: `${baseSize}px`,
             color: colors.primary,
+            ...motionVars,
           }}
         >
           <div key={`${safeActive}-${scene}-${sceneText}`} style={{ width: '100%' }}>

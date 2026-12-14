@@ -12,23 +12,23 @@
 
 .motion-pop {
   animation-name: motionPopIn;
-  animation-duration: var(--motion-dur-pop, 0.44s);
+  animation-duration: var(--motion-dur-pop, 0.26s);
 }
 
 .motion-slide {
   animation-name: motionSlideRight;
-  animation-duration: var(--motion-dur-slide, 0.46s);
+  animation-duration: var(--motion-dur-slide, 0.28s);
   animation-timing-function: cubic-bezier(0.22, 1.35, 0.36, 1);
 }
 
 .motion-push {
   animation-name: motionPushUp;
-  animation-duration: var(--motion-dur-push, 0.42s);
+  animation-duration: var(--motion-dur-push, 0.24s);
 }
 
 .motion-drop {
   animation-name: motionDropDown;
-  animation-duration: var(--motion-dur-drop, 0.44s);
+  animation-duration: var(--motion-dur-drop, 0.26s);
 }
 
 .motion-stage-alive {

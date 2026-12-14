@@ -53,6 +53,7 @@ type MusicSongUpdate = {
   isPlaying?: boolean;
   position?: number;
   duration?: number;
+  updatedAt?: number;
 };
 
 const vibrantDefaults: AccentPalette = {
@@ -232,12 +233,18 @@ function LyricsDisplayInner() {
   const setVisibilityRef = useRef(setVisibility);
   useEffect(() => { setVisibilityRef.current = setVisibility; });
 
+  // Animasi masuk kata butuh waktu (~0,25 dtk). Lirik jadi mulai ~110ms lebih
+  // awal supaya kata sudah terlihat tepat saat vokal berbunyi - paling terasa
+  // di lagu cepat (BPM tinggi) yang barisnya pendek-pendek.
+  const LYRICS_LEAD_MS = 110;
+  const syncPos = currentPos + (playbackStatus === PlaybackStatus.PLAYING ? LYRICS_LEAD_MS : 0);
+
   const { lyrics, plainLyrics, activeIndex } = useLyrics({
     track: songTitle,
     artist: songArtist,
     enabled: showLyrics && !simulate,
     lrclibEnabled,
-    positionMs: currentPos,
+    positionMs: syncPos,
     durationMs: timeline?.EndTime || 0,
     offsetMs: lyricsOffsetMs,
     autoSync: lyricsAutoSync,
@@ -261,6 +268,8 @@ function LyricsDisplayInner() {
   // tick progress (khusus data real - demo/simulate punya loop sendiri, lihat stopDemoLoop)
   useEffect(() => {
     if (demoActiveRef.current || !timeline) return;
+    // 80ms (bukan 1 detik): lagu cepat (BPM tinggi) punya baris pendek, jadi
+    // posisi harus jauh lebih halus supaya pergantian baris/kata tidak telat.
     const interval = setInterval(() => {
       if (playbackStatus !== PlaybackStatus.PLAYING) return;
       const anchor = Date.parse(timeline.LastUpdatedTime.replace(' ', 'T'));
@@ -268,7 +277,7 @@ function LyricsDisplayInner() {
       const pos = timeline.EndTime > 0 ? timeline.Position + drift : timeline.Position;
       const capped = timeline.EndTime > 0 ? Math.min(pos, timeline.EndTime) : pos;
       setCurrentPos(Math.max(0, capped));
-    }, 200);
+    }, 80);
     return () => clearInterval(interval);
   }, [timeline, playbackStatus]);
 
@@ -433,12 +442,20 @@ function LyricsDisplayInner() {
       }
       const positionMs = Math.round((Number(data.position) || 0) * 1000);
       const durationSec = Number(data.duration) || 0;
+      // Kompensasi umur sampel posisi: backend menstempel `updatedAt` saat
+      // broadcast, jadi anchor dimundurkan sebesar waktu tempuh sampel ->
+      // lirik tidak ketinggalan beberapa ratus ms (paling terasa di lagu cepat).
+      const now = Date.now();
+      const stamp = Number(data.updatedAt) || 0;
+      // Hanya pakai kalau selisihnya wajar (hindari jam device yang beda).
+      const age = stamp > 0 ? now - stamp : -1;
+      const sampleAge = age >= 0 && age <= 400 ? age : 0;
       setTimeline(durationSec > 0 ? {
         Position: positionMs,
         EndTime: Math.round(durationSec * 1000),
-        LastUpdatedTime: new Date().toISOString(),
+        LastUpdatedTime: new Date(now - sampleAge).toISOString(),
       } : null);
-      setCurrentPos(positionMs);
+      setCurrentPos(positionMs + sampleAge);
       setError(null);
     };
 
@@ -567,7 +584,7 @@ function LyricsDisplayInner() {
             {(() => {
               const themeProps = {
                 track: primaryText, artist: secondaryText, art, bgArt, palette, accent, bgColor, textColor,
-                progressPercent, currentPos, timeline, showAlbumArt, showProgressBar, showPrimary, showSecondary,
+                progressPercent, currentPos: syncPos, timeline, showAlbumArt, showProgressBar, showPrimary, showSecondary,
                 isPausedOverlay, playbackStatus, textAlignCls, msToTime, error, smtcBridgeAddress, smtcBridgePort, obsMode,
                 lyrics: shownLyrics, activeIndex: shownActiveIndex, plainLyrics: shownPlainLyrics, lyricsAlign, lyricsFontSize, showLyrics, maxLyricsLines,
                 lyricsAltAlign, lyricsKaraoke, lyricsBlur, lyricsGlow, lyricsTextColor,
