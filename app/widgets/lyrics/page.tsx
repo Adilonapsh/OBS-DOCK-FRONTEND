@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 import { useEffect, useState, useMemo, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
@@ -32,6 +32,7 @@ const themes = [
   { value: 'ransom-collage', label: 'Ransom Note - Collage' },
   { value: 'comic-ink-slash', label: 'Comic Ink-Slash - Sketch' },
   { value: 'humankind-ink', label: 'HumanKind Ink - Sketch' },
+  { value: 'bad-manners', label: 'Bad Manners - Street Graffiti' },
 ];
 const fontsList = [...WIDGET_FONTS];
 const sources = [
@@ -123,6 +124,14 @@ function buildUrl(base: string, state: any): string {
   p.set('inkBackdrop', state.inkBackdrop);
   p.set('inkMascots', String(state.inkMascots));
   p.set('inkCaption', String(state.inkCaption));
+  // Bad Manners - Street Graffiti
+  p.set('badBackdrop', state.badBackdrop);
+  p.set('badSpeed', String(state.badSpeed));
+  p.set('badDecor', String(state.badDecor));
+  p.set('badNext', String(state.badNext));
+  p.set('badUppercase', String(state.badUppercase));
+  p.set('badTextColor', state.badTextColor);
+  p.set('badAccentColor', state.badAccentColor);
   return `${base}?${p.toString()}`;
 }
 
@@ -207,6 +216,14 @@ const defaults = {
   inkBackdrop: 'none',
   inkMascots: true,
   inkCaption: true,
+  // Bad Manners - Street Graffiti
+  badBackdrop: 'none',
+  badSpeed: 100,
+  badDecor: true,
+  badNext: true,
+  badUppercase: true,
+  badTextColor: 'auto',
+  badAccentColor: '#ccff00',
   ...BRUTALIST_DEFAULTS,
 };
 
@@ -670,6 +687,60 @@ function LyricsSettingsInner() {
 
                     <div className="text-[10px] text-gray-500 bg-black/30 rounded-xl p-2 border border-white/5">
                       Huruf blok hitam bertekstur stipple/arsir tinta dengan outline putih, garis rerumputan sketsa, dan maskot tinta di sekitarnya. Default transparan untuk OBS; pilih Kertas/Vellum/Green Screen kalau ingin panel penuh. Teks otomatis diskalakan agar tidak ter-crop.
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {state.theme === 'bad-manners' && (
+                <div className="space-y-3">
+                  <h2 className="text-white font-black uppercase text-[11px] tracking-widest flex items-center gap-2"><Sparkles className="w-4 h-4 text-lime-300" /> Bad Manners - Street Graffiti</h2>
+                  <div className="space-y-3 bg-white/5 border border-white/10 rounded-2xl p-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <label className="block">
+                        <span className="text-[11px] font-bold text-gray-300">Latar Belakang</span>
+                        <select value={state.badBackdrop} onChange={e => update('badBackdrop', e.target.value)} className="mt-1 w-full h-9 bg-black/40 border border-white/10 rounded-xl px-3 text-sm text-white">
+                          <option value="none" className="bg-white text-zinc-900">Transparan (OBS, default)</option>
+                          <option value="pink" className="bg-white text-zinc-900">Pink Poster (Referensi)</option>
+                          <option value="green" className="bg-white text-zinc-900">Green Screen (Chroma)</option>
+                          <option value="dark" className="bg-white text-zinc-900">Dark Street</option>
+                        </select>
+                      </label>
+                      <div className="flex flex-col justify-center gap-1 text-[10px] leading-snug text-gray-500 bg-black/30 rounded-xl p-2 border border-white/5">
+                        Teks default hitam (#111) agar kontras di pink. Warna teks mode Auto otomatis putih saat Transparan/Dark dan hitam saat Pink/Green Screen, jadi lirik tetap terlihat di scene OBS gelap.
+                      </div>
+                    </div>
+
+                    <div className="space-y-1">
+                      <div className="flex justify-between text-[11px] font-bold text-gray-300">
+                        <span>Kecepatan Animasi</span>
+                        <span className="font-mono text-lime-300">{(state.badSpeed / 100).toFixed(1)}x</span>
+                      </div>
+                      <input type="range" min={60} max={160} step={10} value={state.badSpeed} onChange={e => update('badSpeed', parseInt(e.target.value))} className="w-full accent-lime-300 cursor-pointer" />
+                      <p className="text-[10px] leading-snug text-gray-500">Kemunculan & sorotan kata mengikuti timing lirik: word-sync dipakai persis, LRC biasa disebar sepanjang durasi baris. Animasi masuk kata dimulai sebelum timestamp-nya supaya teks sudah terbaca saat dinyanyikan. Slider ini mengatur kecepatan animasi masuk kata & fallback lirik tanpa timing.</p>
+                    </div>
+
+                    <Toggle label="Ornamen Graffiti" desc="3-4 ornamen acak per bait (mahkota, petir, silang, kilat, bintang, panah, drip, seru ganda) plus sapuan kuas bawah." checked={state.badDecor} onChange={v => update('badDecor', v)} />
+                    <Toggle label="Pratinjau Baris Berikutnya" desc="Teks tulisan tangan 'Selanjutnya: ...' di bawah sapuan kuas." checked={state.badNext} onChange={v => update('badNext', v)} />
+                    <Toggle label="Huruf Kapital" desc="Ubah semua lirik jadi uppercase ala poster street/graffiti." checked={state.badUppercase} onChange={v => update('badUppercase', v)} />
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <label className="block">
+                        <span className="text-[11px] font-bold text-gray-300">Warna Teks <span className="font-normal opacity-60">(auto)</span></span>
+                        <div className="mt-1 flex gap-2 items-center">
+                          <input type="color" value={state.badTextColor === 'auto' ? (state.badBackdrop === 'pink' || state.badBackdrop === 'green' ? '#111111' : '#ffffff') : state.badTextColor} onChange={e => update('badTextColor', e.target.value)} className="flex-1 min-w-0 h-9 bg-black/40 border border-white/10 rounded-xl p-1" />
+                          {state.badTextColor === 'auto' ? (
+                            <span className="text-[10px] font-bold text-lime-300 bg-black/40 border border-white/10 rounded-lg px-2 h-9 flex items-center">Auto</span>
+                          ) : (
+                            <button type="button" onClick={() => update('badTextColor', 'auto')} className="text-[10px] font-bold text-lime-300 bg-black/40 hover:bg-black/60 border border-white/10 rounded-lg px-2 h-9">Auto</button>
+                          )}
+                        </div>
+                      </label>
+                      <label className="block"><span className="text-[11px] font-bold text-gray-300">Warna Aksen (Lime)</span><input type="color" value={state.badAccentColor} onChange={e => update('badAccentColor', e.target.value)} className="mt-1 w-full h-9 bg-black/40 border border-white/10 rounded-xl p-1" /></label>
+                    </div>
+
+                    <div className="text-[10px] text-gray-500 bg-black/30 rounded-xl p-2 border border-white/5">
+                      Font Anton uppercase + Permanent Marker + Inter, panggung miring -3°, tetesan tinta di bawah tiap kata, ornamen graffiti acak tiap baris baru, kata aktif jadi blok hitam dengan teks lime stabilo. Teks otomatis diskalakan agar tidak ter-crop di ukuran layer OBS apa pun.
                     </div>
                   </div>
                 </div>

@@ -1,0 +1,387 @@
+/* Bad Manners - Street Graffiti kinetic lyric (update referensi: melting text,
+   tetesan tinta, transisi dekor halus, ornamen acak per bait). */
+
+/* Jangan geser seluruh widget saat muncul: animasi slide-in wrapper mendorong
+   konten keluar batas layer OBS (ter-crop) terutama di layer pendek. Tema ini
+   sudah di-fit ke viewport, jadi cukup fade lembut tanpa translasi. */
+.theme-bad-manners #main-wrapper[class*="anim-"] {
+  animation: fade-in 0.35s ease forwards !important;
+  transform: none !important;
+}
+
+.theme-bad-manners,
+.theme-bad-manners #main-wrapper {
+  overflow: visible !important;
+}
+
+.bm-word {
+  position: relative;
+  display: inline-block;
+  opacity: 0;
+  padding: 0 0.14em;
+  border-radius: 0.15em;
+  transition: color 0.34s cubic-bezier(0.25, 1, 0.5, 1),
+    background-color 0.34s cubic-bezier(0.25, 1, 0.5, 1),
+    transform 0.36s cubic-bezier(0.25, 1, 0.5, 1),
+    box-shadow 0.34s cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+.bm-word-hidden {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.bm-word-static {
+  opacity: 1;
+}
+
+/* ---------- Tetesan tinta meleleh di bawah tiap kata ---------- */
+
+@keyframes bm-ink-drip-flow {
+  0% {
+    height: 0;
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  70% {
+    height: 0.14em;
+    opacity: 1;
+  }
+  100% {
+    height: 0.19em;
+    transform: translateY(0.047em);
+    opacity: 0;
+  }
+}
+
+.bm-word-drip {
+  position: absolute;
+  bottom: -0.11em;
+  width: 0.04em;
+  height: 0;
+  background-color: var(--bm-chip, #111111);
+  border-radius: 0 0 9999px 9999px;
+  pointer-events: none;
+  animation: bm-ink-drip-flow 2.6s infinite cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.bm-word-drip-thin {
+  width: 0.032em;
+}
+
+.bm-word-active .bm-word-drip {
+  background-color: var(--bm-accent);
+  box-shadow: 0.008em 0.008em 0 var(--bm-chip, #111111);
+}
+
+/* ---------- Animasi masuk per kata (natural & organik, tanpa zoom) ---------- */
+
+@keyframes bm-word-slide-tilt {
+  0% {
+    opacity: 0;
+    transform: translateY(0.14em) rotate(-3deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) rotate(0deg);
+  }
+}
+
+@keyframes bm-word-swipe-left {
+  0% {
+    opacity: 0;
+    transform: translateX(0.125em) skewX(-4deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) skewX(0deg);
+  }
+}
+
+.bm-word-revealed {
+  animation: bm-word-slide-tilt var(--bm-dur-tilt, 0.56s) cubic-bezier(0.22, 1, 0.36, 1)
+    var(--bm-delay, 0s) forwards;
+}
+
+.bm-word-revealed-alt {
+  animation: bm-word-swipe-left var(--bm-dur-swipe, 0.52s) cubic-bezier(0.22, 1, 0.36, 1)
+    var(--bm-delay, 0s) forwards;
+}
+
+/* Kata yang sedang diucapkan: blok hitam + teks lime stabilo, sedikit
+   terangkat & miring (tanpa scale), sorotan lebih lembut dari referensi update. */
+.bm-word-active {
+  position: relative;
+  z-index: 3;
+  color: var(--bm-accent) !important;
+  background-color: var(--bm-chip, #111111);
+  transform: translateY(-0.03em) rotate(-1.2deg) !important;
+  text-shadow: 0.025em 0.025em 0 rgba(0, 0, 0, 0.3) !important;
+  box-shadow: 0.04em 0.04em 0 var(--bm-accent);
+}
+
+/* ---------- Ornamen graffiti ---------- */
+
+.bm-orn {
+  position: absolute;
+  pointer-events: none;
+  z-index: 6;
+  overflow: visible;
+  opacity: 1;
+  filter: url(#bm-grunge-filter);
+  transition: opacity 0.55s cubic-bezier(0.25, 1, 0.5, 1),
+    transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.bm-orn-off {
+  opacity: 0 !important;
+  animation: none !important;
+}
+
+.bm-orn-bolt {
+  left: -0.78em;
+  top: 0.06em;
+  width: 0.5em;
+  height: 0.78em;
+  animation: bm-bolt-jitter 2.6s infinite ease-in-out;
+}
+
+.bm-orn-crown {
+  left: -0.34em;
+  top: -0.52em;
+  width: 0.78em;
+  height: 0.78em;
+  animation: bm-crown-enter 0.6s cubic-bezier(0.22, 1, 0.36, 1) forwards,
+    bm-wiggle 3.2s 0.6s infinite ease-in-out;
+}
+
+.bm-orn-cross {
+  right: 0.16em;
+  top: 50%;
+  width: 0.5em;
+  height: 0.5em;
+  transform: translateY(-50%);
+  animation: bm-cross-slash 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.bm-orn-spark {
+  right: -0.42em;
+  top: -0.08em;
+  width: 0.46em;
+  height: 0.52em;
+  animation: bm-spark-flicker 2.4s infinite ease-in-out;
+}
+
+.bm-orn-star {
+  right: -0.9em;
+  top: -0.26em;
+  width: 0.5em;
+  height: 0.5em;
+  animation: bm-star-wobble 3.4s infinite ease-in-out;
+}
+
+.bm-orn-arrow {
+  left: -1.18em;
+  bottom: 0.02em;
+  width: 0.84em;
+  height: 0.62em;
+  animation: bm-arrow-slide 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.bm-orn-drip {
+  left: -0.16em;
+  top: 0.04em;
+  width: 0.58em;
+  height: 1em;
+  animation: bm-drip-pulse 3s infinite ease-in-out;
+}
+
+.bm-orn-exclaim {
+  right: -0.86em;
+  bottom: 0.02em;
+  width: 0.68em;
+  height: 0.86em;
+  animation: bm-spark-flicker 2.4s infinite ease-in-out;
+}
+
+@keyframes bm-wiggle {
+  0%,
+  100% {
+    transform: rotate(-14deg) translateY(0);
+  }
+  50% {
+    transform: rotate(-10deg) translateY(-0.02em);
+  }
+}
+
+@keyframes bm-drip-pulse {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(0.02em);
+  }
+}
+
+@keyframes bm-crown-enter {
+  0% {
+    transform: translateY(-0.09em) rotate(-20deg);
+    opacity: 0;
+  }
+  100% {
+    transform: translateY(0) rotate(-14deg);
+    opacity: 1;
+  }
+}
+
+@keyframes bm-cross-slash {
+  0% {
+    transform: translateY(-50%) rotate(-25deg);
+    opacity: 0;
+  }
+  100% {
+    transform: translateY(-50%) rotate(0deg);
+    opacity: 1;
+  }
+}
+
+@keyframes bm-spark-flicker {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate(0.015em, -0.022em) rotate(3deg);
+  }
+}
+
+@keyframes bm-bolt-jitter {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(-6deg);
+  }
+  50% {
+    transform: translate(-0.015em, 0.015em) rotate(-9deg);
+  }
+}
+
+@keyframes bm-arrow-slide {
+  0% {
+    transform: translateX(-0.11em) rotate(4deg);
+    opacity: 0;
+  }
+  100% {
+    transform: translateX(0) rotate(4deg);
+    opacity: 1;
+  }
+}
+
+@keyframes bm-star-wobble {
+  0%,
+  100% {
+    transform: rotate(0deg) translateY(0);
+  }
+  50% {
+    transform: rotate(8deg) translateY(-0.022em);
+  }
+}
+
+/* ---------- Sapuan kuas bawah ---------- */
+
+.bm-brush-draw {
+  animation: bm-brush-draw 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  transform-origin: left center;
+}
+
+@keyframes bm-brush-draw {
+  0% {
+    clip-path: inset(0 100% 0 0);
+    opacity: 0.4;
+  }
+  100% {
+    clip-path: inset(0 0% 0 0);
+    opacity: 1;
+  }
+}
+
+.bm-splatter {
+  animation: bm-dot-float 2.4s infinite ease-in-out;
+}
+
+.bm-splatter:nth-child(even) {
+  animation-delay: 0.6s;
+}
+
+@keyframes bm-dot-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-0.022em);
+  }
+}
+
+/* ---------- Layout panggung ---------- */
+
+.bm-line {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.bm-line-words {
+  position: relative;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  column-gap: 0.06em;
+  row-gap: 0.01em;
+  max-width: 100%;
+  min-width: 0;
+}
+
+/* Teks sengaja tanpa filter SVG: AutoScale memakai CSS zoom, dan filter
+   (turbulence/blur) di dalam elemen ter-zoom bikin huruf terlihat blur di OBS. */
+
+.bm-line-top {
+  font-size: 1em;
+}
+
+.bm-line-bottom {
+  font-size: 0.78em;
+  margin-top: -0.03em;
+}
+
+.bm-brush {
+  display: block;
+  width: min(4.4em, 88%);
+  height: auto;
+  margin: 0.02em auto 0;
+  overflow: visible;
+  pointer-events: none;
+  opacity: 1;
+  filter: url(#bm-grunge-filter);
+  transition: opacity 0.55s cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+.bm-next {
+  font-family: 'Permanent Marker', cursive;
+  font-size: 0.19em;
+  line-height: 1.35;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  margin-top: 0.42em;
+  opacity: 0.72;
+  text-align: center;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}

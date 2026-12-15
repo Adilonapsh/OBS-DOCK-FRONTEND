@@ -114,6 +114,16 @@ export type LyricsThemeProps = {
   inkBackdrop?: string;
   inkMascots?: boolean;
   inkCaption?: boolean;
+  // Bad Manners - Street Graffiti
+  /** none | pink | green | dark */
+  badBackdrop?: string;
+  /** Kecepatan animasi dalam persen (60-160, 100 = 1x). */
+  badSpeed?: number;
+  badDecor?: boolean;
+  badNext?: boolean;
+  badUppercase?: boolean;
+  badTextColor?: string;
+  badAccentColor?: string;
   lyricsAltAlign?: boolean;
   lyricsKaraoke?: boolean;
   lyricsBlur?: boolean;

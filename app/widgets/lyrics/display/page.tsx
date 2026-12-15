@@ -29,6 +29,7 @@ import KineticScenesTheme from '../themes/KineticScenes';
 import RansomCollageTheme from '../themes/RansomCollage';
 import ComicInkSlashTheme from '../themes/ComicInkSlash';
 import HumankindInkTheme from '../themes/HumankindInk';
+import BadMannersTheme from '../themes/BadManners';
 import type { AccentPalette, LyricLine } from '../themes/types';
 
 const PlaybackStatus = {
@@ -187,6 +188,14 @@ function LyricsDisplayInner() {
   const inkBackdrop = params.get('inkBackdrop') || 'none';
   const inkMascots = getBoolParam(params, 'inkMascots', true);
   const inkCaption = getBoolParam(params, 'inkCaption', true);
+  // Bad Manners - Street Graffiti
+  const badBackdrop = params.get('badBackdrop') || 'none';
+  const badSpeed = getIntParam(params, 'badSpeed', 100);
+  const badDecor = getBoolParam(params, 'badDecor', true);
+  const badNext = getBoolParam(params, 'badNext', true);
+  const badUppercase = getBoolParam(params, 'badUppercase', true);
+  const badTextColor = params.get('badTextColor') || 'auto';
+  const badAccentColor = params.get('badAccentColor') || '#ccff00';
 
   const PLACEHOLDER = 'https://via.placeholder.com/300/1d1d1d/ffffff?text=%E2%99%AA';
   const [track, setTrack] = useState('');
@@ -545,7 +554,7 @@ function LyricsDisplayInner() {
   // Kinetic Scenes memakai AutoScale untuk lebar, lalu tema menghitung skala
   // scene sendiri agar selalu muat lebar & tinggi viewport - tidak ada teks
   // yang ter-crop saat window pendek / layer OBS kecil (seperti Retro Cartoon).
-  const isKinetic = theme === 'kinetic-scenes' || theme === 'ransom-collage' || theme === 'comic-ink-slash' || theme === 'humankind-ink';
+  const isKinetic = theme === 'kinetic-scenes' || theme === 'ransom-collage' || theme === 'comic-ink-slash' || theme === 'humankind-ink' || theme === 'bad-manners';
 
   return (
     <>
@@ -595,6 +604,7 @@ function LyricsDisplayInner() {
                 ransomStagger, ransomBackdrop, ransomBrutalism, ransomGrunge, ransomStickers, ransomUppercase,
                 comicStagger, comicAnim, comicFont, comicBackdrop, comicSlash, comicTagline,
                 inkStagger, inkAnim, inkBackdrop, inkMascots, inkCaption,
+                badBackdrop, badSpeed, badDecor, badNext, badUppercase, badTextColor, badAccentColor,
                 ...brutalist,
               };
               switch (theme) {
@@ -616,6 +626,7 @@ function LyricsDisplayInner() {
                 case 'ransom-collage': return <RansomCollageTheme {...themeProps} />;
                 case 'comic-ink-slash': return <ComicInkSlashTheme {...themeProps} />;
                 case 'humankind-ink': return <HumankindInkTheme {...themeProps} />;
+                case 'bad-manners': return <BadMannersTheme {...themeProps} />;
                 case 'standard':
                 default: return <StandardTheme {...themeProps} />;
               }

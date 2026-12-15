@@ -105,6 +105,7 @@ const LYRICS_THEMES: [string, string][] = [
   ['ransom-collage', 'Ransom Note - Collage'],
   ['comic-ink-slash', 'Comic Ink-Slash - Sketch'],
   ['humankind-ink', 'HumanKind Ink - Sketch'],
+  ['bad-manners', 'Bad Manners - Street Graffiti'],
 ];
 
 const MUSIC_THEMES: [string, string][] = [

@@ -16,3 +16,4 @@ export { default as KineticScenes } from './KineticScenes';
 export { default as RansomCollage } from './RansomCollage';
 export { default as ComicInkSlash } from './ComicInkSlash';
 export { default as HumankindInk } from './HumankindInk';
+export { default as BadManners } from './BadManners';
