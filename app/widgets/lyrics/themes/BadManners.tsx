@@ -378,12 +378,22 @@ function Stage({
     return start;
   });
 
+  // Baris belum mulai dinyanyikan (posisi lagu masih sebelum animasi kata
+  // pertama): tampilkan seluruh kata redup sebagai pratinjau, bukan kosong.
+  const firstRevealStart = revealStarts.reduce<number | null>(
+    (acc, v) => (v == null ? acc : acc == null ? v : Math.min(acc, v)),
+    null,
+  );
+  const lineUpcoming = timed && firstRevealStart != null && currentPos < firstRevealStart;
+
   const renderWord = (word: WordTok, idx: number) => {
     const t = word.timeMs;
     const label = uppercase ? word.text.toUpperCase() : word.text;
     let cls = 'bm-word';
     const style: CssVars = {};
-    if (timed && t != null) {
+    if (lineUpcoming) {
+      cls += ' bm-word-static bm-word-upcoming';
+    } else if (timed && t != null) {
       const start = revealStarts[idx] ?? t;
       if (currentPos < start) {
         cls += ' bm-word-hidden';
@@ -491,7 +501,10 @@ export default function BadMannersTheme({
   const safeActive = lyrics.length
     ? clampNumber(lineIndex < 0 ? 0 : lineIndex, 0, lyrics.length - 1)
     : -1;
-  const started = lyrics.length ? lineIndex >= 0 : Boolean(plainLyrics);
+  // Selama lirik sudah ada, jangan kosongkan overlay walau lagu masih di
+  // intro / sebelum timestamp baris pertama: baris pertama ditampilkan
+  // sebagai pratinjau redup sampai waktunya tiba (sama seperti tema lain).
+  const started = lyrics.length > 0 || Boolean(plainLyrics);
 
   const activeLine = safeActive >= 0 ? lyrics[safeActive] : undefined;
   const nextLineMs = safeActive >= 0 ? lyrics[safeActive + 1]?.timeMs : undefined;

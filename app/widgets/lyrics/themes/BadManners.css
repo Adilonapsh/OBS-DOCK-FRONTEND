@@ -35,6 +35,11 @@
   opacity: 1;
 }
 
+/* Pratinjau baris pertama sebelum waktunya: terlihat tapi lebih redup. */
+.bm-word-upcoming {
+  opacity: 0.55;
+}
+
 /* ---------- Tetesan tinta meleleh di bawah tiap kata ---------- */
 
 @keyframes bm-ink-drip-flow {
