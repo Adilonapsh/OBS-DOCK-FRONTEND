@@ -70,8 +70,29 @@ export default function AppleWipeTheme({
 
   const containerRef = useRef<HTMLDivElement>(null);
   const lineRefs = useRef<Array<HTMLDivElement | null>>([]);
+  const lineTextRefs = useRef<Array<HTMLSpanElement | null>>([]);
+  const [lineFontSizes, setLineFontSizes] = useState<number[]>([]);
   const [shift, setShift] = useState(0);
   const [ready, setReady] = useState(false);
+
+  const fitLines = useCallback(() => {
+    const nextSizes = lyrics.map((_, i) => {
+      const line = lineRefs.current[i];
+      const text = lineTextRefs.current[i];
+      if (!line || !text) return lineFontSizes[i] || fontSize;
+      const currentSize = lineFontSizes[i] || fontSize;
+      const naturalWidth = text.scrollWidth * (fontSize / currentSize);
+      const availableWidth = line.clientWidth * 0.94;
+      return naturalWidth > availableWidth && naturalWidth > 0
+        ? Math.max(8, fontSize * availableWidth / naturalWidth)
+        : fontSize;
+    });
+    setLineFontSizes((current) =>
+      current.length === nextSizes.length && current.every((size, i) => Math.abs(size - nextSizes[i]) < 0.25)
+        ? current
+        : nextSizes,
+    );
+  }, [fontSize, lineFontSizes, lyrics]);
 
   const recalc = useCallback(() => {
     const container = containerRef.current;
@@ -83,18 +104,31 @@ export default function AppleWipeTheme({
 
   useIsoLayoutEffect(() => {
     recalc();
+    fitLines();
     const frame = requestAnimationFrame(() => setReady(true));
     return () => cancelAnimationFrame(frame);
-  }, [recalc]);
+  }, [fitLines, recalc]);
 
   useEffect(() => {
     if (typeof ResizeObserver === 'undefined') return;
     const container = containerRef.current;
     if (!container) return;
-    const ro = new ResizeObserver(() => recalc());
+    const ro = new ResizeObserver(() => {
+      recalc();
+      fitLines();
+    });
     ro.observe(container);
-    return () => ro.disconnect();
-  }, [recalc]);
+    lineRefs.current.forEach((line) => {
+      if (line) ro.observe(line);
+    });
+    const fonts = document.fonts;
+    fonts?.ready.then(fitLines).catch(() => {});
+    fonts?.addEventListener?.('loadingdone', fitLines);
+    return () => {
+      ro.disconnect();
+      fonts?.removeEventListener?.('loadingdone', fitLines);
+    };
+  }, [fitLines, recalc]);
 
   // Progress karaoke: ikuti durasi baris aktif sampai baris berikutnya.
   // 108% supaya teks sudah full putih sedikit sebelum baris berganti.
@@ -127,6 +161,7 @@ export default function AppleWipeTheme({
           letterSpacing: '-0.02em',
           textAlign: align,
           whiteSpace: 'pre-line',
+          overflowWrap: 'anywhere',
         }}
       >
         {plainLyrics.split('\n').slice(0, visibleLines).join('\n')}
@@ -146,7 +181,7 @@ export default function AppleWipeTheme({
           transition: opacity 0.65s ease, filter 0.65s ease, transform 0.65s ease;
         }
         .apple-wipe-text {
-          transition: --apple-wipe 0.3s linear;
+          transition: --apple-wipe 0.08s linear;
         }
       `}</style>
 
@@ -178,51 +213,21 @@ export default function AppleWipeTheme({
             const justify = align === 'right' ? 'flex-end' : align === 'center' ? 'center' : 'flex-start';
             const filter = `blur(${isActive ? 0 : blur}px)${isActive && lyricsGlow && wipePct > 1 ? ` drop-shadow(0 0 14px ${withAlpha(baseColor, 0.25)})` : ''}`;
             const useWipe = isActive && lyricsKaraoke;
-            const wordTimings = useWipe && line.words && line.words.length ? line.words : null;
-            const lineWipe = useWipe && !wordTimings;
-
-            let content: React.ReactNode = line.text;
-            if (wordTimings) {
+            const lineWipe = useWipe;
+            let lineWipePct = wipePct;
+            const wordTimings = line.words;
+            if (lineWipe && wordTimings?.length) {
               const lineEnd = line.endMs ?? lyrics[i + 1]?.timeMs ?? line.timeMs + 4000;
-              content = wordTimings.map((word, wi) => {
-                const wordStart = word.timeMs || line.timeMs;
+              const weights = wordTimings.map((word, wi) => word.text.length + (wi < wordTimings.length - 1 ? 1 : 0));
+              const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
+              let revealedWeight = 0;
+              wordTimings.forEach((word, wi) => {
+                const wordStart = word.timeMs ?? line.timeMs;
                 const wordEnd = wordTimings[wi + 1]?.timeMs ?? lineEnd;
                 const duration = Math.max(120, wordEnd - wordStart);
-                const pct = clamp01((currentPos - wordStart) / duration) * 100;
-                const done = currentPos >= wordEnd;
-                if (done) {
-                  return (
-                    <span key={wi} style={{ display: 'inline', whiteSpace: 'pre-wrap', color: withAlpha(baseColor, 1) }}>
-                      {word.text}
-                    </span>
-                  );
-                }
-                if (pct <= 0) {
-                  return (
-                    <span key={wi} style={{ display: 'inline', whiteSpace: 'pre-wrap', color: withAlpha(baseColor, 0.35) }}>
-                      {word.text}
-                    </span>
-                  );
-                }
-                return (
-                  <span
-                    key={wi}
-                    className="apple-wipe-text"
-                    style={{
-                      display: 'inline',
-                      whiteSpace: 'pre-wrap',
-                      color: 'transparent',
-                      backgroundImage: `linear-gradient(90deg, ${withAlpha(baseColor, 1)} 0%, ${withAlpha(baseColor, 1)} calc(var(--apple-wipe) - 3%), ${withAlpha(baseColor, 0.35)} calc(var(--apple-wipe) + 3%), ${withAlpha(baseColor, 0.35)} 100%)`,
-                      WebkitBackgroundClip: 'text',
-                      backgroundClip: 'text',
-                      WebkitTextFillColor: 'transparent',
-                      ['--apple-wipe' as string]: `${pct.toFixed(2)}%`,
-                    } as React.CSSProperties}
-                  >
-                    {word.text}
-                  </span>
-                );
+                revealedWeight += weights[wi] * clamp01((currentPos - wordStart) / duration);
               });
+              if (totalWeight > 0) lineWipePct = (revealedWeight / totalWeight) * 100;
             }
 
             return (
@@ -241,27 +246,29 @@ export default function AppleWipeTheme({
                 }}
               >
                 <span
-                  className={wordTimings ? 'inline' : 'apple-wipe-text inline'}
+                  ref={(el) => { lineTextRefs.current[i] = el; }}
+                  className={lineWipe ? 'apple-wipe-text inline' : 'inline'}
                   style={{
-                    display: 'inline',
+                    display: 'block',
+                    width: 'max-content',
                     maxWidth: '100%',
-                    color: lineWipe ? 'transparent' : wordTimings ? undefined : withAlpha(baseColor, isActive ? 1 : 0.85),
-                    fontSize: `${fontSize}px`,
+                    whiteSpace: 'nowrap',
+                    color: lineWipe ? 'transparent' : withAlpha(baseColor, isActive ? 1 : 0.85),
+                    fontSize: `${lineFontSizes[i] || fontSize}px`,
                     fontWeight: 800,
                     lineHeight: 1.32,
                     letterSpacing: '-0.02em',
                     textAlign: align,
-                    textWrap: 'balance',
                     backgroundImage: lineWipe
                       ? `linear-gradient(90deg, ${withAlpha(baseColor, 1)} 0%, ${withAlpha(baseColor, 1)} calc(var(--apple-wipe) - 4%), ${withAlpha(baseColor, 0.35)} calc(var(--apple-wipe) + 4%), ${withAlpha(baseColor, 0.35)} 100%)`
                       : undefined,
                     WebkitBackgroundClip: lineWipe ? 'text' : undefined,
                     backgroundClip: lineWipe ? 'text' : undefined,
                     WebkitTextFillColor: lineWipe ? 'transparent' : undefined,
-                    ['--apple-wipe' as string]: lineWipe ? `${wipePct.toFixed(2)}%` : '0%',
+                    ['--apple-wipe' as string]: lineWipe ? `${lineWipePct.toFixed(2)}%` : '0%',
                   } as React.CSSProperties}
                 >
-                  {content}
+                  {line.text}
                 </span>
               </div>
             );

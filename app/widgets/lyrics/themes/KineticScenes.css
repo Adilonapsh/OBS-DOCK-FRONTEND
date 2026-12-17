@@ -1,5 +1,11 @@
 /* 2D Motion Graphics - kinetic typography scenes */
 
+/* Avoid shifting a fitted scene beyond the OBS viewport during entrance. */
+.theme-kinetic-scenes #main-wrapper[class*="anim-"] {
+  animation: fade-in 0.35s ease forwards !important;
+  transform: none !important;
+}
+
 .motion-pop,
 .motion-slide,
 .motion-push,

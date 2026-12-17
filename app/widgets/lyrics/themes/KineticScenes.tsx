@@ -290,8 +290,10 @@ function useSceneFit(fitKey: string, heightEm: number) {
         if (r.bottom > maxY) maxY = r.bottom;
       });
       if (!Number.isFinite(minX) || !Number.isFinite(maxX)) return;
-      const availW = Math.max(160, window.innerWidth - 24);
-      const availH = Math.max(120, window.innerHeight - 24);
+      // #lyrics-root adds 24px padding on every edge; leave extra room for
+      // animation overshoot and subpixel rounding inside the OBS browser.
+      const availW = Math.max(40, window.innerWidth - 58);
+      const availH = Math.max(40, window.innerHeight - 58);
       const contentW = Math.max(1, maxX - minX);
       const contentH = Math.max(1, maxY - minY);
       const ratio = Math.min(availW / contentW, availH / contentH);
@@ -308,16 +310,18 @@ function useSceneFit(fitKey: string, heightEm: number) {
     if (outerRef.current) ro.observe(outerRef.current);
     if (innerRef.current) ro.observe(innerRef.current);
     window.addEventListener('resize', fit);
-    // Font Google dimuat async - ukur ulang setelah font siap supaya skala
-    // tidak nyangkut di ukuran font fallback (penyebab teks meluber / ter-crop).
+    // Measure again after staggered word animations and async fonts settle;
+    // their initial transforms can make the first bounding box too small.
     if (typeof document !== 'undefined' && document.fonts?.ready) {
       document.fonts.ready.then(fit).catch(() => {});
     }
-    const timer = window.setTimeout(fit, 300);
+    const fitTimers = [120, 480, 900, 1600, 2600].map((delay) => window.setTimeout(fit, delay));
+    document.fonts?.addEventListener?.('loadingdone', fit);
     return () => {
       ro.disconnect();
       window.removeEventListener('resize', fit);
-      window.clearTimeout(timer);
+      fitTimers.forEach((timer) => window.clearTimeout(timer));
+      document.fonts?.removeEventListener?.('loadingdone', fit);
     };
   }, [fitKey, heightEm]);
 
