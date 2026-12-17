@@ -459,11 +459,18 @@ function LyricsDisplayInner() {
       // Hanya pakai kalau selisihnya wajar (hindari jam device yang beda).
       const age = stamp > 0 ? now - stamp : -1;
       const sampleAge = age >= 0 && age <= 400 ? age : 0;
-      setTimeline(durationSec > 0 ? {
-        Position: positionMs,
-        EndTime: Math.round(durationSec * 1000),
-        LastUpdatedTime: new Date(now - sampleAge).toISOString(),
-      } : null);
+      const timelineEnd = Math.round(durationSec * 1000);
+      const stampIso = new Date(now - sampleAge).toISOString();
+      // Durasi kadang belum terkirim di awal lagu. Tetap pasang timeline
+      // (EndTime 0 = belum diketahui) saat lagu playing supaya tick 80ms
+      // terus memajukan posisi; tanpa ini lirik bisa diam di posisi awal.
+      setTimeline(
+        durationSec > 0
+          ? { Position: positionMs, EndTime: timelineEnd, LastUpdatedTime: stampIso }
+          : playing
+            ? { Position: positionMs, EndTime: 0, LastUpdatedTime: stampIso }
+            : null,
+      );
       setCurrentPos(positionMs + sampleAge);
       setError(null);
     };

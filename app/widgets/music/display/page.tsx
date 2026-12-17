@@ -529,6 +529,10 @@ function MusicInner() {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const liveRef = useRef({ isPlaying: false, currentId: '', position: 0, duration: 0 });
   liveRef.current.isPlaying = isPlaying;
+  // Pantau heartbeat reporter lain: kalau reporterId tidak pernah mengirim
+  // update > 7 dtk, kunci dianggap basi dan display ini boleh mengambil alih.
+  const reporterIdRef = useRef<string | null>(null);
+  const lastReporterBeatRef = useRef(0);
 
   useEffect(() => loadGoogleFont(font, '400;700;900', 'music-font'), [font]);
 
@@ -574,7 +578,10 @@ function MusicInner() {
       // agar queue tidak tertukar antar streamer / tidak kosong karena room lain.
       if (data && data.room && data.room !== room) return;
       if (typeof data.reporterId === 'string' || data.reporterId === null || data.reporterId === undefined) {
-        setReporterId(data.reporterId ?? null);
+        const rid = data.reporterId ?? null;
+        reporterIdRef.current = rid;
+        lastReporterBeatRef.current = rid ? Date.now() : 0;
+        setReporterId(rid);
       }
       const q = Array.isArray(data.queue) ? data.queue : [];
       setQueue(q);
@@ -1006,7 +1013,9 @@ function MusicInner() {
     const id = setInterval(() => {
       const s = socketRef.current;
       if (!s || !liveRef.current.isPlaying) return;
-      if (!leaderRef.current) return;
+      const rid = reporterIdRef.current;
+      const lockStale = !!rid && rid !== clientIdRef.current && Date.now() - lastReporterBeatRef.current > 7000;
+      if (!leaderRef.current && !lockStale) return;
       // Ambil posisi tepat saat kirim (bukan sampel polling 500ms terakhir)
       // supaya overlay lirik tidak tertinggal beberapa ratus ms.
       let position = liveRef.current.position;
