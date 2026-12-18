@@ -7,6 +7,7 @@ import {
   alignLyrics,
   fetchLyrics,
   findActiveLyricIndex,
+  normalizeLyricsQuery,
   type LyricLine,
   type LyricsProvider,
   type LyricsStatus,
@@ -51,7 +52,7 @@ const EMPTY_STATE: LyricsState = {
 // Cache modul: satu halaman overlay tidak perlu fetch ulang saat tema
 // di-remount / ganti parameter. Backend tetap sumber utama lintas-device.
 const SHARED_TTL_MS = 6 * 60 * 60 * 1000;
-const SHARED_MISS_TTL_MS = 10 * 60 * 1000;
+const SHARED_MISS_TTL_MS = 60 * 1000;
 const sharedCache = new Map<string, { at: number; state: LyricsState }>();
 
 function cacheKeyOf(artist: string, track: string): string {
@@ -89,6 +90,14 @@ export function useLyrics({
     if (!active) return;
     let cancelled = false;
     const cacheKey = cacheKeyOf(artist, track);
+    const reqNorm = normalizeLyricsQuery(artist, track);
+    let bestRank = -1;
+    let gotContent = false;
+    let retryCount = 0;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
+    let fallbackStarted = false;
+
     const apply = (next: LyricsState, cache = true) => {
       if (cancelled) return;
       setData(next);
@@ -110,10 +119,9 @@ export function useLyrics({
 
     const room = roomKey || 'global';
     const socket = io(getSocketUrl(), { transports: ['websocket', 'polling'] });
-    let settled = false;
-    let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
+    const rankOf = (r: { synced: LyricLine[]; plain: string }) => (r.synced.length ? 2 : r.plain ? 1 : 0);
 
-    const request = () => {
+    const request = (forceRefresh = false) => {
       socket.emit('lyrics-request', {
         artist,
         track,
@@ -121,28 +129,65 @@ export function useLyrics({
         room,
         privateKey: room,
         musicKey,
+        ...(forceRefresh ? { forceRefresh: true } : {}),
       });
     };
 
-    const finish = (result: {
-      synced: LyricLine[];
-      plain: string;
-      durationMs?: number;
-      source?: LyricsProvider;
-      instrumental?: boolean;
-    }) => {
-      settled = true;
+    const cancelTimers = () => {
       if (fallbackTimer) {
         clearTimeout(fallbackTimer);
         fallbackTimer = null;
       }
-      const status: LyricsStatus = result.synced.length
-        ? 'synced'
-        : result.plain
-          ? 'plain'
-          : result.instrumental
-            ? 'none'
-            : 'none';
+      if (retryTimer) {
+        clearTimeout(retryTimer);
+        retryTimer = null;
+      }
+    };
+
+    // Hasil kosong bisa berasal dari gangguan sesaat (timeout/5xx) atau cache
+    // miss. Coba lagi dengan forceRefresh supaya lirik yang sebenarnya ada
+    // tidak terkunci "tidak terdeteksi" sampai reload.
+    const scheduleRetry = () => {
+      if (cancelled || retryTimer || gotContent) return;
+      const delays = [2500, 6000, 15000];
+      if (retryCount >= delays.length) return;
+      const delay = delays[retryCount++];
+      retryTimer = setTimeout(() => {
+        retryTimer = null;
+        if (cancelled || gotContent) return;
+        request(true);
+      }, delay);
+    };
+
+    const finish = (
+      result: {
+        synced: LyricLine[];
+        plain: string;
+        durationMs?: number;
+        source?: LyricsProvider;
+        instrumental?: boolean;
+        unavailable?: boolean;
+      },
+      opts: { cache?: boolean } = {},
+    ) => {
+      if (cancelled) return;
+      const rank = rankOf(result);
+      // Balasan kosong yang datang belakangan (mis. fallback browser lambat)
+      // tidak boleh menghapus lirik yang sudah ditemukan; hasil yang lebih
+      // lengkap (plain -> synced) tetap boleh menimpa.
+      if (rank < bestRank) return;
+      bestRank = rank;
+      const status: LyricsStatus = rank === 2 ? 'synced' : rank === 1 ? 'plain' : 'none';
+      const hasContent = rank > 0;
+      if (hasContent) {
+        gotContent = true;
+        if (retryTimer) {
+          clearTimeout(retryTimer);
+          retryTimer = null;
+        }
+      }
+      // Gangguan sementara jangan disimpan lama di cache modul.
+      const cache = opts.cache !== false && (hasContent || !result.unavailable);
       apply({
         key: queryKey,
         lyrics: result.synced,
@@ -150,7 +195,25 @@ export function useLyrics({
         status,
         durationMs: result.durationMs || 0,
         source: result.source || 'none',
-      });
+      }, cache);
+      if (!hasContent) scheduleRetry();
+    };
+
+    const matchesPayload = (payload: any): boolean => {
+      if (musicKey && String(payload.musicKey || '') === musicKey) return true;
+      const payloadTrack = String(payload.track || '');
+      const payloadArtist = String(payload.artist || '');
+      const byNames =
+        looseMatch(payloadTrack, track) &&
+        (!artist || !payloadArtist || looseMatch(payloadArtist, artist));
+      if (byNames) return true;
+      // Nama dari backend sudah dinormalisasi; bandingkan versi normalisasi
+      // agar judul dengan suffix/artis "feat." tetap cocok.
+      const payNorm = normalizeLyricsQuery(payloadArtist, payloadTrack);
+      return (
+        looseMatch(payNorm.track, reqNorm.track) &&
+        (!reqNorm.artist || !payNorm.artist || looseMatch(payNorm.artist, reqNorm.artist))
+      );
     };
 
     socket.on('connect', () => {
@@ -159,34 +222,31 @@ export function useLyrics({
     });
     socket.on('lyrics-update', (payload: any) => {
       if (cancelled || !payload) return;
-      const payloadTrack = String(payload.track || '');
-      const payloadArtist = String(payload.artist || '');
-      const byMusicKey = Boolean(musicKey) && String(payload.musicKey || '') === musicKey;
-      const byNames = looseMatch(payloadTrack, track) && (!artist || !payloadArtist || looseMatch(payloadArtist, artist));
-      if (!byMusicKey && !byNames) return;
+      if (!matchesPayload(payload)) return;
       finish(payload);
     });
 
-    // Backend tidak merespons (mati / belum siap) -> fallback langsung ke
-    // provider dari browser seperti perilaku lama.
+    // Backend tidak merespons (mati / lambat) -> fallback langsung ke
+    // provider dari browser seperti perilaku lama. Balasan backend yang
+    // datang belakangan tetap diterima dan bisa menggantikan hasil fallback.
     const runFallback = () => {
-      if (cancelled || settled) return;
-      settled = true;
+      if (cancelled || fallbackStarted) return;
+      fallbackStarted = true;
       if (fallbackTimer) {
         clearTimeout(fallbackTimer);
         fallbackTimer = null;
       }
       fetchLyrics(artist, track)
         .then((result) => {
-          if (!cancelled) finish(result);
+          if (cancelled) return;
+          const rank = rankOf(result);
+          finish({ ...result }, { cache: rank > 0 });
         })
         .catch(() => {
-          if (!cancelled) {
-            apply({ key: queryKey, lyrics: [], plainLyrics: '', status: 'error', durationMs: 0, source: 'none' });
-          }
+          if (!cancelled) scheduleRetry();
         });
     };
-    fallbackTimer = setTimeout(runFallback, 4000);
+    fallbackTimer = setTimeout(runFallback, 6500);
     socket.on('connect_error', runFallback);
 
     if (socket.connected) {
@@ -196,7 +256,7 @@ export function useLyrics({
 
     return () => {
       cancelled = true;
-      if (fallbackTimer) clearTimeout(fallbackTimer);
+      cancelTimers();
       socket.disconnect();
     };
     // durationMs sengaja dibaca lewat ref (berubah tiap detik) agar tidak

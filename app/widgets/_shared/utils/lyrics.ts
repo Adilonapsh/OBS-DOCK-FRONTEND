@@ -637,11 +637,11 @@ export async function fetchLyrics(artist: string, track: string): Promise<Lyrics
 
   lyricsCache.set(cacheKey, promise);
   promise.catch(() => lyricsCache.delete(cacheKey));
-  // Hasil kosong di-cache singkat supaya lagu yang baru ditambah liriknya
-  // bisa dicoba lagi tanpa menunggu selamanya.
+  // Hasil kosong hanya di-cache sebentar supaya lagu yang provider-nya
+  // sempat gangguan tidak terkunci "tanpa lirik" selama 10 menit.
   promise.then((result) => {
     if (!result.synced.length && !result.plain) {
-      setTimeout(() => lyricsCache.delete(cacheKey), 10 * 60 * 1000);
+      setTimeout(() => lyricsCache.delete(cacheKey), 60 * 1000);
     }
   }).catch(() => {});
   return promise;

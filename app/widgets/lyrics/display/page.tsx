@@ -216,6 +216,7 @@ function LyricsDisplayInner() {
   const [songArtist, setSongArtist] = useState('');
   const [demoLyrics, setDemoLyrics] = useState<LyricLine[]>([]);
   const [musicConnected, setMusicConnected] = useState(false);
+  const [musicKey, setMusicKey] = useState('');
 
   const currentSongKeyRef = useRef<string>('');
   const musicSongKeyRef = useRef<string>('');
@@ -258,6 +259,7 @@ function LyricsDisplayInner() {
     offsetMs: lyricsOffsetMs,
     autoSync: lyricsAutoSync,
     roomKey: musicRoomKey || 'global',
+    musicKey,
   });
   const demoActiveIndex = findActiveLyricIndex(demoLyrics, currentPos);
   const shownLyrics = demoLyrics.length ? demoLyrics : lyrics;
@@ -419,6 +421,7 @@ function LyricsDisplayInner() {
         setArtist('');
         setSongTitle('');
         setSongArtist('');
+        setMusicKey('');
         setTimeline(null);
         setCurrentPos(0);
         setPlaybackStatus(PlaybackStatus.STOPPED);
@@ -438,6 +441,7 @@ function LyricsDisplayInner() {
         setArtist(swapArtistTrack ? displayTrack : displayArtist);
         setSongTitle(displayTrack);
         setSongArtist(displayArtist);
+        setMusicKey(newKey);
         setArt(newArt);
         setBgArt(newArt);
         getVibrantPalette(newArt).then((pal) => { if (!cancelled) setPalette(pal); });
