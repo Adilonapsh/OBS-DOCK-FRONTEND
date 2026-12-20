@@ -1,12 +1,12 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
-import { Play, Pause, SkipForward, SkipBack, Trash2, Plus, Music, GripVertical, ChevronUp, ChevronDown, Heart, ExternalLink, Loader2, Ban, Search, X, History } from 'lucide-react';
+import { Play, Pause, SkipForward, SkipBack, Trash2, Plus, Music, GripVertical, ChevronUp, ChevronDown, Heart, ExternalLink, Loader2, Ban, Search, X, History, Link2 } from 'lucide-react';
 import { getSocketUrl } from '../../widgets/_shared/utils/socket';
 import { useLikedSongs } from '@/app/hooks/useLikedSongs';
 import { useSongBlacklist } from '@/app/hooks/useSongBlacklist';
 import { useSongHistory } from '@/app/hooks/useSongHistory';
-import { parseYouTubeVideoId, type LikedSong } from '@/app/lib/likedSongs';
+import { parseYouTubeVideoId, isAudioUrl, type LikedSong } from '@/app/lib/likedSongs';
 import { cleanText } from '../../widgets/_shared/utils/text';
 import DockLyricsCard from './DockLyricsCard';
 
@@ -39,22 +39,34 @@ function fmtTime(sec: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
+// Deteksi apakah isi input adalah URL (YouTube / file audio / link langsung)
+// sehingga bisa langsung masuk queue tanpa lewat pencarian YouTube.
+function isDirectMediaUrl(raw: string): boolean {
+  const s = String(raw || '').trim();
+  if (!s || /\s/.test(s)) return false;
+  if (parseYouTubeVideoId(s) || isAudioUrl(s)) return true;
+  if (/^https?:\/\//i.test(s)) return true;
+  if (/^(www\.|m\.|music\.|youtu\.be\/|youtube\.com\/|youtube-nocookie\.com\/)/i.test(s)) return true;
+  return /^[\w-]+(\.[\w-]+)+\//.test(s);
+}
+
 export default function MusicControl({
   getRoom,
 }: {
   getRoom: () => string;
 }) {
   const [song, setSong] = useState<SongState | null>(null);
-  const [addUrl, setAddUrl] = useState('');
-  // Search lagu via backend (YouTube Data API resmi, fallback scrape bila key/quota habis).
-  const [searchQuery, setSearchQuery] = useState('');
+  // Satu input gabungan: URL langsung ditambahkan ke queue, teks judul/artis
+  // dipakai untuk mencari lagu di YouTube / YouTube Music.
+  const [query, setQuery] = useState('');
+  const queryRef = useRef('');
   const [searchResults, setSearchResults] = useState<Array<{ videoId: string; title: string; channel: string; thumbnail: string; url: string; artist?: string; album?: string; durationMs?: number }>>([]);
   const [searchSource, setSearchSource] = useState('');
   const [searchWarning, setSearchWarning] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const lastSearchedRef = useRef('');
   const SEARCH_DEBOUNCE_MS = 600;
+  const directUrl = isDirectMediaUrl(query);
   // Filter daftar Liked Songs (judul / channel / catatan).
   const [likedQuery, setLikedQuery] = useState('');
   // Filter riwayat lagu yang sudah diputar.
@@ -131,10 +143,11 @@ export default function MusicControl({
     };
     s.on('song-update', onUpdate);
     const onSearchResult = (res: { q?: string; results?: Array<{ videoId: string; title: string; channel: string; thumbnail: string; url: string; artist?: string; album?: string; durationMs?: number }>; source?: string; warning?: string }) => {
+      const q = String(res?.q || '').trim();
+      // Abaikan hasil pencarian lama bila isi input sudah berubah (mis. user
+      // sudah mengganti teks dengan URL yang langsung ditambahkan).
+      if (q && q !== queryRef.current.trim()) return;
       setSearching(false);
-      if (res?.q) {
-        lastSearchedRef.current = String(res.q).trim();
-      }
       setSearchResults(Array.isArray(res?.results) ? res.results : []);
       setSearchSource(String(res?.source || ''));
       setSearchWarning(typeof res?.warning === 'string' ? res.warning : null);
@@ -201,8 +214,8 @@ export default function MusicControl({
   };
 
   const handleAdd = () => {
-    const url = addUrl.trim();
-    if (!url) return;
+    const url = queryRef.current.trim();
+    if (!url || !isDirectMediaUrl(url)) return;
     const s = getSocket();
     if (!s) return;
     let who = 'dock';
@@ -211,8 +224,18 @@ export default function MusicControl({
       const email = raw ? JSON.parse(raw).email : '';
       if (email) who = String(email).split('@')[0];
     } catch {}
-    s.emit('song-add', { privateKey: getRoom(), url, requestedBy: who });
-    setAddUrl('');
+    // URL langsung masuk queue tanpa lewat pencarian YouTube.
+    s.emit('song-add', { privateKey: getRoom(), url, requestedBy: who, platform: 'dock' });
+    if (searchTimer.current) {
+      clearTimeout(searchTimer.current);
+      searchTimer.current = null;
+    }
+    queryRef.current = '';
+    setQuery('');
+    setSearchResults([]);
+    setSearchSource('');
+    setSearchWarning(null);
+    setSearching(false);
   };
 
   const dockWho = () => {
@@ -224,30 +247,49 @@ export default function MusicControl({
     return 'dock';
   };
 
-  // Search debounce 500ms ke backend (katalog YouTube Music, fallback YouTube).
-  const handleSearchChange = (v: string) => {
-    const next = v;
-    setSearchQuery(next);
-    if (searchTimer.current) clearTimeout(searchTimer.current);
-    const cleaned = next.trim();
-    if (!cleaned) {
-      lastSearchedRef.current = '';
+  // Input gabungan: URL langsung ditambahkan (tanpa search), teks judul/artis
+  // dicari dengan debounce 600ms ke backend (YouTube Music, fallback YouTube).
+  const handleQueryChange = (v: string) => {
+    queryRef.current = v;
+    setQuery(v);
+    if (searchTimer.current) {
+      clearTimeout(searchTimer.current);
+      searchTimer.current = null;
+    }
+    const cleaned = v.trim();
+    if (!cleaned || isDirectMediaUrl(cleaned)) {
       setSearchResults([]);
+      setSearchSource('');
       setSearchWarning(null);
       setSearching(false);
       return;
     }
-    if (cleaned === lastSearchedRef.current) {
-      setSearching(true);
-      return;
-    }
     setSearching(true);
     searchTimer.current = setTimeout(() => {
-      const q = cleaned;
-      if (!q || q === lastSearchedRef.current) return;
-      lastSearchedRef.current = q;
-      getSocket()?.emit('song-search', { q, maxResults: 6 });
+      searchTimer.current = null;
+      const currentQuery = queryRef.current.trim();
+      // Pastikan input masih berupa teks yang sama (belum berubah jadi URL/kosong).
+      if (!currentQuery || currentQuery !== cleaned || isDirectMediaUrl(currentQuery)) return;
+      const s = getSocket();
+      if (!s) {
+        setSearching(false);
+        return;
+      }
+      s.emit('song-search', { q: currentQuery, maxResults: 6 });
     }, SEARCH_DEBOUNCE_MS);
+  };
+
+  const handleSearchSubmit = () => {
+    const cleaned = queryRef.current.trim();
+    if (!cleaned || isDirectMediaUrl(cleaned)) return;
+    if (searchTimer.current) {
+      clearTimeout(searchTimer.current);
+      searchTimer.current = null;
+    }
+    const s = getSocket();
+    if (!s) return;
+    setSearching(true);
+    s.emit('song-search', { q: cleaned, maxResults: 6 });
   };
 
   const handlePickResult = (r: { videoId: string; title: string; channel: string; thumbnail: string; url: string; durationMs?: number }) => {
@@ -443,32 +485,64 @@ export default function MusicControl({
             </div>
           </div>
         </div>
-        {/* tambah manual */}
-        <div className="flex gap-2">
-          <input
-            value={addUrl}
-            onChange={(e) => setAddUrl(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && handleAdd()}
-            placeholder={`Paste URL YouTube / MP3… (atau ${cmd} di chat)`}
-            className="flex-1 h-9 bg-white/5 border border-white/10 rounded-xl px-3 text-[11px] text-white placeholder:text-gray-600 focus:outline-none focus:border-white/20"
-          />
-          <button onClick={handleAdd} className="shrink-0 w-9 h-9 grid place-items-center rounded-xl btn-primary " title="Tambah ke queue">
-            <Plus className="w-4 h-4" />
-          </button>
-        </div>
-        {/* pencarian lagu resmi via katalog YouTube Music (backend) */}
+        {/* Satu input: URL langsung masuk queue, judul/artis dicari di YouTube */}
         <div className="space-y-1.5">
           <div className="flex gap-2">
-            <input
-              value={searchQuery}
-              onChange={(e) => handleSearchChange(e.target.value)}
-              placeholder="Cari lagu di YouTube Music… (katalog resmi)"
-              className="flex-1 h-9 bg-white/5 border border-white/10 rounded-xl px-3 text-[11px] text-white placeholder:text-gray-600 focus:outline-none focus:border-white/20"
-            />
-            <span className="shrink-0 h-9 px-2 grid place-items-center rounded-xl bg-white/5 border border-white/10 text-[9px] font-black uppercase text-gray-400">
-              {searching ? '…' : searchSource === 'youtube-music' ? 'YTM' : searchSource === 'youtube-api' ? 'API' : searchSource === 'scrape' ? 'Cad.' : 'YT'}
-            </span>
+            <div className="relative flex-1 min-w-0">
+              {directUrl ? (
+                <Link2 className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3 h-3 text-emerald-400 pointer-events-none" />
+              ) : (
+                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3 h-3 text-gray-500 pointer-events-none" />
+              )}
+              <input
+                value={query}
+                onChange={(e) => handleQueryChange(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter') return;
+                  e.preventDefault();
+                  if (directUrl) handleAdd();
+                  else handleSearchSubmit();
+                }}
+                placeholder="Paste URL YouTube / MP3, atau ketik judul / artis…"
+                className={`w-full h-9 bg-white/5 border rounded-xl pl-8 pr-3 text-[11px] text-white placeholder:text-gray-600 focus:outline-none ${
+                  directUrl
+                    ? 'border-emerald-400/40 focus:border-emerald-400/70'
+                    : 'border-white/10 focus:border-white/20'
+                }`}
+                aria-label="URL lagu atau judul/artis untuk dicari di YouTube"
+              />
+            </div>
+            {directUrl ? (
+              <button
+                type="button"
+                onClick={handleAdd}
+                className="shrink-0 h-9 px-2.5 flex items-center gap-1 rounded-xl btn-primary text-[9px] font-black uppercase"
+                title="URL terdeteksi — langsung tambahkan ke queue tanpa pencarian"
+              >
+                <Plus className="w-4 h-4" /> Tambah
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleSearchSubmit}
+                disabled={!query.trim() || searching}
+                className="shrink-0 h-9 px-2.5 flex items-center gap-1 rounded-xl bg-white/5 border border-white/10 text-[9px] font-black uppercase text-gray-300 hover:text-white hover:bg-white/10 disabled:opacity-40"
+                title="Cari lagu di YouTube / YouTube Music"
+              >
+                {searching ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />}
+                Cari
+              </button>
+            )}
           </div>
+          {directUrl ? (
+            <div className="text-[9px] font-bold text-emerald-300/80 px-1">
+              URL terdeteksi — Enter / Tambah langsung masuk queue tanpa dicari.
+            </div>
+          ) : (
+            <div className="text-[8px] text-gray-600 px-1">
+              Judul / artis otomatis dicari di YouTube Music • URL langsung ditambahkan • atau {cmd} di chat
+            </div>
+          )}
           {searching && (
             <div className="flex items-center gap-2 rounded-xl border border-emerald-400/25 bg-emerald-500/5 px-2.5 py-1.5">
               <div className="flex gap-1">
@@ -481,6 +555,14 @@ export default function MusicControl({
           )}
           {searchWarning && (
             <div className="text-[9px] font-bold text-yellow-300/90">{searchWarning}</div>
+          )}
+          {!searching && searchSource && searchResults.length > 0 && (
+            <div className="flex items-center justify-between text-[8px] font-black uppercase tracking-wider text-gray-500 px-1">
+              <span>Hasil pencarian</span>
+              <span className="font-mono">
+                {searchSource === 'youtube-music' ? 'YouTube Music' : searchSource === 'youtube-api' ? 'YouTube API' : searchSource === 'scrape' ? 'Cadangan' : 'YouTube'}
+              </span>
+            </div>
           )}
           {searchResults.length > 0 && (
             <div className="space-y-1 max-h-[180px] overflow-y-auto custom-scrollbar">
