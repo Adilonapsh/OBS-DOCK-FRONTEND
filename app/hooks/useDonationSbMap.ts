@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { createClient } from '@/utils/supabase/client';
 import { sanitizeParams } from './sbArgs';
 import { readActivePrivateKey } from './privateKey';
+import { pushSbMapToBackend, useSbMapBackendSync } from './useSbMapBackendSync';
 
 // Event donasi (Saweria/TipTap/Trakteer/dll) yang bisa memicu DoAction di Streamer.bot.
 // Dieksekusi di dock saat event socket 'donation' masuk dari backend.
@@ -74,6 +75,15 @@ export function useDonationSbMap() {
   const [userId, setUserId] = useState<string | null>(null);
   const loadedFromDb = useRef(false);
 
+  // Sinkron live dengan backend (per room): perubahan mapping di /integrations
+  // langsung diterima dock tanpa refresh, walau beda profil browser (OBS).
+  useSbMapBackendSync('donation', (raw) => {
+    const clean = sanitize(raw);
+    loadedFromDb.current = true;
+    saveCache(clean);
+    setMapState(clean);
+  });
+
   useEffect(() => {
     let cancelled = false;
     supabase.auth.getUser().then(async ({ data }) => {
@@ -129,6 +139,7 @@ export function useDonationSbMap() {
   const persist = useCallback(
     (next: DonationSbMap, uid: string | null) => {
       saveCache(next);
+      pushSbMapToBackend('donation', next);
       if (uid) {
         supabase
           .from('integration_settings')

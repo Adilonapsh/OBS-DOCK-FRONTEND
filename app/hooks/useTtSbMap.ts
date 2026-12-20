@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { createClient } from '@/utils/supabase/client';
 import { sanitizeParams } from './sbArgs';
 import { readActivePrivateKey } from './privateKey';
+import { pushSbMapToBackend, useSbMapBackendSync } from './useSbMapBackendSync';
 
 export type TtSbEventKey = 'chat' | 'gift' | 'like' | 'follow' | 'member';
 export type TtSbEntry = { enabled: boolean; action: string; params: Record<string, string> };
@@ -80,6 +81,15 @@ export function useTtSbMap() {
   const [userId, setUserId] = useState<string | null>(null);
   const loadedFromDb = useRef(false);
 
+  // Sinkron live dengan backend (per room) agar dock langsung memakai mapping
+  // terbaru tanpa refresh, termasuk bila beda profil browser (OBS).
+  useSbMapBackendSync('tiktok', (raw) => {
+    const clean = sanitize(raw);
+    loadedFromDb.current = true;
+    saveCache(clean);
+    setMapState(clean);
+  });
+
   // Muat dari database sekali saat tahu user
   useEffect(() => {
     let cancelled = false;
@@ -137,6 +147,7 @@ export function useTtSbMap() {
   const persist = useCallback(
     (next: TtSbMap, uid: string | null) => {
       saveCache(next);
+      pushSbMapToBackend('tiktok', next);
       if (uid) {
         supabase
           .from('integration_settings')

@@ -703,6 +703,9 @@ export default function IntegrationsPage() {
                       <Play className="w-3 h-3" /> Tes semua yg aktif
                     </button>
                   </div>
+                  <p className="text-[10px] text-gray-500 leading-relaxed">
+                    Aksi donasi dijalankan oleh <b className="text-gray-300">Dock</b> yang terhubung ke Streamer.bot. Perubahan mapping di sini langsung dikirim live ke Dock tanpa perlu refresh; kalau Streamer.bot sedang belum tersambung, aksi donasi ditahan sebentar lalu dikirim otomatis begitu tersambung.
+                  </p>
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
                     {donationItems.filter((i) => filteredKeys.has(i.key)).map((i) => {
                       const key = i.key.replace("dn:", "") as DonationSbEventKey;

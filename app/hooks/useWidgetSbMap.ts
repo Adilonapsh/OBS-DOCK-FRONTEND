@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { createClient } from '@/utils/supabase/client';
 import { sanitizeParams } from './sbArgs';
 import { readActivePrivateKey } from './privateKey';
+import { pushSbMapToBackend, useSbMapBackendSync } from './useSbMapBackendSync';
 
 // Event per widget yang bisa memicu DoAction di Streamer.bot.
 // Hanya widget dengan event server (poll/task/timer/music/pinned).
@@ -181,6 +182,15 @@ export function useWidgetSbMap() {
   const [userId, setUserId] = useState<string | null>(null);
   const loadedFromDb = useRef(false);
 
+  // Sinkron live dengan backend (per room) agar dock langsung memakai mapping
+  // terbaru tanpa refresh, termasuk bila beda profil browser (OBS).
+  useSbMapBackendSync('widget', (raw) => {
+    const clean = sanitize(raw);
+    loadedFromDb.current = true;
+    saveCache(clean);
+    setMapState(clean);
+  });
+
   useEffect(() => {
     let cancelled = false;
     supabase.auth.getUser().then(async ({ data }) => {
@@ -236,6 +246,7 @@ export function useWidgetSbMap() {
   const persist = useCallback(
     (next: WidgetSbMap, uid: string | null) => {
       saveCache(next);
+      pushSbMapToBackend('widget', next);
       if (uid) {
         supabase
           .from('integration_settings')

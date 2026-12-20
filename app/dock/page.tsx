@@ -952,6 +952,10 @@ export default function Home() {
     // Throttle toast saat mapping aktif tapi Streamer.bot tidak terhubung, supaya
     // kegagalan tidak lagi diam-diam (mis. pin chat tidak mentrigger action).
     const sbOfflineWarnAtRef = useRef(0);
+    // Aksi donasi yang tertahan karena Streamer.bot sedang belum tersambung:
+    // dikirim otomatis begitu koneksi Streamer.bot di dock terbuka.
+    const sbDonationOfflineWarnAtRef = useRef(0);
+    const sbPendingDonationActionsRef = useRef<Array<{ action: string; args: Record<string, unknown>; at: number }>>([]);
 
     // Helper Widget → SB: cek enabled + kirim DoAction. Key sesuai useWidgetSbMap.
     // Params custom (template {variabel}) di-resolve dari args aktual lalu digabung.
@@ -982,11 +986,25 @@ export default function Home() {
     };
 
     // Helper Donasi → SB: sama, resolve params custom dari base args aktual.
+    // Bila Streamer.bot belum tersambung, aksi ditahan sebentar lalu dikirim
+    // otomatis saat koneksi Streamer.bot di dock terbuka (tidak hilang diam-diam).
     const fireDonationSb = (key: DonationSbEventKey, base: Record<string, unknown>) => {
         try {
             const entry = donationSbMapRef.current?.[key];
-            if (!entry?.enabled) return false;
-            return fireSbAction(entry.action, resolveSbArgs(base, (entry as { params?: Record<string, string> }).params));
+            if (!entry?.enabled || !entry.action.trim()) return false;
+            const args = resolveSbArgs(base, (entry as { params?: Record<string, string> }).params);
+            if (fireSbAction(entry.action, args)) return true;
+            const now = Date.now();
+            const pending = sbPendingDonationActionsRef.current
+                .filter((p) => now - p.at < 60000)
+                .slice(-19);
+            pending.push({ action: entry.action.trim(), args, at: now });
+            sbPendingDonationActionsRef.current = pending;
+            if (now - sbDonationOfflineWarnAtRef.current > 5000) {
+                sbDonationOfflineWarnAtRef.current = now;
+                gooeyToast.warning("Streamer.bot belum terhubung di dock ini - aksi donasi ditahan dan dikirim setelah tersambung.");
+            }
+            return false;
         } catch { return false; }
     };
 
@@ -1487,11 +1505,15 @@ export default function Home() {
                 const currency = String(d?.currency || 'IDR');
                 const formatted = String(d?.amountFormatted || `${currency === 'IDR' ? 'Rp' : currency} ${amount.toLocaleString('id-ID')}`);
                 const txId = String(d?.transactionId ?? d?.id ?? '');
+                // Trigger Streamer.bot dijalankan lebih dulu dan terpisah dari log
+                // UI, supaya kegagalan tampilan dock tidak pernah membatalkan aksi SB.
+                try {
+                    fireDonationSb('donation', { type: 'donation', donorName: donor, amount, amountFormatted: formatted, currency, message: msg, platform, transactionId: txId });
+                } catch { }
                 addGiftLog(donor, msg || '', platform, { amount: formatted, giftName: `Donasi ${platform} ${formatted}`, avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(donor)}` });
                 // Repeat webhook hanya untuk view/alert; statistik sesi tetap 1x.
                 if (d?.repeat !== true) bumpSessionStat('gifts', 1);
                 addSystemLog(`💰 [DONASI ${platform.toUpperCase()}] ${donor}: ${formatted} ${msg}`, 'success');
-                fireDonationSb('donation', { type: 'donation', donorName: donor, amount, amountFormatted: formatted, currency, message: msg, platform, transactionId: txId });
                 // PREPARED HOOKS (aktifkan nanti sesuai config donasi):
                 // - Timer: handleTimerAdd(Math.floor(amount/10000)*60)
                 // - Song priority: jika d.mediaShareUrl -> addSong dengan prioritas
@@ -3684,6 +3706,23 @@ export default function Home() {
             try {
                 socket.send(JSON.stringify({ request: "GetBroadcaster", id: "dock-broadcaster" }));
                 socket.send(JSON.stringify({ request: "GetActiveViewers", id: "dock-viewers" }));
+            } catch { }
+            // Kirim aksi donasi yang sempat tertahan saat Streamer.bot belum tersambung.
+            try {
+                const now = Date.now();
+                const pending = sbPendingDonationActionsRef.current.filter((p) => now - p.at < 60000);
+                sbPendingDonationActionsRef.current = [];
+                for (const p of pending) {
+                    socket.send(JSON.stringify({
+                        request: "DoAction",
+                        action: { name: p.action },
+                        args: p.args,
+                        id: `ttp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                    }));
+                }
+                if (pending.length > 0) {
+                    gooeyToast.success(`${pending.length} aksi donasi Streamer.bot dikirim setelah tersambung.`);
+                }
             } catch { }
         };
 
