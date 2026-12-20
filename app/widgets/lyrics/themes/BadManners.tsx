@@ -286,28 +286,11 @@ function computeWordTokens(
   return raw.map((text, i) => ({ text, timeMs: Math.round(start + i * step) }));
 }
 
-function findLineIndexAt(lines: LyricLine[], pos: number): number {
-  let lo = 0;
-  let hi = lines.length - 1;
-  let answer = -1;
-  while (lo <= hi) {
-    const mid = (lo + hi) >> 1;
-    if (lines[mid].timeMs <= pos) {
-      answer = mid;
-      lo = mid + 1;
-    } else {
-      hi = mid - 1;
-    }
-  }
-  return answer;
-}
-
 type StageProps = {
   words: WordTok[];
   activeIdx: number;
   currentPos: number;
   speed: number;
-  revealLeadMs: number;
   accent: string;
   ink: string;
   decor: boolean;
@@ -324,7 +307,6 @@ function Stage({
   activeIdx,
   currentPos,
   speed,
-  revealLeadMs,
   accent,
   ink,
   decor,
@@ -366,19 +348,12 @@ function Stage({
     />
   );
 
-  // Waktu mulai animasi masuk tiap kata: dimajukan `revealLeadMs` sebelum
-  // timestamp kata supaya kata sudah mendarat & terbaca tepat saat
-  // dinyanyikan. Tidak pernah mulai sebelum timestamp kata sebelumnya supaya
-  // urutan reveal tetap sesuai urutan lirik.
-  const revealStarts: (number | null)[] = words.map((w, i) => {
-    if (w.timeMs == null) return null;
-    let start = w.timeMs - revealLeadMs;
-    const prevT = i > 0 ? words[i - 1].timeMs : null;
-    if (prevT != null && start < prevT) start = prevT;
-    return start;
-  });
+  // Waktu mulai animasi masuk tiap kata = timestamp kata itu sendiri.
+  // Tidak ada lead negatif: kata/baris tidak boleh muncul sebelum vokal
+  // dimulai (penyebab lirik terasa "mulai duluan" di Music Request).
+  const revealStarts: (number | null)[] = words.map((w) => w.timeMs ?? null);
 
-  // Baris belum mulai dinyanyikan (posisi lagu masih sebelum animasi kata
+  // Baris belum mulai dinyanyikan (posisi lagu masih sebelum timestamp kata
   // pertama): tampilkan seluruh kata redup sebagai pratinjau, bukan kosong.
   const firstRevealStart = revealStarts.reduce<number | null>(
     (acc, v) => (v == null ? acc : acc == null ? v : Math.min(acc, v)),
@@ -483,21 +458,10 @@ export default function BadMannersTheme({
 
   const speed = clampNumber((Number(badSpeed) || 100) / 100, 0.6, 1.6);
 
-  // Animasi masuk kata (slide/tilt) berdurasi 0.56s/speed. Kata mulai
-  // dianimasikan `revealLeadMs` sebelum timestamp-nya supaya sudah mendarat &
-  // terbaca tepat saat dinyanyikan (sebelumnya mulai tepat di timestamp, jadi
-  // terasa telat selama durasi animasi).
-  const revealLeadMs = clampNumber(Math.round((0.56 / speed) * 1000), 220, 720);
-  // Bait berikutnya boleh tampil lebih awal agar kata pertamanya juga punya
-  // waktu masuk penuh. syncPos dari halaman display sudah +110ms saat PLAYING
-  // (LYRICS_LEAD_MS), jadi sisanya dikurangi 110ms.
-  const lineLookaheadMs = Math.max(0, revealLeadMs - 110);
-
-  let lineIndex = lyrics.length ? activeIndex : -1;
-  if (lyrics.length) {
-    const ahead = findLineIndexAt(lyrics, currentPos + lineLookaheadMs);
-    if (ahead > lineIndex) lineIndex = ahead;
-  }
+  // Baris aktif mengikuti timestamp lirik persis (tanpa lookahead). Baris
+  // berikutnya baru tampil saat timestamp-nya tercapai, bukan sebelumnya.
+  // `speed` hanya memengaruhi durasi animasi, bukan waktu mulai.
+  const lineIndex = lyrics.length ? activeIndex : -1;
   const safeActive = lyrics.length
     ? clampNumber(lineIndex < 0 ? 0 : lineIndex, 0, lyrics.length - 1)
     : -1;
@@ -682,7 +646,7 @@ export default function BadMannersTheme({
       if (retryB) window.clearTimeout(retryB);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [started, activeText, safeActive, baseSize, badBackdrop, decor, uppercase, fg, accent, nextText, showNext, justify, speed, revealLeadMs]);
+  }, [started, activeText, safeActive, baseSize, badBackdrop, decor, uppercase, fg, accent, nextText, showNext, justify, speed]);
 
   if (!started || !activeText || !words.length) return null;
 
@@ -753,7 +717,6 @@ export default function BadMannersTheme({
             activeIdx={activeWordIdx}
             currentPos={currentPos}
             speed={speed}
-            revealLeadMs={revealLeadMs}
             accent={accent}
             ink={ink}
             decor={decor}

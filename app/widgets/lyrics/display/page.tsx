@@ -242,7 +242,44 @@ function LyricsDisplayInner() {
   // (mis. setelah Music Request sempat pause/stop lalu SMTC mengambil alih).
   const playbackStatusRef = useRef(playbackStatus);
   playbackStatusRef.current = playbackStatus;
+  // true = overlay sedang ditampilkan (termasuk saat animasi muncul).
+  // Dipakai loop SMTC untuk memulihkan tampilan setelah target sempat hilang.
+  const shownRef = useRef(true);
+  // true = overlay_disembunyikan oleh timer autoHide (bukan karena lagu
+  // berhenti / target hilang). Selama true, loop SMTC tidak boleh memaksa
+  // tampil lagi (autoHide akan direset saat lagu/status berganti).
+  const autoHiddenRef = useRef(false);
+  // true selama SMTC punya sesi yang sedang diputar (atau pause yang boleh
+  // ditampilkan). Dipakai mode auto saat Music Request selesai untuk tahu
+  // apakah harus memulihkan tampilan SMTC atau mengosongkan overlay.
+  const smtcActiveRef = useRef(false);
+  // Metadata SMTC terakhir agar mode auto bisa langsung kembali ke lagu SMTC
+  // begitu lagu Music Request selesai (tanpa menunggu poll 1 detik).
+  const smtcSnapshotRef = useRef<{
+    key: string;
+    at: number;
+    displayTrack: string;
+    displayArtist: string;
+    songTitle: string;
+    songArtist: string;
+    art: string;
+    palette: AccentPalette;
+    playbackStatus: number;
+    isPaused: boolean;
+    timeline: {
+      Position: number;
+      EndTime: number;
+      LastUpdatedTime: string;
+      Running?: boolean;
+    } | null;
+    currentPos: number;
+  } | null>(null);
   const hideTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Timer fade-out 500ms dari setVisibility(false). Ikut dibatalkan saat
+  // overlay langsung ditampilkan lagi agar tidak ada timer lama yang
+  // menyembunyikan lirik beberapa saat kemudian (mis. Music Request mengambil
+  // alih dari SMTC di mode auto).
+  const hideAnimTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Posisi terakhir yang ditampilkan (ms) + nomor urut seek yang sudah diikuti
   // overlay ini, untuk membedakan lompatan yang disengaja (seek/ganti lagu)
   // dari koreksi kecil posisi antar-laporan reporter.
@@ -251,17 +288,26 @@ function LyricsDisplayInner() {
   // Demo/simulate punya loop progres sendiri - tick effect di bawah wajib skip saat demo aktif,
   // kalau tidak currentPos ditulis 2 interval bergantian (monotonik vs sawtooth) = glitch highlight.
 
-  const setVisibility = (v: boolean) => {
+  const setVisibility = (v: boolean, opts: { autoHide?: boolean } = {}) => {
     if (hideTimeoutRef.current) { clearTimeout(hideTimeoutRef.current); hideTimeoutRef.current = null; }
     if (v) {
+      if (hideAnimTimeoutRef.current) { clearTimeout(hideAnimTimeoutRef.current); hideAnimTimeoutRef.current = null; }
+      autoHiddenRef.current = false;
+      shownRef.current = true;
       setAnimClass(showAnimation);
       setVisible(true);
       if (autoHide) {
-        hideTimeoutRef.current = setTimeout(() => setVisibility(false), displayDuration * 1000);
+        hideTimeoutRef.current = setTimeout(() => setVisibility(false, { autoHide: true }), displayDuration * 1000);
       }
     } else {
+      if (opts.autoHide) autoHiddenRef.current = true;
+      shownRef.current = false;
       setAnimClass(hideAnimation);
-      setTimeout(() => setVisible(false), 500);
+      if (hideAnimTimeoutRef.current) clearTimeout(hideAnimTimeoutRef.current);
+      hideAnimTimeoutRef.current = setTimeout(() => {
+        hideAnimTimeoutRef.current = null;
+        setVisible(false);
+      }, 500);
     }
   };
   // Keep socket callbacks on the latest visibility/settings logic without
@@ -269,11 +315,11 @@ function LyricsDisplayInner() {
   const setVisibilityRef = useRef(setVisibility);
   useEffect(() => { setVisibilityRef.current = setVisibility; });
 
-  // Animasi masuk kata butuh waktu (~0,25 dtk). Lirik jadi mulai ~110ms lebih
-  // awal supaya kata sudah terlihat tepat saat vokal berbunyi - paling terasa
-  // di lagu cepat (BPM tinggi) yang barisnya pendek-pendek.
-  const LYRICS_LEAD_MS = 110;
-  const syncPos = currentPos + (playbackStatus === PlaybackStatus.PLAYING ? LYRICS_LEAD_MS : 0);
+  // Posisi lirik mengikuti posisi audio apa adanya (tanpa lead buatan).
+  // Sebelumnya ada +110ms agar animasi kata "mendarat" tepat waktu, tapi itu
+  // membuat baris/sorotan kata mulai mendahului vokal - terutama di Music
+  // Request. Timestamp lirik sekarang dipakai persis sama dengan posisi audio.
+  const syncPos = playbackStatus === PlaybackStatus.PLAYING ? currentPos : currentPos;
 
   const { lyrics, plainLyrics, activeIndex } = useLyrics({
     track: songTitle,
@@ -299,8 +345,12 @@ function LyricsDisplayInner() {
     demoActiveRef.current = false;
     if (demoTimerRef.current) { clearInterval(demoTimerRef.current); demoTimerRef.current = null; }
   };
-  // pastikan loop demo bersih saat unmount
-  useEffect(() => () => { if (demoTimerRef.current) clearInterval(demoTimerRef.current); }, []);
+  // pastikan loop demo & timer visibility bersih saat unmount
+  useEffect(() => () => {
+    if (demoTimerRef.current) clearInterval(demoTimerRef.current);
+    if (hideTimeoutRef.current) clearTimeout(hideTimeoutRef.current);
+    if (hideAnimTimeoutRef.current) clearTimeout(hideAnimTimeoutRef.current);
+  }, []);
 
   // tick progress (khusus data real - demo/simulate punya loop sendiri, lihat stopDemoLoop)
   useEffect(() => {
@@ -375,13 +425,17 @@ function LyricsDisplayInner() {
 
         if (target) {
           const pInfo = target.playback_info; const mProps = target.media_properties; const tProps = target.timeline_properties;
+          const allowed =
+            pInfo.PlaybackStatus === PlaybackStatus.PLAYING ||
+            (showWhilePaused && pInfo.PlaybackStatus === PlaybackStatus.PAUSED);
+          smtcActiveRef.current = allowed;
           if (pInfo.PlaybackStatus !== playbackStatusRef.current) {
-            if (pInfo.PlaybackStatus === PlaybackStatus.PLAYING || (showWhilePaused && pInfo.PlaybackStatus === PlaybackStatus.PAUSED)) setVisibility(true);
-            else setVisibility(false);
+            if (allowed) setVisibilityRef.current(true);
+            else setVisibilityRef.current(false);
             setPlaybackStatus(pInfo.PlaybackStatus);
             setIsPausedOverlay(pInfo.PlaybackStatus === PlaybackStatus.PAUSED);
           }
-          if (pInfo.PlaybackStatus === PlaybackStatus.PLAYING || (showWhilePaused && pInfo.PlaybackStatus === PlaybackStatus.PAUSED)) {
+          if (allowed) {
             const newKey = `${mProps.Title}-${mProps.Artist}-${mProps.Thumbnail}`;
             if (newKey !== currentSongKeyRef.current) {
               // data real masuk - hentikan loop demo agar tidak rebutan currentPos (glitch)
@@ -389,19 +443,47 @@ function LyricsDisplayInner() {
               const newArt = mProps.Thumbnail || PLACEHOLDER;
               const pal = await getVibrantPalette(newArt);
               if (cancelled) return;
+              // Bisa saja Music Request mengambil alih (mode auto) selama
+              // menunggu palette; jangan timpa state lagu Music.
+              if (smtcSuppressed()) return;
+              const rawTitle = cleanText(mProps.Title || '');
+              const rawArtist = cleanText(mProps.Artist || '');
+              const displayTrack = swapArtistTrack ? rawArtist : rawTitle;
+              const displayArtist = swapArtistTrack ? rawTitle : rawArtist;
               setPalette(pal);
-              setTrack(swapArtistTrack ? cleanText(mProps.Artist || '') : cleanText(mProps.Title || ''));
-              setArtist(swapArtistTrack ? cleanText(mProps.Title || '') : cleanText(mProps.Artist || ''));
-              setSongTitle(cleanText(mProps.Title || ''));
-              setSongArtist(cleanText(mProps.Artist || ''));
+              setTrack(displayTrack);
+              setArtist(displayArtist);
+              setSongTitle(rawTitle);
+              setSongArtist(rawArtist);
               // SMTC mengambil alih: lepas musicKey lama agar broadcast lirik
               // lagu Music sebelumnya tidak ikut cocok dengan lagu SMTC ini.
               setMusicKey('');
               setArt(newArt);
               setBgArt(newArt);
               currentSongKeyRef.current = newKey;
-              setVisibility(true);
-
+              setVisibilityRef.current(true);
+              smtcSnapshotRef.current = {
+                key: newKey,
+                at: Date.now(),
+                displayTrack,
+                displayArtist,
+                songTitle: rawTitle,
+                songArtist: rawArtist,
+                art: newArt,
+                palette: pal,
+                playbackStatus: pInfo.PlaybackStatus,
+                isPaused: pInfo.PlaybackStatus === PlaybackStatus.PAUSED,
+                timeline: tProps || null,
+                currentPos: 0,
+              };
+            }
+            // Target sempat hilang sesaat (bridge belum mengembalikan sesi) lalu
+            // kembali dengan lagu & status yang sama: tampilkan lagi. Jangan
+            // panggil setVisibility(true) tiap poll karena akan mereset timer
+            // autoHide terus-menerus; autoHiddenRef mencegah muncul paksa
+            // setelah autoHide sengaja menyembunyikan overlay.
+            if (!autoHiddenRef.current && !shownRef.current) {
+              setVisibilityRef.current(true);
             }
           }
           if (tProps) {
@@ -411,9 +493,20 @@ function LyricsDisplayInner() {
             const isPlaying = pInfo.PlaybackStatus === PlaybackStatus.PLAYING;
             const pos = isPlaying && tProps.EndTime > 0 ? tProps.Position + drift : tProps.Position;
             setCurrentPos(pos);
+            if (smtcSnapshotRef.current && allowed) {
+              smtcSnapshotRef.current.timeline = tProps;
+              smtcSnapshotRef.current.currentPos = pos;
+              smtcSnapshotRef.current.at = Date.now();
+              smtcSnapshotRef.current.playbackStatus = pInfo.PlaybackStatus;
+              smtcSnapshotRef.current.isPaused = pInfo.PlaybackStatus === PlaybackStatus.PAUSED;
+            }
           }
         } else {
-          setVisibility(false);
+          smtcActiveRef.current = false;
+          // Jangan hapus metadata lagu: target bisa kembali pada poll berikutnya
+          // dengan key yang sama (tanpa perubahan status) - branch di atas akan
+          // menampilkannya lagi. Cukup sembunyikan saat SMTC memang tidak aktif.
+          if (!smtcSuppressed()) setVisibilityRef.current(false);
         }
       } catch (e: any) {
         if (!cancelled) setError(e?.message || 'Failed to connect to SMTC Bridge');
@@ -421,7 +514,12 @@ function LyricsDisplayInner() {
     };
     fetchOnce();
     const id = setInterval(fetchOnce, 1000);
-    return () => { cancelled = true; clearInterval(id); if (hideTimeoutRef.current) clearTimeout(hideTimeoutRef.current); };
+    return () => {
+      cancelled = true;
+      clearInterval(id);
+      if (hideTimeoutRef.current) clearTimeout(hideTimeoutRef.current);
+      if (hideAnimTimeoutRef.current) clearTimeout(hideAnimTimeoutRef.current);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [simulate, source, smtcBridgeAddress, smtcBridgePort, includedApplications, excludedApplications, showWhilePaused, swapArtistTrack, autoHide, displayDuration]);
 
@@ -467,10 +565,48 @@ function LyricsDisplayInner() {
         // Lepas room yang tadi diikuti agar bisa pindah ke room lain yang
         // mulai memutar lagu; di mode auto SMTC mengambil alih sampai ada lagu.
         if (!musicRoomKey) { pickedRoom = ''; picked = false; }
-        if (source === 'auto') currentSongKeyRef.current = '';
         musicSongKeyRef.current = '';
         musicPlayingRef.current = false;
         overlaySeekSeqRef.current = null;
+        // Mode auto: kalau SMTC tadi aktif sebelum lagu Music Request mulai,
+        // pulihkan lagu SMTC dari snapshot. Jangan kosongkan overlay / sembunyikan
+        // lirik sampai poll SMTC berikutnya (penyebab lirik SMTC hilang sesaat
+        // atau permanen setelah lagu Music Request selesai).
+        if (source === 'auto' && smtcActiveRef.current && smtcSnapshotRef.current) {
+          const snap = smtcSnapshotRef.current;
+          const snapAllowed =
+            snap.playbackStatus === PlaybackStatus.PLAYING ||
+            (showWhilePaused && snap.playbackStatus === PlaybackStatus.PAUSED);
+          if (snapAllowed) {
+            const now = Date.now();
+            const restoredTimeline = snap.timeline
+              ? {
+                  ...snap.timeline,
+                  Position: snap.currentPos,
+                  LastUpdatedTime: new Date(now).toISOString(),
+                }
+              : null;
+            snap.timeline = restoredTimeline;
+            snap.at = now;
+            currentSongKeyRef.current = snap.key;
+            currentPosRef.current = snap.currentPos;
+            setPalette(snap.palette);
+            setTrack(snap.displayTrack);
+            setArtist(snap.displayArtist);
+            setSongTitle(snap.songTitle);
+            setSongArtist(snap.songArtist);
+            setMusicKey('');
+            setArt(snap.art);
+            setBgArt(snap.art);
+            setTimeline(restoredTimeline);
+            setCurrentPos(snap.currentPos);
+            setPlaybackStatus(snap.playbackStatus);
+            setIsPausedOverlay(snap.isPaused);
+            setVisibilityRef.current(true);
+            return;
+          }
+        }
+        if (source === 'auto') currentSongKeyRef.current = '';
         currentPosRef.current = 0;
         setTrack('');
         setArtist('');

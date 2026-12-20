@@ -240,7 +240,7 @@ export function useLyrics({
         clearTimeout(fallbackTimer);
         fallbackTimer = null;
       }
-      fetchLyrics(artist, track)
+      fetchLyrics(artist, track, Math.max(0, Math.round((durationRef.current || 0) / 1000)))
         .then((result) => {
           if (cancelled) return;
           const rank = rankOf(result);

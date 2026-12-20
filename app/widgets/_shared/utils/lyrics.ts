@@ -302,13 +302,23 @@ export function parseAndCleanMusicQuery(rawInput: string): ParsedMusicQuery {
 
 const NOISE_ARTIST_RE = /^(?:youtube|you\s*tube|youtube\s*music|vevo|topic|various\s*artists|unknown(?:\s*artist)?|auto[-\s]?generated.*)$/i;
 
-/** Buang akhiran channel dari nama artis, mis. "Tulus - Topic" / "TulusVEVO". */
+/** Buang akhiran channel dari nama artis, mis. "Tulus - Topic" / "Tulus Official" / "TulusVEVO". */
 export function stripArtistNoise(raw: string): string {
   return (raw || '')
     .replace(/\s*-\s*topic$/i, '')
-    .replace(/\s*-\s*official$/i, '')
+    .replace(/\s*-\s*official(?:\s*(?:artist\s*)?channel)?$/i, '')
+    .replace(/\s+official$/i, '')
     .replace(/\s*vevo$/i, '')
     .trim();
+}
+
+function artistSameLoose(a: string, b: string): boolean {
+  const na = normalizeForMatch(a);
+  const nb = normalizeForMatch(b);
+  if (!na || !nb) return false;
+  if (na === nb) return true;
+  if (na.length < 2 || nb.length < 2) return false;
+  return ` ${na} `.includes(` ${nb} `) || ` ${nb} `.includes(` ${na} `);
 }
 
 /**
@@ -327,9 +337,12 @@ export function normalizeLyricsQuery(rawArtist: string, rawTrack: string): { art
   }
   // Judul "Artis - Judul" hanya di-split kalau artisnya cocok dengan metadata.
   // Kalau beda (judul asli memang mengandung tanda hubung), cukup buang noise.
-  const sameArtist = Boolean(parsed.artist) && parsed.artist.toLowerCase() === artist.toLowerCase();
-  const finalTrack = !parsed.artist || sameArtist ? song : stripTitleNoise(track) || track;
-  return { artist, track: finalTrack };
+  const sameArtist = Boolean(parsed.artist) && artistSameLoose(parsed.artist, artist);
+  if (sameArtist) {
+    const finalTrack = parsed.song || stripTitleNoise(track) || track;
+    return { artist: parsed.artist || artist, track: finalTrack };
+  }
+  return { artist, track: stripTitleNoise(track) || track };
 }
 
 type RawLyricsRecord = {
@@ -380,6 +393,73 @@ function isRelevantRecord(record: RawLyricsRecord, artist: string, track: string
   if (track) return trackOk;
   if (artist) return artistOk;
   return true;
+}
+
+function pickLrclibRows(
+  rows: RawLyricsRecord[],
+  attempt: { artist: string; track: string },
+  durationSec = 0,
+): LyricsResult | null {
+  const usable = rows
+    .map((row) => ({ row, result: toResult(row) }))
+    .filter(({ result }) => !result.instrumental && !isWeakResult(result));
+  if (!usable.length) return null;
+  // Jangan pernah jatuh ke hasil yang judul/artisnya tidak cocok: itu sumber
+  // lirik lagu lain (mis. artis berbeda dengan judul sama).
+  const relevant = usable.filter(({ row }) => isRelevantRecord(row, attempt.artist, attempt.track));
+  if (!relevant.length) return null;
+  const scoreOf = (item: { row: RawLyricsRecord; result: LyricsResult }): number => {
+    let score = 0;
+    if (item.result.synced.length) score += 20;
+    if (item.result.wordSync) score += 3;
+    const rowDur = Number((item.row as any).duration) || 0;
+    if (durationSec > 0 && rowDur > 0) {
+      const diff = Math.abs(rowDur - durationSec);
+      if (diff <= 1) score += 10;
+      else if (diff <= 2) score += 7;
+      else if (diff <= 5) score += 4;
+      else if (diff <= 10) score += 2;
+      else if (diff > Math.max(20, durationSec * 0.1)) score -= 6;
+      else score -= 1;
+    }
+    return score;
+  };
+  const ranked = [...relevant].sort((a, b) => scoreOf(b) - scoreOf(a));
+  return ranked[0]?.result || null;
+}
+
+type QueryCandidate = { artist: string; track: string };
+
+function buildLyricsCandidates(
+  rawArtist: string,
+  rawTrack: string,
+  primary: QueryCandidate,
+): QueryCandidate[] {
+  const out: QueryCandidate[] = [];
+  const seen = new Set<string>();
+  const push = (artistRaw: string, trackRaw: string) => {
+    if (out.length >= 5) return;
+    const artist = (artistRaw || '').trim().slice(0, 120);
+    const track = (trackRaw || '').trim().slice(0, 160);
+    const key = `${normalizeForMatch(artist)}|${normalizeForMatch(track)}`;
+    if (!normalizeForMatch(artist) && !normalizeForMatch(track)) return;
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push({ artist, track });
+  };
+  push(primary.artist, primary.track);
+  const rawA = stripArtistNoise(rawArtist || '');
+  const rawT = (rawTrack || '').trim();
+  const parsed = parseAndCleanMusicQuery(rawT || rawA);
+  if (parsed.artist && parsed.song) push(parsed.artist, parsed.song);
+  push(rawA, rawT);
+  if (rawT) push(rawA, stripTitleNoise(rawT));
+  // Pencarian judul saja hanya kalau artis memang tidak diketahui: kalau
+  // artis ada, hasil judul saja rawan lirik lagu lain (cover/artis berbeda).
+  if (parsed.song && !normalizeForMatch(primary.artist)) push('', parsed.song);
+  const noFeat = primary.artist.replace(/\s*(?:ft\.?|feat\.?|featuring)\s+.*$/i, '').trim();
+  if (noFeat) push(noFeat, primary.track);
+  return out;
 }
 
 // LRCLIB occasionally has a placeholder entry for a popular track (one short
@@ -495,7 +575,9 @@ async function fetchLrcRed(artist: string, track: string, durationSec = 0): Prom
       if (timing === 'word') score += 5;
       else if (timing === 'line') score += 2;
       if (artist) {
-        if (namesMatch(String(row.artist_name || ''), artist)) score += 5;
+        const rowArtist = String(row.artist_name || '');
+        if (rowArtist && !namesMatch(rowArtist, artist)) return { row, score: -1 };
+        if (rowArtist) score += 5;
         else score -= 2;
       }
       const rowDuration = Number(row.duration) || 0;
@@ -542,15 +624,20 @@ async function fetchLyrist(artist: string, track: string): Promise<LyricsResult 
     ? `https://lyrist.vercel.app/api/${encodeURIComponent(track)}/${encodeURIComponent(artist)}`
     : `https://lyrist.vercel.app/api/${encodeURIComponent(track)}`;
   const data = await getJson(url);
+  const resArtist = String((data as any)?.artist || (data as any)?.artistName || '');
+  const resTitle = String((data as any)?.title || (data as any)?.trackName || '');
+  if (artist && resArtist && !namesMatch(resArtist, artist)) return null;
+  if (resTitle && !namesMatch(resTitle, track)) return null;
   const plain = String((data as any)?.lyrics || '').trim();
   if (plain.length < 16) return null;
   return { synced: [], plain, source: 'lyrist', durationMs: 0 };
 }
 
-export async function fetchLyrics(artist: string, track: string): Promise<LyricsResult> {
+export async function fetchLyrics(artist: string, track: string, durationSec = 0): Promise<LyricsResult> {
   const a = (artist || '').trim();
   const t = (track || '').trim();
   if (!a && !t) return { synced: [], plain: '', source: 'none' };
+  const dur = Math.max(0, Number(durationSec) || 0);
 
   const cacheKey = `${a.toLowerCase()}|${t.toLowerCase()}`;
   const cached = lyricsCache.get(cacheKey);
@@ -558,10 +645,9 @@ export async function fetchLyrics(artist: string, track: string): Promise<Lyrics
 
   const promise = (async (): Promise<LyricsResult> => {
     // Coba query hasil normalisasi dulu (judul YouTube dirapikan), lalu
-    // fallback ke metadata mentah kalau tidak ketemu.
+    // variasi metadata mentah / hasil parse judul sebagai cadangan.
     const normalized = normalizeLyricsQuery(a, t);
-    const queries: Array<{ artist: string; track: string }> = [{ artist: normalized.artist, track: normalized.track }];
-    if (normalized.artist !== a || normalized.track !== t) queries.push({ artist: a, track: t });
+    const candidates = buildLyricsCandidates(a, t, normalized);
 
     const seen = new Set<string>();
     const attempts: Array<{ kind: 'get' | 'search'; artist: string; track: string }> = [];
@@ -571,11 +657,14 @@ export async function fetchLyrics(artist: string, track: string): Promise<Lyrics
       seen.add(key);
       attempts.push({ kind, artist: qArtist, track: qTrack });
     };
-    for (const q of queries) {
-      if (q.artist && q.track) pushAttempt('get', q.artist, q.track);
-      if (q.artist && q.track) pushAttempt('search', q.artist, q.track);
-      if (q.track) pushAttempt('search', '', q.track);
-      if (q.artist && !q.track) pushAttempt('search', q.artist, '');
+    for (const q of candidates) {
+      if (q.artist && q.track) {
+        pushAttempt('get', q.artist, q.track);
+        pushAttempt('search', q.artist, q.track);
+      }
+      // Pencarian judul saja hanya kalau artis memang tidak diketahui:
+      // kalau artis ada, hasil judul saja rawan lirik lagu lain.
+      if (q.track && !q.artist) pushAttempt('search', '', q.track);
     }
 
     let bestLrclib: LyricsResult | null = null;
@@ -585,26 +674,22 @@ export async function fetchLyrics(artist: string, track: string): Promise<Lyrics
       const qs = new URLSearchParams();
       if (attempt.track) qs.set('track_name', attempt.track);
       if (attempt.artist) qs.set('artist_name', attempt.artist);
+      // Durasi membantu endpoint get memilih versi yang tepat; kalau tidak ada
+      // yang persis, get 404 dan loop lanjut ke search dengan scoring durasi.
+      if (attempt.kind === 'get' && dur > 0) qs.set('duration', String(Math.round(dur)));
       const url = `https://lrclib.net/api/${attempt.kind}?${qs.toString()}`;
       const data = await getJson(url);
       if (!data) continue;
 
       if (Array.isArray(data)) {
-        const rows = data as RawLyricsRecord[];
-        const usable = rows
-          .map((row) => ({ row, result: toResult(row) }))
-          .filter(({ result }) => !result.instrumental && !isWeakResult(result));
-        if (!usable.length) continue;
-        const wordSynced = usable.find(
-          ({ row, result }) => result.wordSync === true && isRelevantRecord(row, attempt.artist, attempt.track),
-        );
-        if (wordSynced) return wordSynced.result;
-        const relevant = usable.find(({ row }) => isRelevantRecord(row, attempt.artist, attempt.track));
-        const picked = (relevant || usable[0]).result;
+        const picked = pickLrclibRows(data as RawLyricsRecord[], attempt, dur);
+        if (!picked) continue;
         if (picked.synced.length) return picked;
         if (!bestLrclib) bestLrclib = picked;
       } else {
-        const parsed = toResult(data);
+        const row = data as RawLyricsRecord;
+        if (!isRelevantRecord(row, attempt.artist, attempt.track)) continue;
+        const parsed = toResult(row);
         // An explicit instrumental match is more trustworthy than a same-title
         // vocal track from the search fallback.
         if (parsed.instrumental) {
@@ -619,8 +704,22 @@ export async function fetchLyrics(artist: string, track: string): Promise<Lyrics
 
     if (instrumental) return { synced: [], plain: '', instrumental: true, source: 'lrclib' };
 
+    // Pencarian bebas terakhir: judul di provider sering beda tanda baca /
+    // versi dari metadata YouTube Music.
+    const freeQuery = [normalized.artist, normalized.track].filter(Boolean).join(' ').trim();
+    if (freeQuery) {
+      const data = await getJson(`https://lrclib.net/api/search?q=${encodeURIComponent(freeQuery)}`);
+      if (Array.isArray(data) && data.length) {
+        const picked = pickLrclibRows(data as RawLyricsRecord[], normalized, dur);
+        if (picked) {
+          if (picked.synced.length) return picked;
+          if (!bestLrclib) bestLrclib = picked;
+        }
+      }
+    }
+
     // Fallback provider gratis. Timed lyrics selalu menang atas plain.
-    const lrcRed = await fetchLrcRed(normalized.artist || a, normalized.track || t, 0);
+    const lrcRed = await fetchLrcRed(normalized.artist || a, normalized.track || t, dur);
     if (lrcRed?.synced.length) return lrcRed;
 
     if (bestLrclib?.plain) return bestLrclib;
@@ -676,7 +775,11 @@ export function alignLyrics(
 
   if (autoSync && provider > 0 && music > 0) {
     const ratio = music / provider;
-    if (ratio >= 0.6 && ratio <= 1.6 && Math.abs(ratio - 1) > 0.004) {
+    // Versi sped-up/slowed punya rasio jelas (biasanya >= 5%). Selisih kecil
+    // (<= 3%, mis. 211s vs 213s karena intro/outro atau hening) bukan lagu
+    // yang di-speed, jadi jangan di-skala: skalanya justru membuat lirik
+    // makin maju mendahului audio di bagian akhir lagu.
+    if (ratio >= 0.6 && ratio <= 1.6 && Math.abs(ratio - 1) > 0.03) {
       scale = ratio;
     }
   }
