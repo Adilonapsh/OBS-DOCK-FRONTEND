@@ -36,6 +36,7 @@ const themes = [
 ];
 const fontsList = [...WIDGET_FONTS];
 const sources = [
+  { value: 'auto', label: 'Auto - Music Request, fallback Media Player' },
   { value: 'smtc', label: 'Media Player (SMTC)' },
   { value: 'music', label: 'Music Request (socket)' },
 ];
@@ -313,8 +314,8 @@ function LyricsSettingsInner() {
             <Link href="/widgets" className="p-1.5 btn-secondary border rounded-xl "><ArrowLeft className="w-4 h-4" /></Link>
             <div className="w-8 h-8 rounded-lg bg-white flex items-center justify-center"><Mic2 className="w-4 h-4 text-black" /></div>
             <div className="min-w-0">
-              <div className="text-white font-black text-[12px] uppercase tracking-widest flex items-center gap-2"><Sparkles className="w-3 h-3 text-white" /> Lyrics <span className="hidden sm:inline px-2 py-0.5 bg-white text-black rounded-full text-[9px]">{state.source === 'music' ? 'LRCLIB | Music Request' : 'LRCLIB | SMTC'}</span></div>
-              <div className="hidden sm:block text-gray-500 text-[10px]">{state.source === 'music' ? 'Synced Lyrics | Music Request (socket) | LRCLIB' : 'Synced Lyrics | SMTC Bridge | LRCLIB'}</div>
+              <div className="text-white font-black text-[12px] uppercase tracking-widest flex items-center gap-2"><Sparkles className="w-3 h-3 text-white" /> Lyrics <span className="hidden sm:inline px-2 py-0.5 bg-white text-black rounded-full text-[9px]">{state.source === 'music' ? 'LRCLIB | Music Request' : state.source === 'auto' ? 'LRCLIB | Auto Source' : 'LRCLIB | SMTC'}</span></div>
+              <div className="hidden sm:block text-gray-500 text-[10px]">{state.source === 'music' ? 'Synced Lyrics | Music Request (socket) | LRCLIB' : state.source === 'auto' ? 'Synced Lyrics | Auto: Music Request → SMTC | LRCLIB' : 'Synced Lyrics | SMTC Bridge | LRCLIB'}</div>
             </div>
           </div>
           <div className="flex items-center gap-2 shrink-0">
@@ -756,7 +757,11 @@ function LyricsSettingsInner() {
                       {sources.map(s => <option key={s.value} value={s.value} className="bg-white text-zinc-900">{s.label}</option>)}
                     </select>
                   </label>
-                  {state.source === 'music' ? (
+                  {state.source === 'auto' ? (
+                    <div className="text-[10px] text-gray-500 bg-black/30 rounded-xl p-2 border border-white/5">
+                      Otomatis mengikuti lagu yang diputar di Music Request selama ada lagu aktif di antrean; jika Music Request kosong, lirik beralih ke Media Player (SMTC Bridge). Atur Address &amp; Port SMTC di bagian SMTC Bridge.
+                    </div>
+                  ) : state.source === 'music' ? (
                     <div className="text-[10px] text-gray-500 bg-black/30 rounded-xl p-2 border border-white/5">
                       Widget ini ikut lagu yang sedang diputar di Music Request. Room key memakai private key widget; kalau private key kosong, widget otomatis mengikuti room yang sedang memutar lagu (termasuk room global).
                     </div>

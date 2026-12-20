@@ -55,6 +55,10 @@ type MusicSongUpdate = {
   position?: number;
   duration?: number;
   updatedAt?: number;
+  /** true hanya saat player benar-benar memutar (bukan loading/buffering). */
+  advancing?: boolean;
+  /** Nomor urut perintah lompat posisi (seek/ganti lagu) dari server. */
+  seekSeq?: number;
 };
 
 const vibrantDefaults: AccentPalette = {
@@ -143,8 +147,11 @@ function LyricsDisplayInner() {
   const lyricsGlow = getBoolParam(params, 'lyricsGlow', true);
   const useLyricsTextColor = getBoolParam(params, 'useLyricsTextColor', false);
   const lyricsTextColor = useLyricsTextColor ? (params.get('lyricsTextColor') || '#ffffff') : '';
-  // smtc = Media Player / any SMTC source; music = Song Request room via socket.
-  const source = params.get('source') === 'music' ? 'music' : 'smtc';
+  // smtc = Media Player / any SMTC source; music = Song Request room via socket;
+  // auto = pakai Music Request selama ada lagu di antreean, fallback ke SMTC.
+  const sourceParam = params.get('source');
+  const source: 'smtc' | 'music' | 'auto' =
+    sourceParam === 'music' ? 'music' : sourceParam === 'auto' ? 'auto' : 'smtc';
   // Music Request room follows this widget's private key. No global-room fallback.
   const musicRoomKey = getStringParamShared(params, 'key', getStringParamShared(params, 'privateKey', ''));
   const brutalist = parseBrutalistParams((k) => params.get(k));
@@ -206,7 +213,12 @@ function LyricsDisplayInner() {
   const [visible, setVisible] = useState(true);
   const [animClass, setAnimClass] = useState<string>(showAnimation);
   const [playbackStatus, setPlaybackStatus] = useState<number>(PlaybackStatus.PLAYING);
-  const [timeline, setTimeline] = useState<{ Position: number; EndTime: number; LastUpdatedTime: string } | null>(null);
+  const [timeline, setTimeline] = useState<{
+    Position: number;
+    EndTime: number;
+    LastUpdatedTime: string;
+    Running?: boolean;
+  } | null>(null);
   const [currentPos, setCurrentPos] = useState<number>(0);
   const [error, setError] = useState<string | null>(null);
   const [isPausedOverlay, setIsPausedOverlay] = useState(false);
@@ -221,7 +233,21 @@ function LyricsDisplayInner() {
   const currentSongKeyRef = useRef<string>('');
   const musicSongKeyRef = useRef<string>('');
   const musicPlayingRef = useRef(false);
+  // Mode source=auto: true selama Music Request punya lagu aktif di antrean.
+  const musicHasSongRef = useRef(false);
+  // True setelah Music Request menjawab song-get (atau gagal connect) agar
+  // SMTC tidak sempat tampil sekejap sebelum state Music Request diketahui.
+  const musicReadyRef = useRef(false);
+  // Dibaca loop SMTC agar perbandingan status selalu memakai state terbaru
+  // (mis. setelah Music Request sempat pause/stop lalu SMTC mengambil alih).
+  const playbackStatusRef = useRef(playbackStatus);
+  playbackStatusRef.current = playbackStatus;
   const hideTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Posisi terakhir yang ditampilkan (ms) + nomor urut seek yang sudah diikuti
+  // overlay ini, untuk membedakan lompatan yang disengaja (seek/ganti lagu)
+  // dari koreksi kecil posisi antar-laporan reporter.
+  const currentPosRef = useRef(0);
+  const overlaySeekSeqRef = useRef<number | null>(null);
   // Demo/simulate punya loop progres sendiri - tick effect di bawah wajib skip saat demo aktif,
   // kalau tidak currentPos ditulis 2 interval bergantian (monotonik vs sawtooth) = glitch highlight.
 
@@ -284,23 +310,35 @@ function LyricsDisplayInner() {
     const interval = setInterval(() => {
       if (playbackStatus !== PlaybackStatus.PLAYING) return;
       const anchor = Date.parse(timeline.LastUpdatedTime.replace(' ', 'T'));
-      const drift = Date.now() - anchor;
-      const pos = timeline.EndTime > 0 ? timeline.Position + drift : timeline.Position;
-      const capped = timeline.EndTime > 0 ? Math.min(pos, timeline.EndTime) : pos;
-      setCurrentPos(Math.max(0, capped));
+      const drift = Math.max(0, Date.now() - anchor);
+      // Waktu hanya maju kalau audio benar-benar berjalan. Saat YouTube masih
+      // loading/buffering (Running=false) posisi dibekukan di laporan terakhir
+      // supaya lirik tidak mendahului lagu lalu lompat mundur ketika posisi
+      // asli dilaporkan lagi.
+      let pos = timeline.Running !== false ? timeline.Position + drift : timeline.Position;
+      if (timeline.EndTime > 0) pos = Math.min(pos, timeline.EndTime);
+      const next = Math.max(0, pos);
+      currentPosRef.current = next;
+      setCurrentPos(next);
     }, 80);
     return () => clearInterval(interval);
   }, [timeline, playbackStatus]);
 
   // SMTC fetch loop (dilewati saat simulate atau saat source = Music Request).
+  // Untuk source=auto loop tetap berjalan tapi tidak menyentuh state selama
+  // Music Request punya lagu aktif (Music Request diprioritaskan).
   useEffect(() => {
-    if (simulate || source !== 'smtc') return;
+    if (simulate || (source !== 'smtc' && source !== 'auto')) return;
     let cancelled = false;
+    const smtcSuppressed = () =>
+      source === 'auto' && (!musicReadyRef.current || musicHasSongRef.current);
     const fetchOnce = async () => {
       try {
+        if (smtcSuppressed()) return;
         const res = await fetch(`http://${smtcBridgeAddress}:${smtcBridgePort}/now-playing`, { cache: 'no-store' });
         const data = await res.json();
         if (cancelled) return;
+        if (smtcSuppressed()) return;
         if (data.error) { setError(data.error); return; }
         setError(null);
 
@@ -337,7 +375,7 @@ function LyricsDisplayInner() {
 
         if (target) {
           const pInfo = target.playback_info; const mProps = target.media_properties; const tProps = target.timeline_properties;
-          if (pInfo.PlaybackStatus !== playbackStatus) {
+          if (pInfo.PlaybackStatus !== playbackStatusRef.current) {
             if (pInfo.PlaybackStatus === PlaybackStatus.PLAYING || (showWhilePaused && pInfo.PlaybackStatus === PlaybackStatus.PAUSED)) setVisibility(true);
             else setVisibility(false);
             setPlaybackStatus(pInfo.PlaybackStatus);
@@ -356,6 +394,9 @@ function LyricsDisplayInner() {
               setArtist(swapArtistTrack ? cleanText(mProps.Title || '') : cleanText(mProps.Artist || ''));
               setSongTitle(cleanText(mProps.Title || ''));
               setSongArtist(cleanText(mProps.Artist || ''));
+              // SMTC mengambil alih: lepas musicKey lama agar broadcast lirik
+              // lagu Music sebelumnya tidak ikut cocok dengan lagu SMTC ini.
+              setMusicKey('');
               setArt(newArt);
               setBgArt(newArt);
               currentSongKeyRef.current = newKey;
@@ -385,8 +426,10 @@ function LyricsDisplayInner() {
   }, [simulate, source, smtcBridgeAddress, smtcBridgePort, includedApplications, excludedApplications, showWhilePaused, swapArtistTrack, autoHide, displayDuration]);
 
   // Music Request socket: follow the current song/position in the room.
+  // source=auto: socket tetap tersambung sebagai sumber utama; saat antrean
+  // kosong state dibersihkan dan loop SMTC mengambil alih.
   useEffect(() => {
-    if (simulate || source !== 'music') return;
+    if (simulate || (source !== 'music' && source !== 'auto')) return;
     let cancelled = false;
     const socket: Socket = io(getSocketUrl(), { transports: ['websocket', 'polling'] });
     // Samakan dengan widget Music: tanpa private key pakai room 'global',
@@ -397,26 +440,38 @@ function LyricsDisplayInner() {
     // Ikuti room pertama yang benar-benar punya lagu agar waktu lirik tetap
     // sinkron walau URL overlay tidak membawa key.
     let pickedRoom = musicRoomKey || '';
+    let picked = Boolean(musicRoomKey);
 
     const apply = (data: MusicSongUpdate) => {
       if (cancelled) return;
+      // State Music Request sudah diketahui (termasuk saat antrean kosong).
+      musicReadyRef.current = true;
       const q = Array.isArray(data.queue) ? data.queue : [];
       const idx = Math.max(0, Math.min(typeof data.currentIndex === 'number' ? data.currentIndex : 0, Math.max(0, q.length - 1)));
       const song = q.length ? q[idx] : null;
       if (data?.room && !musicRoomKey) {
         const incoming = String(data.room);
-        if (!pickedRoom || pickedRoom === 'global') {
+        if (!picked) {
+          // Tanpa private key: ikuti room pertama yang benar-benar punya lagu.
           if (!song) return;
           pickedRoom = incoming;
+          picked = true;
         } else if (incoming !== pickedRoom) {
           return;
         }
       } else if (data?.room && data.room !== room) {
         return;
       }
+      musicHasSongRef.current = Boolean(song);
       if (!song) {
+        // Lepas room yang tadi diikuti agar bisa pindah ke room lain yang
+        // mulai memutar lagu; di mode auto SMTC mengambil alih sampai ada lagu.
+        if (!musicRoomKey) { pickedRoom = ''; picked = false; }
+        if (source === 'auto') currentSongKeyRef.current = '';
         musicSongKeyRef.current = '';
         musicPlayingRef.current = false;
+        overlaySeekSeqRef.current = null;
+        currentPosRef.current = 0;
         setTrack('');
         setArtist('');
         setSongTitle('');
@@ -433,9 +488,14 @@ function LyricsDisplayInner() {
       const displayTrack = cleanText(parsed.track || song.title || '');
       const displayArtist = cleanText(parsed.artist || '');
       const playing = !!data.isPlaying;
+      // Waktu lirik hanya boleh maju kalau audio benar-benar berbunyi. Saat
+      // YouTube masih loading/buffering, display melapor `advancing: false`
+      // sehingga lirik menunggu di posisi asli (tidak mulai duluan).
+      const running = playing && data.advancing !== false;
       const newArt = song.videoId ? `https://i.ytimg.com/vi/${song.videoId}/mqdefault.jpg` : PLACEHOLDER;
       const newKey = `${song.id || ''}:${song.title || ''}`;
-      if (newKey !== musicSongKeyRef.current) {
+      const songChanged = newKey !== musicSongKeyRef.current;
+      if (songChanged) {
         musicSongKeyRef.current = newKey;
         setTrack(swapArtistTrack ? displayArtist : displayTrack);
         setArtist(swapArtistTrack ? displayTrack : displayArtist);
@@ -445,6 +505,12 @@ function LyricsDisplayInner() {
         setArt(newArt);
         setBgArt(newArt);
         getVibrantPalette(newArt).then((pal) => { if (!cancelled) setPalette(pal); });
+        // Lagu di Music Request bisa datang saat overlay sebelumnya menampilkan
+        // SMTC (source=auto) atau lagu lain dengan status pause - pastikan
+        // status playback & overlay pause ikut lagu Music yang baru.
+        musicPlayingRef.current = playing;
+        setPlaybackStatus(playing ? PlaybackStatus.PLAYING : PlaybackStatus.PAUSED);
+        setIsPausedOverlay(!playing);
         setVisibilityRef.current(playing || showWhilePaused);
       }
       if (playing !== musicPlayingRef.current) {
@@ -453,37 +519,63 @@ function LyricsDisplayInner() {
         setIsPausedOverlay(!playing);
         setVisibilityRef.current(playing || showWhilePaused);
       }
+      // Perintah lompat posisi (seek/next/prev/choose) dikenali dari seekSeq.
+      const seq = typeof data.seekSeq === 'number' ? data.seekSeq : null;
+      let seekChanged = false;
+      if (seq !== null) {
+        if (overlaySeekSeqRef.current === null) overlaySeekSeqRef.current = seq;
+        else if (seq !== overlaySeekSeqRef.current) {
+          overlaySeekSeqRef.current = seq;
+          seekChanged = true;
+        }
+      }
       const positionMs = Math.round((Number(data.position) || 0) * 1000);
       const durationSec = Number(data.duration) || 0;
       // Kompensasi umur sampel posisi: backend menstempel `updatedAt` saat
-      // broadcast, jadi anchor dimundurkan sebesar waktu tempuh sampel ->
-      // lirik tidak ketinggalan beberapa ratus ms (paling terasa di lagu cepat).
+      // broadcast, jadi posisi saat diterima = position + umur sampel.
       const now = Date.now();
       const stamp = Number(data.updatedAt) || 0;
       // Hanya pakai kalau selisihnya wajar (hindari jam device yang beda).
       const age = stamp > 0 ? now - stamp : -1;
-      const sampleAge = age >= 0 && age <= 400 ? age : 0;
+      // Laporan reporter tiap 500ms bisa tiba terlambat >400ms di LAN; pakai
+      // sampel sampai 1 detik agar posisi tidak tertinggal dari audio.
+      const sampleAge = running && age >= 0 && age <= 1000 ? age : 0;
       const timelineEnd = Math.round(durationSec * 1000);
-      const stampIso = new Date(now - sampleAge).toISOString();
-      // Durasi kadang belum terkirim di awal lagu. Tetap pasang timeline
-      // (EndTime 0 = belum diketahui) saat lagu playing supaya tick 80ms
-      // terus memajukan posisi; tanpa ini lirik bisa diam di posisi awal.
-      setTimeline(
-        durationSec > 0
-          ? { Position: positionMs, EndTime: timelineEnd, LastUpdatedTime: stampIso }
-          : playing
-            ? { Position: positionMs, EndTime: 0, LastUpdatedTime: stampIso }
-            : null,
-      );
-      setCurrentPos(positionMs + sampleAge);
+      const target = positionMs + sampleAge;
+      const hardSync = songChanged || seekChanged;
+      let anchorPos = target;
+      if (!hardSync && running) {
+        // Serap koreksi mundur kecil antar-laporan (jitter jam player vs jam
+        // dinding) supaya baris lirik tidak berkedip bolak-balik. Selisih
+        // besar (seek dari tab lain) tetap diselaraskan.
+        const cur = currentPosRef.current;
+        if (cur > target && cur - target <= 600) anchorPos = cur;
+      }
+      const nextTimeline = durationSec > 0 || playing
+        ? {
+            Position: Math.max(0, anchorPos),
+            EndTime: timelineEnd,
+            LastUpdatedTime: new Date(now).toISOString(),
+            Running: running,
+          }
+        : null;
+      const safeAnchor = Math.max(0, anchorPos);
+      currentPosRef.current = safeAnchor;
+      setTimeline(nextTimeline);
+      setCurrentPos(safeAnchor);
       setError(null);
     };
 
     socket.on('connect', () => {
       if (cancelled) return;
+      if (source === 'auto') musicReadyRef.current = false;
       setMusicConnected(true);
       socket.emit('join-room', room);
       socket.emit('song-get', auth);
+    });
+    socket.on('connect_error', () => {
+      // Backend tidak bisa dihubungi: izinkan SMTC mengambil alih di mode auto.
+      if (source === 'auto') musicReadyRef.current = true;
     });
     socket.on('disconnect', () => {
       if (!cancelled) setMusicConnected(false);
@@ -649,9 +741,11 @@ function LyricsDisplayInner() {
                 <div className="mt-1 text-[10px] opacity-60">Pastikan SMTC Bridge running di {smtcBridgeAddress}:{smtcBridgePort} • <a href={`http://${smtcBridgeAddress}:${smtcBridgePort}/now-playing`} target="_blank" className="underline">Test /now-playing</a> • <a href="https://github.com/nuttylmao/smtc-bridge/releases" target="_blank" className="underline">Download</a></div>
               </div>
             )}
-            {!obsMode && source === 'music' && !track && (
+            {!obsMode && (source === 'music' || source === 'auto') && !track && (
               <div className="mt-2 text-[10px] font-mono text-white/40 text-center">
-                {musicConnected ? 'Menunggu lagu di Music Request...' : 'Menghubungkan ke Music Request...'}
+                {source === 'auto'
+                  ? (musicConnected ? 'Menunggu lagu di Music Request / Media Player...' : 'Menghubungkan ke Music Request...')
+                  : (musicConnected ? 'Menunggu lagu di Music Request...' : 'Menghubungkan ke Music Request...')}
               </div>
             )}
           </div>

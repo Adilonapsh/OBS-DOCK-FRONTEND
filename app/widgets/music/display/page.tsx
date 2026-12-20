@@ -342,6 +342,7 @@ type YTPlayer = {
   seekTo: (s: number, allowSeekAhead?: boolean) => void;
   getCurrentTime: () => number;
   getDuration: () => number;
+  getPlayerState: () => number;
   mute: () => void;
   unMute: () => void;
   setVolume: (v: number) => void;
@@ -529,6 +530,11 @@ function MusicInner() {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const liveRef = useRef({ isPlaying: false, currentId: '', position: 0, duration: 0 });
   liveRef.current.isPlaying = isPlaying;
+  // Jenis lagu aktif untuk reporter progres (dibaca lewat ref agar interval
+  // tidak dibuat ulang tiap song-update).
+  const liveSong = queue.length ? queue[Math.min(currentIndex, queue.length - 1)] : null;
+  const liveSongKindRef = useRef<SongKind>('youtube');
+  liveSongKindRef.current = liveSong?.kind || 'youtube';
   // Pantau heartbeat reporter lain: kalau reporterId tidak pernah mengirim
   // update > 7 dtk, kunci dianggap basi dan display ini boleh mengambil alih.
   const reporterIdRef = useRef<string | null>(null);
@@ -1007,7 +1013,7 @@ function MusicInner() {
     return () => clearInterval(id);
   }, [simulate, queue, currentIndex]);
 
-  // --- Lapor progress ke server tiap 1 detik (hanya reporter) ---
+  // --- Lapor progress ke server tiap 0,5 detik (hanya reporter) ---
   useEffect(() => {
     if (simulate || forceMuted) return;
     const id = setInterval(() => {
@@ -1020,16 +1026,24 @@ function MusicInner() {
       // supaya overlay lirik tidak tertinggal beberapa ratus ms.
       let position = liveRef.current.position;
       let duration = liveRef.current.duration;
+      let advancing = false;
+      const kind = liveSongKindRef.current;
       try {
-        if (ytPlayerRef.current && ytReadyRef.current) {
-          const t = ytPlayerRef.current.getCurrentTime();
+        if (kind === 'youtube' && ytPlayerRef.current && ytReadyRef.current) {
+          const yt = ytPlayerRef.current;
+          const t = yt.getCurrentTime();
           if (isFinite(t)) position = t;
-          const d = ytPlayerRef.current.getDuration();
+          const d = yt.getDuration();
           if (isFinite(d) && d > 0) duration = d;
-        } else if (audioRef.current) {
+          // Hanya state PLAYING (1) = audio benar-benar berjalan. Saat YouTube
+          // masih loading/buffering (state 3/5/0) jangan laporkan maju supaya
+          // lirik tidak jalan mendahului lagu lalu lompat mundur.
+          try { advancing = yt.getPlayerState() === 1; } catch { advancing = false; }
+        } else if (kind === 'audio' && audioRef.current) {
           const a = audioRef.current;
           if (isFinite(a.currentTime)) position = a.currentTime;
           if (isFinite(a.duration) && a.duration > 0) duration = a.duration;
+          advancing = !a.paused && !a.ended && !a.seeking && a.readyState >= 3;
         }
       } catch { /* player belum siap */ }
       liveRef.current.position = position;
@@ -1047,8 +1061,11 @@ function MusicInner() {
         position,
         duration,
         isPlaying: true,
+        // false saat buffering/loading: overlay lirik membekukan waktu di
+        // posisi ini sampai audio benar-benar berbunyi.
+        advancing,
       });
-    }, 1000);
+    }, 500);
     return () => clearInterval(id);
   }, [privateKey, simulate, reporterId, forceMuted]);
 

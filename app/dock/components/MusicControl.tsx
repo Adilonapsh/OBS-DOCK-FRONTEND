@@ -20,6 +20,7 @@ export type SongItem = {
   requestedBy: string;
   platform: string;
   addedAt: number;
+  durationMs?: number;
 };
 
 export type SongState = {
@@ -29,6 +30,8 @@ export type SongState = {
   isPlaying: boolean;
   position: number;
   duration: number;
+  /** true hanya saat player benar-benar memutar (bukan buffering/loading). */
+  advancing?: boolean;
   updatedAt: number;
 };
 
@@ -73,11 +76,17 @@ export default function MusicControl({
 
   useEffect(() => {
     if (!song?.isPlaying) return;
-    const id = setInterval(() => setLocalPos((p) => p + 1), 1000);
+    const id = setInterval(() => {
+      // Saat YouTube masih loading/buffering (advancing=false) jangan majukan
+      // posisi lokal: seekbar & lirik Dock ikut menunggu lagu benar-benar bunyi.
+      if (song.advancing === false) return;
+      setLocalPos((p) => p + 1);
+    }, 1000);
     return () => clearInterval(id);
-  }, [song?.isPlaying, songId]);
+  }, [song?.isPlaying, song?.advancing, songId]);
 
-  const effPos = song?.isPlaying ? Math.max(song.position || 0, localPos) : song?.position || 0;
+  const advancingNow = Boolean(song?.isPlaying) && song?.advancing !== false;
+  const effPos = advancingNow ? Math.max(song?.position || 0, localPos) : song?.position || 0;
   const socketRef = useRef<Socket | null>(null);
 
   // Koneksi socket sendiri (jangan nebeng socket dock) - dijamin ada
@@ -254,10 +263,10 @@ export default function MusicControl({
     }, SEARCH_DEBOUNCE_MS);
   };
 
-  const handlePickResult = (r: { videoId: string; title: string; channel: string; thumbnail: string; url: string }) => {
+  const handlePickResult = (r: { videoId: string; title: string; channel: string; thumbnail: string; url: string; durationMs?: number }) => {
     const s = getSocket();
     if (!s) return;
-    s.emit('song-add', { privateKey: getRoom(), url: r.url, title: r.title, requestedBy: dockWho(), platform: 'dock' });
+    s.emit('song-add', { privateKey: getRoom(), url: r.url, title: r.title, durationMs: r.durationMs, requestedBy: dockWho(), platform: 'dock' });
     // Jangan reset query pencarian setelah user pilih hasil; biarkan opsi tetap terlihat
     // agar tidak perlu mengetik ulang untuk mencari lagu berikutnya.
     setSearching(false);

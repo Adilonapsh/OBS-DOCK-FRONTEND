@@ -26,6 +26,7 @@ type SongItem = {
   requestedBy: string;
   platform: string;
   addedAt: number;
+  durationMs?: number;
 };
 
 type SongState = {
@@ -35,6 +36,7 @@ type SongState = {
   isPlaying: boolean;
   position: number;
   duration: number;
+  advancing?: boolean;
   updatedAt: number;
   settings?: { command?: string };
   lastError?: string | null;
@@ -114,9 +116,12 @@ export default function MusicControl({ room, roomId, onSaveRoom }: MusicControlP
 
   useEffect(() => {
     if (!song?.isPlaying) return;
-    const id = setInterval(() => setLocalPos((p) => p + 1), 1000);
+    const id = setInterval(() => {
+      if (song.advancing === false) return;
+      setLocalPos((p) => p + 1);
+    }, 1000);
     return () => clearInterval(id);
-  }, [song?.isPlaying, currentSongId]);
+  }, [song?.isPlaying, song?.advancing, currentSongId]);
 
   useEffect(() => {
     const s = io(getSocketUrl(), {
@@ -174,13 +179,14 @@ export default function MusicControl({ room, roomId, onSaveRoom }: MusicControlP
     control('move', { from, to });
   };
 
-  const addUrl = (raw: string, title?: string) => {
+  const addUrl = (raw: string, title?: string, durationMs?: number) => {
     const url = toWatchUrl(raw);
     if (!url) return;
     socketRef.current?.emit('song-add', {
       privateKey: effectiveRoom,
       url,
       ...(title ? { title } : {}),
+      ...(durationMs ? { durationMs } : {}),
       requestedBy: localUserName(),
       platform: 'dock',
     });
@@ -226,7 +232,7 @@ export default function MusicControl({ room, roomId, onSaveRoom }: MusicControlP
 
   const queue = song?.queue ?? [];
   const current = queue.length > 0 ? queue[Math.min(song?.currentIndex ?? 0, queue.length - 1)] : null;
-  const effPos = song?.isPlaying ? Math.max(song.position || 0, localPos) : song?.position || 0;
+  const effPos = song?.isPlaying && song?.advancing !== false ? Math.max(song.position || 0, localPos) : song?.position || 0;
   const duration = song?.duration || 0;
   const sliderPos = seekDrag ?? Math.min(effPos, Math.max(duration, 1));
   const cmd = song?.settings?.command || '!song';
@@ -498,7 +504,7 @@ export default function MusicControl({ room, roomId, onSaveRoom }: MusicControlP
               <button
                 key={track.videoId}
                 onClick={() => {
-                  addUrl(track.url, track.title);
+                  addUrl(track.url, track.title, track.durationMs);
                   setSearching(false);
                 }}
                 className="w-full text-left p-2 flex items-center gap-2 rounded-md hover:bg-[var(--bg-color)] cursor-pointer"

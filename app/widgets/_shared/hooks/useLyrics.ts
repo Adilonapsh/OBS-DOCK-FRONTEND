@@ -85,6 +85,10 @@ export function useLyrics({
   const [data, setData] = useState<LyricsState>(EMPTY_STATE);
   const durationRef = useRef(durationMs);
   durationRef.current = durationMs;
+  // Saat durasi lagu baru pertama kali diketahui (awalnya 0 sebelum reporter
+  // melapor), minta ulang sekali dengan durasi itu: backend bisa memilih versi
+  // lirik yang durasinya cocok / mengoreksi cache yang diisi tanpa durasi.
+  const hasDuration = durationMs > 0;
 
   useEffect(() => {
     if (!active) return;
@@ -259,10 +263,11 @@ export function useLyrics({
       cancelTimers();
       socket.disconnect();
     };
-    // durationMs sengaja dibaca lewat ref (berubah tiap detik) agar tidak
-    // memicu request ulang.
+    // durationMs dibaca lewat ref (berubah tiap laporan) agar tidak memicu
+    // request ulang; hanya transisi belum-tahu → sudah-tahu (hasDuration) yang
+    // memicu satu request tambahan dengan durasi.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, artist, track, queryKey, roomKey, musicKey]);
+  }, [active, artist, track, queryKey, roomKey, musicKey, hasDuration]);
 
   const ready = data.key === queryKey;
   const rawLyrics = active && ready ? data.lyrics : [];

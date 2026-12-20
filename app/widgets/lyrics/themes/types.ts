@@ -6,6 +6,8 @@ export type Timeline = {
   Position: number;
   EndTime: number;
   LastUpdatedTime: string;
+  /** true hanya kalau audio benar-benar berjalan (bukan buffering/loading). */
+  Running?: boolean;
 } | null;
 
 export type LyricWord = { timeMs: number; text: string };

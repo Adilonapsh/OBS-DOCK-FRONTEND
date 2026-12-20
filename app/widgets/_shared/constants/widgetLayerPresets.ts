@@ -247,7 +247,7 @@ export const WIDGET_LAYER_PRESETS: WidgetLayerPreset[] = [
     params: { theme: 'standard', pos: 'center', source: 'music', maxLyricsLines: '3' },
     fields: [
       themes(LYRICS_THEMES),
-      select('source', 'Sumber', [o('music', 'Song Request (socket)'), o('smtc', 'Media Player (SMTC)')]),
+      select('source', 'Sumber', [o('auto', 'Auto (Music Request, fallback SMTC)'), o('music', 'Song Request (socket)'), o('smtc', 'Media Player (SMTC)')]),
       font(), num('lyricsFontSize', 'Font lirik', 10, 72), num('maxLyricsLines', 'Max baris', 1, 12),
       select('lyricsAlign', 'Rata teks', [o('left', 'Left'), o('center', 'Center'), o('right', 'Right')]),
       bool('lrclibEnabled', 'Ambil dari LRCLIB'), pos(),
