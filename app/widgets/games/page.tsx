@@ -162,7 +162,7 @@ function GamesSettingsInner() {
   useEffect(() => {
     const s = io(getSocketUrl(), { transports: ['websocket', 'polling'] });
     socketRef.current = s;
-    const room = privateKey || 'global';
+    const room = privateKey || '';
 
     s.on('connect', () => {
       setConnected(true);
@@ -180,7 +180,7 @@ function GamesSettingsInner() {
     };
   }, [privateKey]);
 
-  const room = privateKey || 'global';
+  const room = privateKey || '';
 
   const sendCommand = (action: string, extra: Record<string, unknown> = {}) => {
     socketRef.current?.emit('game-command', {

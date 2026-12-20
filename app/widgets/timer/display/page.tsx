@@ -83,7 +83,7 @@ function TimerInner() {
     if (simulate) return; // live preview simulate - 1 file untuk OBS + preview, tidak perlu socket
     const s = io(getSocketUrl(), { transports: ['websocket', 'polling'] as const });
     timerSocketRef.current = s as any;
-    const room = privateKey || 'global';
+    const room = privateKey || '';
     s.on('connect', () => { s.emit('join-room', room); s.emit('timer-get', { privateKey: room }); });
     s.on('timer-update', (data: { totalSeconds?: number; isRunning?: boolean; currentSession?: number; focusMinutes?: number; totalSessions?: number; mode?: string; subathonMode?: string; updatedAt?: number; addedSeconds?: number; delta?: number }) => {
       const now = Date.now();
@@ -165,7 +165,7 @@ function TimerInner() {
       return next;
     });
     if (hasSocketTimerRef.current && timerSocketRef.current) {
-      const room = privateKey || 'global';
+      const room = privateKey || '';
       (timerSocketRef.current as any).emit('timer-control', { privateKey: room, action: sec >= 0 ? 'add' : 'sub', seconds: Math.abs(sec) });
     }
   };

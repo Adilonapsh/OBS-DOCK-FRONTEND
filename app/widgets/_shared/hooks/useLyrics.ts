@@ -121,7 +121,7 @@ export function useLyrics({
       }
     }
 
-    const room = roomKey || 'global';
+    const room = roomKey || '';
     const socket = io(getSocketUrl(), { transports: ['websocket', 'polling'] });
     const rankOf = (r: { synced: LyricLine[]; plain: string }) => (r.synced.length ? 2 : r.plain ? 1 : 0);
 

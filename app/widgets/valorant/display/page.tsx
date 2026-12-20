@@ -75,7 +75,7 @@ function ValorantInner() {
   useEffect(() => {
     if (simulate) return;
     const s = io(getSocketUrl(), { transports: ['websocket', 'polling'] as const });
-    const room = privateKey || 'global';
+    const room = privateKey || '';
     s.on('connect', () => {
       s.emit('join-room', room);
       s.emit('valorant-party-get', { privateKey: room });

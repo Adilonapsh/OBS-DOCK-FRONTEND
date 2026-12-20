@@ -545,7 +545,7 @@ export default function Home() {
         const initPrivateKey = async () => {
             const keyFromUrl = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("key")?.trim() : null;
             if (keyFromUrl) {
-                const isHex = /^[a-f0-9]{32,64}$/i.test(keyFromUrl) || keyFromUrl.startsWith("guest_") || keyFromUrl.length >= 16;
+                const isHex = /^[a-f0-9]{32,64}$/i.test(keyFromUrl) || keyFromUrl.length >= 16;
                 if (!isHex) {
                     setPrivateKeyError("Private key di URL tidak valid (format hex).");
                 } else {
@@ -641,14 +641,6 @@ export default function Home() {
                 } catch { }
             }
             if (!session) {
-                const guestKey = typeof window !== "undefined" ? sessionStorage.getItem("guest_private_key") : null;
-                const guestVerified = typeof window !== "undefined" ? sessionStorage.getItem("dock_private_verified") : null;
-                if (guestKey && guestVerified === guestKey) {
-                    setPrivateKey(guestKey);
-                    setPrivateKeyVerified(true);
-                    setPrivateKeyLoading(false);
-                    return;
-                }
                 // Fallback persisten: tab baru / sessionStorage kosong tapi pernah verifikasi di perangkat ini.
                 const storedKey = typeof window !== "undefined" ? (() => { try { return localStorage.getItem("dock_private_key"); } catch { return null; } })() : null;
                 if (storedKey) {
@@ -657,7 +649,7 @@ export default function Home() {
                         const { data: isValid } = await (supabase as any).rpc("verify_private_key", { p_key: storedKey });
                         ok = !!isValid;
                     } catch {
-                        ok = /^[a-f0-9]{32,64}$/i.test(storedKey) || storedKey.startsWith("guest_") || storedKey.length >= 16;
+                        ok = /^[a-f0-9]{32,64}$/i.test(storedKey) || storedKey.length >= 16;
                     }
                     if (ok) {
                         setPrivateKey(storedKey);
@@ -773,10 +765,10 @@ export default function Home() {
         let verified = false;
         try {
             const { data: isValid, error } = await (supabase as any).rpc("verify_private_key", { p_key: input });
-            if (error && error.message?.includes("not exist")) verified = /^[a-f0-9]{32,64}$/i.test(input) || input.startsWith("guest_") || input.length >= 16;
+            if (error && error.message?.includes("not exist")) verified = /^[a-f0-9]{32,64}$/i.test(input) || input.length >= 16;
             else verified = !!isValid;
         } catch {
-            verified = /^[a-f0-9]{32,64}$/i.test(input) || input.startsWith("guest_") || input.length >= 16;
+            verified = /^[a-f0-9]{32,64}$/i.test(input) || input.length >= 16;
         }
         if (verified) {
             setPrivateKey(input);
@@ -1092,7 +1084,7 @@ export default function Home() {
     const getRelayRoom = () =>
         privateKeyRef.current ||
         (typeof window !== 'undefined' ? readStoredDockKey(true) : '') ||
-        'global';
+        '';
 
     // Status koneksi Socket.IO ke backend (bukan OBS/Streamer.bot).
     const [serverConnected, setServerConnected] = useState(false);
@@ -1112,7 +1104,7 @@ export default function Home() {
 
     // Kirim party code terbaru ke server tiap berubah / ganti room.
     useEffect(() => {
-        const room = privateKey || (typeof window !== 'undefined' ? (readStoredDockKey() || '') : '') || 'global';
+        const room = privateKey || (typeof window !== 'undefined' ? (readStoredDockKey() || '') : '') || '';
         pollSocketRef.current?.emit('valorant-party-set', {
             privateKey: room,
             partyCode: valorantPartyCode,
@@ -1133,7 +1125,7 @@ export default function Home() {
         });
         pollSocketRef.current = s;
         let lastConnectedAt = Date.now();
-        const getRoom = () => privateKey || (typeof window !== 'undefined' ? (readStoredDockKey() || '') : '') || 'global';
+        const getRoom = () => privateKey || (typeof window !== 'undefined' ? (readStoredDockKey() || '') : '') || '';
         // Overlay baru minta durasi live sekali saat connect (bukan polling).
         s.on('stream-time-get', () => {
             const last = lastStreamTimeEmitRef.current;
@@ -1590,7 +1582,7 @@ export default function Home() {
     useEffect(() => {
         privateKeyRef.current = privateKey;
         if (pollSocketRef.current?.connected) {
-            const room = privateKey || (typeof window !== 'undefined' ? (readStoredDockKey() || '') : '') || 'global';
+            const room = privateKey || (typeof window !== 'undefined' ? (readStoredDockKey() || '') : '') || '';
             pollSocketRef.current.emit('join-room', room);
             // Daftarkan ulang host OBS ke room yang benar saat private key berubah
             // (mis. selesai verifikasi setelah OBS sudah terlanjur connect).
@@ -1615,7 +1607,7 @@ export default function Home() {
     }, [privateKey]);
 
     useEffect(() => {
-        const room = privateKey || readStoredDockKey() || 'global';
+        const room = privateKey || readStoredDockKey() || '';
         setGameStatus(null);
         setActiveWidgets([]);
         const socket = io(getSocketUrl(), { transports: ['websocket', 'polling'] as const });
@@ -1733,7 +1725,7 @@ export default function Home() {
         }
         createPoll(question, options, duration);
         // also emit to poll widget (real OBS data)
-        const room = privateKey || (typeof window !== 'undefined' ? (readStoredDockKey() || '') : '') || 'global';
+        const room = privateKey || (typeof window !== 'undefined' ? (readStoredDockKey() || '') : '') || '';
         if (pollSocketRef.current?.connected) {
             pollSocketRef.current.emit('poll-create', { privateKey: room, question, options, duration, theme: 'bar', visible: showPoll });
         } else {
@@ -1749,25 +1741,25 @@ export default function Home() {
         setLayout({ ...layout, createPoll: false });
     }
     const handlePausePoll = () => {
-        const room = activePoll?.room || privateKey || (typeof window !== 'undefined' ? (readStoredDockKey() || '') : '') || 'global';
+        const room = activePoll?.room || privateKey || (typeof window !== 'undefined' ? (readStoredDockKey() || '') : '') || '';
         if (!pollSocketRef.current) return;
         if (activePoll?.paused) pollSocketRef.current.emit('poll-resume', { privateKey: room });
         else pollSocketRef.current.emit('poll-pause', { privateKey: room });
     };
     const handleStopPoll = () => {
-        const room = activePoll?.room || privateKey || (typeof window !== 'undefined' ? (readStoredDockKey() || '') : '') || 'global';
+        const room = activePoll?.room || privateKey || (typeof window !== 'undefined' ? (readStoredDockKey() || '') : '') || '';
         showConfirm({ title: "Stop polling?", description: "Hasil akhir akan tetap tampil di OBS sampai poll baru.", onConfirm: () => { pollSocketRef.current?.emit('poll-end', { privateKey: room }); } });
         return;
     };
     const handleClearPoll = () => {
-        const room = activePoll?.room || privateKey || (typeof window !== 'undefined' ? (readStoredDockKey() || '') : '') || 'global';
+        const room = activePoll?.room || privateKey || (typeof window !== 'undefined' ? (readStoredDockKey() || '') : '') || '';
         pollSocketRef.current?.emit('poll-clear', { privateKey: room });
         setActivePoll(null);
     };
     const handleToggleShowPoll = () => {
         const next = !showPoll;
         setShowPoll(next);
-        const room = activePoll?.room || privateKey || (typeof window !== 'undefined' ? (readStoredDockKey() || '') : '') || 'global';
+        const room = activePoll?.room || privateKey || (typeof window !== 'undefined' ? (readStoredDockKey() || '') : '') || '';
         pollSocketRef.current?.emit('poll-visibility', { privateKey: room, visible: next });
     };
 
@@ -1789,35 +1781,35 @@ export default function Home() {
     const handleAddTask = () => {
         const text = newTaskText.trim();
         if (!text) { gooeyToast.error('Teks task tidak boleh kosong!'); return; }
-        const room = privateKey || (typeof window !== 'undefined' ? (readStoredDockKey() || '') : '') || 'global';
+        const room = privateKey || (typeof window !== 'undefined' ? (readStoredDockKey() || '') : '') || '';
         pollSocketRef.current?.emit('task-add', { privateKey: room, text });
         setNewTaskText("");
     }
     const handleToggleTask = (id: string) => {
-        const room = activeTasks?.room || privateKey || (typeof window !== 'undefined' ? (readStoredDockKey() || '') : '') || 'global';
+        const room = activeTasks?.room || privateKey || (typeof window !== 'undefined' ? (readStoredDockKey() || '') : '') || '';
         pollSocketRef.current?.emit('task-toggle', { privateKey: room, id });
     }
     const handleRemoveTask = (id: string) => {
-        const room = activeTasks?.room || privateKey || (typeof window !== 'undefined' ? (readStoredDockKey() || '') : '') || 'global';
+        const room = activeTasks?.room || privateKey || (typeof window !== 'undefined' ? (readStoredDockKey() || '') : '') || '';
         pollSocketRef.current?.emit('task-remove', { privateKey: room, id });
     }
     const handleMoveTask = (from: number, to: number) => {
         const items = (activeTasks as { items?: unknown[] })?.items || [];
         if (from === to || from < 0 || to < 0 || from >= items.length || to >= items.length) return;
-        const room = activeTasks?.room || privateKey || (typeof window !== 'undefined' ? (readStoredDockKey() || '') : '') || 'global';
+        const room = activeTasks?.room || privateKey || (typeof window !== 'undefined' ? (readStoredDockKey() || '') : '') || '';
         pollSocketRef.current?.emit('task-move', { privateKey: room, from, to });
     }
     const handleClearTasks = () => {
         showConfirm({
             title: "Hapus semua tasks?", description: "Semua task akan dihapus permanen.", variant: "danger", onConfirm: () => {
-                const room = activeTasks?.room || privateKey || (typeof window !== 'undefined' ? (readStoredDockKey() || '') : '') || 'global';
+                const room = activeTasks?.room || privateKey || (typeof window !== 'undefined' ? (readStoredDockKey() || '') : '') || '';
                 pollSocketRef.current?.emit('task-clear', { privateKey: room });
                 setActiveTasks(null);
             }
         });
         return;
     }
-    const getTimerRoom = () => privateKey || (typeof window !== 'undefined' ? (readStoredDockKey() || '') : '') || 'global';
+    const getTimerRoom = () => privateKey || (typeof window !== 'undefined' ? (readStoredDockKey() || '') : '') || '';
     // Sinkron Auto Pin ke Stream Deck plugin via relay backend (room privateKey).
     useEffect(() => {
         const s = pollSocketRef.current;
@@ -2133,7 +2125,7 @@ export default function Home() {
         // Sebelumnya hanya tkSocket → pin chat YouTube/Twitch tidak muncul di widget kalau TikTok tidak konek.
         // Room pakai getTimerRoom() (ada fallback sessionStorage) agar sama dengan chat/event lain.
         const payload = {
-            username: tiktokConfig.username || "global",
+            username: tiktokConfig.username || '',
             privateKey: getTimerRoom(),
             voiceId: readSpeakVoiceId(),
             chat: { nickname: user, comment: text, profilePictureUrl: avatar, platform: platform }
@@ -2286,7 +2278,7 @@ export default function Home() {
 
         // Sama seperti pin: pollSocket selalu konek, tkSocket sebagai fallback.
         const payload = {
-            username: tiktokConfig.username || "global",
+            username: tiktokConfig.username || '',
             privateKey: getTimerRoom(),
             chat: { nickname: user, comment: text, profilePictureUrl: avatar, platform: platform }
         };
@@ -3287,7 +3279,7 @@ export default function Home() {
     const disconnectOBS = () => {
         obsManualDisconnectRef.current = true;
         obsConfigDirtyRef.current = true;
-        pollSocketRef.current?.emit("obs-host-unregister", { privateKey: privateKey || readStoredDockKey() || "global" });
+        pollSocketRef.current?.emit("obs-host-unregister", { privateKey: privateKey || readStoredDockKey() || '' });
         obsRelayRoomRef.current = "";
         rejectObsRelayPending("OBS diputus dari dock host.");
         if (obsReconnectTimerRef.current) {
@@ -3312,7 +3304,7 @@ export default function Home() {
     const reconnectOBS = () => {
         obsManualDisconnectRef.current = false;
         obsConfigDirtyRef.current = false;
-        pollSocketRef.current?.emit("obs-host-unregister", { privateKey: privateKey || readStoredDockKey() || "global" });
+        pollSocketRef.current?.emit("obs-host-unregister", { privateKey: privateKey || readStoredDockKey() || '' });
         obsRelayRoomRef.current = "";
         rejectObsRelayPending("OBS sedang menyambung ulang di dock host.");
         if (obsReconnectTimerRef.current) {
@@ -3360,7 +3352,7 @@ export default function Home() {
                     // Penanda onboarding: OBS benar-benar terautentikasi (bukan cuma config disimpan).
                     try { localStorage.setItem("keluno:obs-connected", "1"); } catch { }
                     // Daftarkan dock ini sebagai host OBS untuk halaman /obs-controller.
-                    const relayRoom = privateKey || readStoredDockKey() || "global";
+                    const relayRoom = privateKey || readStoredDockKey() || '';
                     obsRelayRoomRef.current = relayRoom;
                     pollSocketRef.current?.emit("obs-host-register", { privateKey: relayRoom });
                     socket.send(JSON.stringify({ op: 6, d: { requestType: "GetVideoSettings", requestId: "get_fps" } }));
@@ -3386,7 +3378,7 @@ export default function Home() {
                     const eventData = data.d?.eventData ?? {};
                     // Teruskan event OBS ke /obs-controller lewat backend.
                     pollSocketRef.current?.emit("obs-event", {
-                        privateKey: privateKey || readStoredDockKey() || "global",
+                        privateKey: privateKey || readStoredDockKey() || '',
                         event: data.d,
                     });
 
@@ -3555,7 +3547,7 @@ export default function Home() {
                                 last.at = nowMs;
                                 last.seconds = seconds;
                                 pollSocketRef.current?.emit("stream-time", {
-                                    privateKey: privateKey || readStoredDockKey() || "global",
+                                    privateKey: privateKey || readStoredDockKey() || '',
                                     active,
                                     seconds,
                                 });
@@ -4750,7 +4742,7 @@ export default function Home() {
                                 )}
 
                                 {(sectionVisible as any).musicQueue !== false && (
-                                    <MusicQueueList getRoom={() => privateKey || readStoredDockKey(true) || "global"} />
+                                    <MusicQueueList getRoom={() => privateKey || readStoredDockKey(true) || ''} />
                                 )}
 
                                 {(sectionVisible as any).arrivals !== false && (
@@ -5395,7 +5387,7 @@ export default function Home() {
                 const gameSettingsHref = `/games/trivia${privateKey ? `?key=${encodeURIComponent(privateKey)}` : ''}`;
                 const sendGameCommand = (action: 'start' | 'stop' | 'skip' | 'reset') => {
                     gameSocketRef.current?.emit('game-command', {
-                        privateKey: privateKey || readStoredDockKey() || 'global',
+                        privateKey: privateKey || readStoredDockKey() || '',
                         gameId: TRIVIA_GAME_ID,
                         action,
                     });
@@ -5667,7 +5659,7 @@ export default function Home() {
                                                         </div>
                                                         <div className="flex items-center gap-1.5 shrink-0">
                                                             <button
- onClick={() => gameSocketRef.current?.emit('game-get', { privateKey: privateKey || readStoredDockKey() || 'global', gameId: TRIVIA_GAME_ID })}
+ onClick={() => gameSocketRef.current?.emit('game-get', { privateKey: privateKey || readStoredDockKey() || '', gameId: TRIVIA_GAME_ID })}
  className="w-7 h-7 grid place-items-center rounded-full btn-secondary border "
  title="Refresh status game"
  >
@@ -5743,7 +5735,7 @@ export default function Home() {
                                             {tab.id === 'music' && (
                                                 <div className="p-3 max-h-[380px] overflow-y-auto custom-scrollbar">
                                                     <MusicControl
-                                                        getRoom={() => privateKey || readStoredDockKey(true) || "global"}
+                                                        getRoom={() => privateKey || readStoredDockKey(true) || ''}
                                                     />
                                                 </div>
                                             )}

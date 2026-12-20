@@ -266,7 +266,7 @@ function DonationsInner() {
           <div className="flex items-center gap-3">
             <button onClick={() => setSidebarOpen(true)} className="lg:hidden p-2 -ml-2 text-gray-400 hover:text-white"><Menu className="w-5 h-5" /></button>
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-amber-500 text-black rounded-full text-[10px] font-black tracking-widest uppercase"><Wallet2 className="w-3 h-3" /> DONASI</span>
-            <span className="hidden md:inline text-[10px] text-gray-500 font-bold">{filtered.length} logs • {privateKey ? `${privateKey.slice(0, 6)}…` : 'global'}</span>
+            <span className="hidden md:inline text-[10px] text-gray-500 font-bold">{filtered.length} logs • {privateKey ? `${privateKey.slice(0, 6)}…` : 'tanpa key'}</span>
           </div>
           <div className="flex items-center gap-2">
             <button onClick={fetchLogs} className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 btn-secondary border rounded-xl text-[10px] font-black uppercase "><RefreshCw className={`w-3 h-3 ${loading ? 'animate-spin' : ''}`} /> Refresh</button>

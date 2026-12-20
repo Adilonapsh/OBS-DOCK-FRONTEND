@@ -92,7 +92,7 @@ function ViewCounterInner() {
   useEffect(() => {
     if (simulate) return; // mode simulate - demo data lokal, tidak perlu socket
     const socket: Socket = io(getSocketUrl(), { transports: ['websocket', 'polling'] });
-    const room = privateKey || 'global';
+    const room = privateKey || '';
     socket.on('connect', () => { setConnected(true); socket.emit('join-room', room); });
     socket.on('disconnect', () => setConnected(false));
     socket.on('tiktok-roomUser', (data: Record<string, unknown>) => {

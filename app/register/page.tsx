@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { User, Mail, Lock, Eye, EyeOff, UserPlus, Monitor, CheckCircle2, AlertCircle, ArrowRight, Loader2 } from "lucide-react";
+import { User, Mail, Lock, Eye, EyeOff, UserPlus, CheckCircle2, AlertCircle, ArrowRight, Loader2 } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import AuthLayout from "../components/AuthLayout";
 import GoogleAuthButton from "../components/GoogleAuthButton";
@@ -255,14 +255,6 @@ export default function RegisterPage() {
             {/* Alternative Signups */}
             <div className="space-y-3">
                 <GoogleAuthButton next="/dashboard?welcome=1" label="Daftar dengan Google" onError={setError} />
-
-                <button
-                    type="button"
-                    onClick={() => { const gk = "guest_" + Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, "0")).join(""); sessionStorage.setItem("guest_private_key", gk); sessionStorage.setItem("dock_private_verified", gk); try { localStorage.setItem("dock_private_key", gk); } catch {} router.push("/dock"); }}
-                    className="w-full flex items-center justify-center py-2.5 px-4 border border-slate-300 rounded-lg shadow-sm text-sm font-medium text-slate-700 bg-white hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-slate-200 transition-colors gap-3"
-                >
-                    <Monitor className="w-5 h-5 text-slate-600" /> Masuk sebagai Guest
-                </button>
             </div>
         </AuthLayout>
     );

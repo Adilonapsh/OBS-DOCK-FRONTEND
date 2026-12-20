@@ -141,7 +141,7 @@ function EventInner() {
   useEffect(() => {
     if (simulate) return; // mode simulate - demo data lokal, tidak perlu socket
     const socket: Socket = io(getSocketUrl(), { transports: ['websocket', 'polling'] });
-    const room = privateKey || 'global';
+    const room = privateKey || '';
     // Anti dobel: backend mengirim follow/subscribe sebagai tiktok-follow DAN
     // tiktok-member (TikTok native follow juga dobel) - tampilkan sekali saja.
     const seenJoin = new Map<string, number>();
@@ -158,7 +158,7 @@ function EventInner() {
             : '';
       if (urlToSave) {
         try {
-          const storageKey = `stinger-avatars:${privateKey || 'global'}`;
+          const storageKey = `stinger-avatars:${privateKey || ''}`;
           const raw = localStorage.getItem(storageKey);
           const parsed = raw ? JSON.parse(raw) : [];
           const list = Array.isArray(parsed)
@@ -263,7 +263,7 @@ function EventInner() {
       {obsMode && <style dangerouslySetInnerHTML={{ __html: `html,body{margin:0!important;padding:0!important;overflow:hidden!important;width:100vw!important;height:100vh!important;background:transparent!important} *{box-sizing:border-box}` }} />}
       <style>{`@import url('https://fonts.googleapis.com/css2?family=${encodeURIComponent(font).replace(/%20/g, '+')}:wght@400;700;900&display=swap'); ${KEYFRAMES_CSS} html,body{ background: ${obsMode ? 'transparent !important' : '#0a0a0a'}; }`}</style>
       <div id="event-display-root" className={`${obsMode ? `fixed inset-0 w-screen h-screen bg-transparent overflow-hidden flex p-2` : `w-full min-h-screen bg-[#0a0a0a] flex p-4`}`} style={{ background: obsMode ? 'transparent' : '#0a0a0a', fontFamily: `'${font}', sans-serif`, ...posStyle } as any}>
-        {!obsMode && !connected && liveEvents.length === 0 && <div className="absolute top-4 left-1/2 -translate-x-1/2 px-3 py-1.5 bg-yellow-500/20 border border-yellow-500/30 rounded-full text-yellow-300 text-[10px] font-black uppercase tracking-widest">Menghubungkan… privateKey={privateKey ? `${privateKey.slice(0, 6)}…` : 'global'} • server http://localhost:3000</div>}
+        {!obsMode && !connected && liveEvents.length === 0 && <div className="absolute top-4 left-1/2 -translate-x-1/2 px-3 py-1.5 bg-yellow-500/20 border border-yellow-500/30 rounded-full text-yellow-300 text-[10px] font-black uppercase tracking-widest">Menghubungkan… privateKey={privateKey ? `${privateKey.slice(0, 6)}…` : 'tanpa key'} • server http://localhost:3000</div>}
         {!obsMode && <div className="absolute top-4 right-4 px-2 py-1 bg-black/40 backdrop-blur border border-white/10 rounded-full text-[9px] font-black uppercase tracking-widest text-gray-400">EVENT • {theme} • {simulate ? 'simulate' : connected ? 'connected' : 'offline'} • {liveEvents.length}/{maxEvents}</div>}
         <AutoScale defaultBase={420} baseWidth={theme === 'perchar' ? 480 : theme === 'alert' ? 800 : 420}>
           {renderTheme()}

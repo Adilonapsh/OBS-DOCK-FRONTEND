@@ -175,7 +175,7 @@ function WidgetDisplayContent() {
     socketRef.current = socket;
     socket.on("connect", () => {
       setConnected(true);
-      const room = privateKey || "global";
+      const room = privateKey || '';
       socket.emit("join-room", room);
       socket.emit("pin-get", { privateKey: room });
     });
@@ -363,7 +363,7 @@ function WidgetDisplayContent() {
                   </span>
                 </div>
                 <div className="text-gray-500 text-[10px] font-medium">
-                  Browser Source • Transparent • key isolasi {privateKey ? `${privateKey.slice(0, 8)}…` : "GLOBAL"}
+                  Browser Source • Transparent • key isolasi {privateKey ? `${privateKey.slice(0, 8)}…` : "TANPA KEY"}
                   {viewerCount !== null && <span className="ml-2 inline-flex items-center gap-1 text-violet-400"><Eye className="w-3 h-3" /> {viewerCount} viewers</span>}
                 </div>
               </div>

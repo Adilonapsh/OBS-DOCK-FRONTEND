@@ -105,7 +105,7 @@ function PinnedInner() {
       return; // mode simulate - 1 file untuk OBS + preview, tidak perlu socket
     }
     const socket: Socket = io(getSocketUrl(), { transports: ['websocket', 'polling'] });
-    const room = privateKey || 'global';
+    const room = privateKey || '';
     socket.on('connect', () => {
       setConnected(true);
       socket.emit('join-room', room);

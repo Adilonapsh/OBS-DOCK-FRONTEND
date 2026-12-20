@@ -164,7 +164,7 @@ function ChatInner() {
   useEffect(() => {
     if (simulate) return; // mode simulate - demo data lokal, tidak perlu socket
     const socket: Socket = io(getSocketUrl(), { transports: ['websocket', 'polling'] });
-    const room = privateKey || 'global';
+    const room = privateKey || '';
     socket.on('connect', () => { setConnected(true); socket.emit('join-room', room); });
     socket.on('disconnect', () => setConnected(false));
     socket.on('tiktok-chat', (data: Record<string, unknown>) => {
@@ -316,7 +316,7 @@ function ChatInner() {
         style={{ ...posStyle, background: obsMode ? 'transparent' : '#0a0a0a', fontFamily: `'${font}', sans-serif` } as any}
       >
         {!obsMode && !connected && liveChats.length === 0 && (
-          <div className="absolute top-4 left-1/2 -translate-x-1/2 px-3 py-1.5 bg-yellow-500/20 border border-yellow-500/30 rounded-full text-yellow-300 text-[10px] font-black uppercase tracking-widest">Menghubungkan… privateKey={privateKey ? `${privateKey.slice(0, 6)}…` : 'global'} • server http://localhost:3000</div>
+          <div className="absolute top-4 left-1/2 -translate-x-1/2 px-3 py-1.5 bg-yellow-500/20 border border-yellow-500/30 rounded-full text-yellow-300 text-[10px] font-black uppercase tracking-widest">Menghubungkan… privateKey={privateKey ? `${privateKey.slice(0, 6)}…` : 'tanpa key'} • server http://localhost:3000</div>
         )}
         {!obsMode && <div className="absolute top-4 right-4 px-2 py-1 bg-black/40 backdrop-blur border border-white/10 rounded-full text-[9px] font-black uppercase tracking-widest text-gray-400">CHAT • {theme} • {simulate ? 'simulate' : connected ? 'connected' : 'offline'} • {filteredChats.length}/{maxMessages}</div>}
         <AutoScale defaultBase={horizontal ? 960 : 420} baseWidth={horizontal ? 960 : theme === 'perchar' ? 480 : theme === 'boxed' ? 440 : 420}>

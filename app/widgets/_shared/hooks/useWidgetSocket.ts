@@ -11,10 +11,10 @@ export function useWidgetSocket(privateKey: string): { socket: Socket | null; co
 
   useEffect(() => {
     const s = io(getSocketUrl(), { transports: ['websocket', 'polling'] });
-    const room = privateKey || 'global';
+    const room = privateKey || '';
     s.on('connect', () => {
       setConnected(true);
-      s.emit('join-room', room);
+      if (room) s.emit('join-room', room);
     });
     s.on('disconnect', () => setConnected(false));
     setSocket(s);

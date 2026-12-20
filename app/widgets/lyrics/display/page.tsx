@@ -336,7 +336,7 @@ function LyricsDisplayInner() {
     durationMs: timeline?.EndTime || 0,
     offsetMs: lyricsOffsetMs,
     autoSync: lyricsAutoSync,
-    roomKey: musicRoomKey || 'global',
+    roomKey: musicRoomKey || '',
     musicKey,
   });
   const demoActiveIndex = findActiveLyricIndex(demoLyrics, currentPos);
@@ -538,7 +538,7 @@ function LyricsDisplayInner() {
     const socket: Socket = io(getSocketUrl(), { transports: ['websocket', 'polling'] });
     // Samakan dengan widget Music: tanpa private key pakai room 'global',
     // supaya overlay tetap tersambung dan waktunya ikut berjalan.
-    const room = musicRoomKey || 'global';
+    const room = musicRoomKey || '';
     const auth = { key: musicRoomKey || room, privateKey: musicRoomKey || room, room };
     // Tanpa private key: server mem-broadcast event tiap room ke room 'global'.
     // Ikuti room pertama yang benar-benar punya lagu agar waktu lirik tetap

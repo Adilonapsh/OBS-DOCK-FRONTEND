@@ -880,7 +880,7 @@ export default function ObsController() {
     /* ------------------------------ connection ------------------------------ */
 
     const connectSocket = useCallback((roomKey: string) => {
-        const key = (roomKey || "").trim() || "global";
+        const key = (roomKey || "").trim() || '';
         roomRef.current = key;
         setRoom(key);
         setRoomInput(key);
@@ -1170,7 +1170,7 @@ export default function ObsController() {
         // Ditunda satu tick agar tidak memicu setState sinkron di dalam effect
         // (React 19 lint: set-state-in-effect) dan aman saat hydration.
         const timer = setTimeout(() => {
-            if (mountedRef.current) connectSocket(readRoomKey() || "global");
+            if (mountedRef.current) connectSocket(readRoomKey() || '');
         }, 0);
 
         return () => {

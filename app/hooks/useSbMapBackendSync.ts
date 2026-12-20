@@ -19,7 +19,7 @@ let sharedSocket: Socket | null = null;
 let sharedRoom = '';
 
 function activeRoom(): string {
-  return readActivePrivateKey() || 'global';
+  return readActivePrivateKey() || '';
 }
 
 function ensureSharedSocket(room: string): Socket {
@@ -40,7 +40,7 @@ function ensureSharedSocket(room: string): Socket {
   socket.on('connect', requestMaps);
   socket.on('sb-map-sync', (data: any) => {
     if (!data) return;
-    if (String(data.room || 'global') !== room) return;
+    if (String(data.room || '') !== room) return;
     const kind = String(data.kind || '') as SbMapKind;
     const set = remoteListeners[kind];
     if (!set || !data.map) return;
@@ -57,6 +57,7 @@ function ensureSharedSocket(room: string): Socket {
 export function pushSbMapToBackend(kind: SbMapKind, map: unknown): void {
   try {
     const room = activeRoom();
+    if (!room) return;
     const socket = ensureSharedSocket(room);
     const payload = { privateKey: room, kind, map };
     if (socket.connected) socket.emit('sb-map-set', payload);
@@ -75,6 +76,7 @@ export function useSbMapBackendSync(kind: SbMapKind, onRemote: RemoteMapListener
 
   useEffect(() => {
     const room = activeRoom();
+    if (!room) return;
     const socket = ensureSharedSocket(room);
     const listener: RemoteMapListener = (map, updatedAt) => cbRef.current(map, updatedAt);
     remoteListeners[kind].add(listener);

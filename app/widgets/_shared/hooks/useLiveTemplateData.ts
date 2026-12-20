@@ -74,7 +74,7 @@ export function useLiveTemplateData(opts: LiveTemplateOptions = {}): { data: Tem
   const [pinned, setPinned] = useState<Record<string, any> | null>(null);
   const [smtc, setSmtc] = useState<Record<string, any> | null>(null);
 
-  const room = privateKey || 'global';
+  const room = privateKey || '';
 
   useEffect(() => {
     const t = setInterval(() => setTick(x => x + 1), 1000);

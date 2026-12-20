@@ -1349,7 +1349,7 @@ function GamesInner() {
     }
     const socket = io(getSocketUrl(), { transports: ['websocket', 'polling'] });
     socketRef.current = socket;
-    const room = privateKey || 'global';
+    const room = privateKey || '';
 
     socket.on('connect', () => {
       setConnected(true);
@@ -1470,7 +1470,7 @@ function GamesInner() {
     const socket = socketRef.current;
     if (!socket?.connected) return;
     socket.emit('game-status', {
-      privateKey: privateKey || 'global',
+      privateKey: privateKey || '',
       gameId: TRIVIA_GAME_ID,
       phase,
       topic: topicKey,

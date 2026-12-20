@@ -26,7 +26,7 @@ function MusicSettingsInner() {
   useEffect(() => {
     const s = io(getSocketUrl(), { transports: ['websocket', 'polling'] });
     songSocket.current = s;
-    const room = privateKey || 'global';
+    const room = privateKey || '';
     s.on('connect', () => {
       s.emit('join-room', room);
       s.emit('song-get', { privateKey: room });
@@ -61,7 +61,7 @@ function MusicSettingsInner() {
     if (pushTimer.current) clearTimeout(pushTimer.current);
     pushTimer.current = setTimeout(() => {
       songSocket.current?.emit('song-settings', {
-        privateKey: privateKey || 'global',
+        privateKey: privateKey || '',
         command: state.command,
         nsfwFilter: state.nsfwFilter,
         blacklist: String(state.songBlacklist || '').split('\n'),

@@ -209,7 +209,7 @@ function SongsInner() {
 
   // Socket untuk cari lagu + masukkan ke queue lagu.
   useEffect(() => {
-    const room = privateKey || "global";
+    const room = privateKey || '';
     const socket = io(getSocketUrl(), { transports: ["websocket", "polling"] });
     socketRef.current = socket;
 
@@ -336,7 +336,7 @@ function SongsInner() {
     }
     setQueueingId(song.id);
     socket.emit("song-add", {
-      privateKey: privateKey || "global",
+      privateKey: privateKey || '',
       url: song.url,
       videoId: song.videoId,
       kind: song.kind,

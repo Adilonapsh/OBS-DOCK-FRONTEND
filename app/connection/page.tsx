@@ -535,7 +535,7 @@ export default function ConfigPage() {
             const res = await fetch(`/api/donation/test`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ privateKey: donationPrivateKey || 'global', key: donationPrivateKey || 'global', platform, amount: 15000, donorName: 'TestDonasi', message: `Test ${platform} - halo!` }),
+                body: JSON.stringify({ privateKey: donationPrivateKey || '', key: donationPrivateKey || '', platform, amount: 15000, donorName: 'TestDonasi', message: `Test ${platform} - halo!` }),
             });
             const j = await res.json().catch(() => ({}));
             if (j?.ok) gooeyToast.success(`Test donasi ${platform} terkirim → cek widget / dock`);

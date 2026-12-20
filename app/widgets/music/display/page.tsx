@@ -571,7 +571,7 @@ function MusicInner() {
     if (simulate) return;
     const socket: Socket = io(getSocketUrl(), { transports: ['websocket', 'polling'] });
     socketRef.current = socket;
-    const room = privateKey || 'global';
+    const room = privateKey || '';
     const auth = { key: privateKey, privateKey, room };
     socket.on('connect', () => {
       setConnected(true);
@@ -650,7 +650,7 @@ function MusicInner() {
   const emitEnded = () => {
     const s = socketRef.current;
     if (!s || simulate) return;
-    const room = privateKey || 'global';
+    const room = privateKey || '';
     s.emit('song-control', {
       key: privateKey,
       privateKey,
@@ -1048,7 +1048,7 @@ function MusicInner() {
       } catch { /* player belum siap */ }
       liveRef.current.position = position;
       liveRef.current.duration = duration;
-      const room = privateKey || 'global';
+      const room = privateKey || '';
       s.emit('song-progress', {
         key: privateKey,
         privateKey,

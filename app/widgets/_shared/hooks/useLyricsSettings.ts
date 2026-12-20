@@ -23,7 +23,7 @@ function clampOffset(value: number): number {
  * tetap memakai parameter URL `lyricsOffset` sebagai default.
  */
 export function useLyricsSettings({ roomKey = '' }: { roomKey?: string } = {}) {
-  const room = roomKey || 'global';
+  const room = roomKey || '';
   const [offset, setOffsetState] = useState<number | null>(null);
   const socketRef = useRef<Socket | null>(null);
   const roomKeyRef = useRef(roomKey);
@@ -40,7 +40,7 @@ export function useLyricsSettings({ roomKey = '' }: { roomKey?: string } = {}) {
     };
     const onSettings = (data: any) => {
       if (!data) return;
-      const incomingRoom = String(data.room || 'global');
+      const incomingRoom = String(data.room || '');
       // Widget dengan key sendiri hanya menerima pengaturan room-nya; overlay
       // tanpa key (global) menerima dari room mana pun (perubahan terakhir menang).
       if (roomKeyRef.current && incomingRoom !== room && incomingRoom !== 'global') return;

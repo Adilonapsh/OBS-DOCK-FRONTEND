@@ -131,7 +131,7 @@ function TaskInner() {
   useEffect(() => {
     const s = io(getSocketUrl(), { transports: ['websocket', 'polling'] as const });
     taskSocketRef.current = s as any;
-    const room = privateKey || 'global';
+    const room = privateKey || '';
     s.on('connect', () => { s.emit('join-room', room); s.emit('task-get', { privateKey: room }); });
     s.on('task-update', (data: { items?: TaskItem[] }) => {
       if (Array.isArray(data.items)) { setTasks(data.items as TaskItem[]); setHasSocketTasks(true); }
@@ -143,7 +143,7 @@ function TaskInner() {
   const handleToggleTask = (id: string) => {
     // optimistic local, lalu sync ke server (dock master) via socket persisten - biar 2-way sinkron
     setTasks((prev) => prev.map((t) => t.id === id ? { ...t, completed: !t.completed } : t));
-    const room = privateKey || 'global';
+    const room = privateKey || '';
     const sock: any = taskSocketRef.current;
     if (sock?.connected) sock.emit('task-toggle', { privateKey: room, id });
     else {
@@ -152,7 +152,7 @@ function TaskInner() {
     }
   };
   const handleAddTask = (text: string) => {
-    const room = privateKey || 'global';
+    const room = privateKey || '';
     const sock: any = taskSocketRef.current;
     if (sock?.connected) sock.emit('task-add', { privateKey: room, text });
     else {

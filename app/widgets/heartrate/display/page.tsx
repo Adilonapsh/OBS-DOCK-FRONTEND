@@ -104,7 +104,7 @@ function HeartrateInner() {
   useEffect(() => {
     if (simulate) return;
     const socket: Socket = io(getSocketUrl(), { transports: ['websocket', 'polling'] });
-    const room = privateKey || 'global';
+    const room = privateKey || '';
     socket.on('connect', () => { socket.emit('join-room', room); });
     socket.on('heartrate-update', (data: { bpm?: number; hr?: number }) => {
       const v = typeof data?.bpm === 'number' ? data.bpm : data?.hr;
@@ -161,7 +161,7 @@ function HeartrateInner() {
       >
         {!obsMode && !connected && bpm === null && (
           <div className="absolute top-4 left-1/2 -translate-x-1/2 px-3 py-1.5 bg-yellow-500/20 border border-yellow-500/30 rounded-full text-yellow-300 text-[10px] font-black uppercase tracking-widest text-center max-w-[90%]">
-            {resolvedChannelId && resolvedWsUrl ? `Menghubungkan Hyperate... ${status} • hr:${resolvedChannelId}` : !resolvedChannelId ? 'Butuh Channel ID (99c877) - isi di Connection' : 'Butuh WebSocket URL (wss://...?token=...) - isi di Connection'} • privateKey={privateKey ? `${privateKey.slice(0, 6)}…` : 'global'}
+            {resolvedChannelId && resolvedWsUrl ? `Menghubungkan Hyperate... ${status} • hr:${resolvedChannelId}` : !resolvedChannelId ? 'Butuh Channel ID (99c877) - isi di Connection' : 'Butuh WebSocket URL (wss://...?token=...) - isi di Connection'} • privateKey={privateKey ? `${privateKey.slice(0, 6)}…` : 'tanpa key'}
           </div>
         )}
         {!obsMode && (

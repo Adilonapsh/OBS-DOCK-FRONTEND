@@ -375,7 +375,7 @@ function StreamBarInner() {
   useEffect(() => {
     if (simulate || demo) return;
     const socket: Socket = io(getSocketUrl(), { transports: ['websocket', 'polling'] });
-    const room = privateKey || 'global';
+    const room = privateKey || '';
     const auth = { key: privateKey, privateKey, room };
 
     socket.on('connect', () => {

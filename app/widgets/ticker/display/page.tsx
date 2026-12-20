@@ -172,7 +172,7 @@ function TickerInner() {
 
     // 2) Socket live
     const socket: Socket = io(getSocketUrl(), { transports: ['websocket', 'polling'] });
-    const room = privateKey || 'global';
+    const room = privateKey || '';
     socket.on('connect', () => {
       socket.emit('join-room', room);
       socket.emit('donation-get', { privateKey: room, key: room });

@@ -108,7 +108,7 @@ export default function MusicControl({ room, roomId, onSaveRoom }: MusicControlP
   const [seekDrag, setSeekDrag] = useState<number | null>(null);
 
   const socketRef = useRef<Socket | null>(null);
-  const effectiveRoom = room.trim() || 'global';
+  const effectiveRoom = room.trim() || '';
 
   const currentSongId = song && song.queue.length > 0
     ? song.queue[Math.min(song.currentIndex, song.queue.length - 1)].id

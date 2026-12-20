@@ -893,7 +893,7 @@ export default function ObsControllerControl({ privateKey }: ObsControllerContro
   }, [applyState, loadSources, refreshScenes, sendRequest, syncRecordClock, syncStreamClock]);
 
   const connectSocket = useCallback((roomKey: string) => {
-    const key = (roomKey || '').trim() || 'global';
+    const key = (roomKey || '').trim() || '';
     roomRef.current = key;
     setRoom(key);
     setRoomInput(key);
@@ -1181,7 +1181,7 @@ export default function ObsControllerControl({ privateKey }: ObsControllerContro
   useEffect(() => {
     mountedRef.current = true;
     const savedOverride = typeof window !== 'undefined' ? (localStorage.getItem(OBS_ROOM_LS) || '').trim() : '';
-    const initialKey = savedOverride || (privateKey || '').trim() || readFallbackRoomKey() || 'global';
+    const initialKey = savedOverride || (privateKey || '').trim() || readFallbackRoomKey() || '';
     const timer = setTimeout(() => {
       if (mountedRef.current) connectSocket(initialKey);
     }, 0);
@@ -1385,7 +1385,7 @@ export default function ObsControllerControl({ privateKey }: ObsControllerContro
                     if (next) localStorage.setItem(OBS_ROOM_LS, next);
                     else localStorage.removeItem(OBS_ROOM_LS);
                   } catch {}
-                  connectSocket(next || (privateKey || '').trim() || 'global');
+                  connectSocket(next || (privateKey || '').trim() || '');
                 }
               }}
               className="flex-1 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white bg-[var(--accent)] rounded-lg cursor-pointer"
@@ -1396,7 +1396,7 @@ export default function ObsControllerControl({ privateKey }: ObsControllerContro
               type="button"
               onClick={() => {
                 try { localStorage.removeItem(OBS_ROOM_LS); } catch {}
-                const defKey = (privateKey || '').trim() || 'global';
+                const defKey = (privateKey || '').trim() || '';
                 connectSocket(defKey);
               }}
               className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[var(--text-label)] bg-[var(--panel-bg)] border border-[var(--border-color)] rounded-lg cursor-pointer"

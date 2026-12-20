@@ -22,7 +22,7 @@ export default function WidgetHeartbeat() {
   useEffect(() => {
     if (!widgetId) return;
 
-    const room = privateKey || 'global';
+    const room = privateKey || '';
     const socket = io(getSocketUrl(), { transports: ['websocket', 'polling'] });
     const heartbeat = () => socket.emit('widget-heartbeat', { privateKey: room, widgetId });
 

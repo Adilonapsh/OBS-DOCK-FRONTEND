@@ -194,7 +194,7 @@ function SpeakInner() {
   useEffect(() => {
     if (simulate) return;
     const socket: Socket = io(getSocketUrl(), { transports: ['websocket', 'polling'] });
-    const room = privateKey || 'global';
+    const room = privateKey || '';
     socket.on('connect', () => { setConnected(true); socket.emit('join-room', room); });
     socket.on('disconnect', () => setConnected(false));
     socket.on('speak-chat', (data: Record<string, unknown>) => {

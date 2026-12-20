@@ -93,7 +93,7 @@ function PollSettingsInner(){
   // socket for live poll preview (read-only)
   useEffect(()=>{
     const s=io(getSocketUrl(),{transports:['websocket','polling']});
-    const room=privateKey||'global';
+    const room=privateKey||'';
     s.on('connect',()=>{ s.emit('join-room', room); s.emit('poll-get',{privateKey:room}); });
     s.on('poll-update',(p:any)=> setActivePoll(p));
     s.on('poll-clear',()=> setActivePoll(null));

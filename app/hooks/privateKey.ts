@@ -10,7 +10,6 @@ export function readActivePrivateKey(): string | null {
     if (fromUrl) return fromUrl;
     return (
       sessionStorage.getItem('bypass_private_key') ||
-      sessionStorage.getItem('guest_private_key') ||
       localStorage.getItem('dock_private_key') ||
       null
     );

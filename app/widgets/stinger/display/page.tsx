@@ -107,7 +107,7 @@ function StingerDisplayInner() {
   // Avatar yang sudah terkumpul disimpan di sessionStorage supaya tetap ada
   // saat Browser Source OBS di-refresh (refresh = trigger transisi). Pool
   // tetap dibatasi 60 dan dibersihkan saat sesi browser/OBS benar-benar baru.
-  const avatarStorageKey = `stinger-avatars:${privateKey || 'global'}`;
+  const avatarStorageKey = `stinger-avatars:${privateKey || ''}`;
 
   const persistAvatar = useCallback(
     (url: string) => {

@@ -459,7 +459,7 @@ export default function MobileDockPage() {
   // ---- Dock Controls (Poll / Task / Pinned Chat / Games / Timer / Chat Feed)
   // Satu socket reusable; room mengikuti BGM room atau private key.
   const controlsRoom = useMemo(
-    () => bgmRoomId.trim().toLowerCase() || privateKey || 'global',
+    () => bgmRoomId.trim().toLowerCase() || privateKey || '',
     [bgmRoomId, privateKey]
   );
   const dockControls = useDockControls(keyVerified ? controlsRoom : '');

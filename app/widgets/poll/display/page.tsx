@@ -44,10 +44,10 @@ function PollInner(){
 
   const [poll, setPoll] = useState<PollState | null>(()=>{
     if (simulate) {
-      return { id:'sim', room: privateKey||'global', question:'Mana turnamen selanjutnya?', options:['Mobile Legends','Valorant','PUBG Mobile','Free Fire'], votes:[42,28,18,12], total:100, theme, duration:60, createdAt:Date.now()-10000, ended:false, visible:true, voterMap:{}, accent, bg, font, showPercent:true, showCount:true, showTotal:true, showTimer:true } as any;
+      return { id:'sim', room: privateKey||'', question:'Mana turnamen selanjutnya?', options:['Mobile Legends','Valorant','PUBG Mobile','Free Fire'], votes:[42,28,18,12], total:100, theme, duration:60, createdAt:Date.now()-10000, ended:false, visible:true, voterMap:{}, accent, bg, font, showPercent:true, showCount:true, showTotal:true, showTimer:true } as any;
     }
     if(qFallback && optsFallback.length>=2){
-      return { id:'fallback', room: privateKey||'global', question: qFallback, options: optsFallback, votes: Array(optsFallback.length).fill(0), total:0, theme, duration:60, createdAt:Date.now(), ended:false, visible:true, voterMap:{} } as any;
+      return { id:'fallback', room: privateKey||'', question: qFallback, options: optsFallback, votes: Array(optsFallback.length).fill(0), total:0, theme, duration:60, createdAt:Date.now(), ended:false, visible:true, voterMap:{} } as any;
     }
     return null;
   });
@@ -94,7 +94,7 @@ function PollInner(){
   useEffect(()=>{
     if (simulate) { setConnected(true); return; } // mode simulate - demo data lokal, tidak perlu socket
     const socket: Socket = io(getSocketUrl(), { transports:['websocket','polling'] });
-    const room = privateKey || 'global';
+    const room = privateKey || '';
     socket.on('connect',()=>{ setConnected(true); socket.emit('join-room', room); socket.emit('poll-get', { privateKey: room }); });
     socket.on('disconnect',()=>setConnected(false));
     socket.on('poll-update',(p:PollState)=>{

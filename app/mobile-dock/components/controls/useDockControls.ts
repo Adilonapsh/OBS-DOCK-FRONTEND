@@ -88,7 +88,7 @@ export function useDockControls(room: string): DockControlsApi {
   const socketRef = useRef<Socket | null>(null);
   const chatSeq = useRef(0);
   const speakClearTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const effectiveRoom = room.trim() || 'global';
+  const effectiveRoom = room.trim() || '';
 
   const emit = useCallback((event: string, payload: Record<string, unknown>) => {
     const s = socketRef.current;

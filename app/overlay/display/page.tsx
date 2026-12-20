@@ -91,7 +91,7 @@ function OverlayContent() {
 
     socket.on("connect", () => {
       setConnected(true);
-      const room = privateKey || "global";
+      const room = privateKey || '';
       // join room isolasi - server expects connect-tiktok with privateKey, but for overlay we join room manually
       socket.emit("join-room", room);
       // Sinkronkan pin terakhir setelah (re)connect.
@@ -299,7 +299,7 @@ function OverlayContent() {
                 </span>
               </div>
               <div className="text-gray-500 text-[10px] font-medium">
-                Browser Source • 1920×1080 • Transparent • key isolasi {privateKey ? `${privateKey.slice(0, 8)}…` : "GLOBAL"}
+                Browser Source • 1920×1080 • Transparent • key isolasi {privateKey ? `${privateKey.slice(0, 8)}…` : "TANPA KEY"}
                 {viewerCount !== null && <span className="ml-2 inline-flex items-center gap-1 text-cyan-400"><Eye className="w-3 h-3" /> {viewerCount} viewers</span>}
               </div>
             </div>
