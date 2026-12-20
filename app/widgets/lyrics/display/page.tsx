@@ -8,6 +8,7 @@ import { parseBrutalistParams } from '../../_shared/constants/brutalist';
 import { getStringParam as getStringParamShared } from '../../_shared/utils/url';
 import { getSocketUrl } from '../../_shared/utils/socket';
 import { useLyrics } from '../../_shared/hooks/useLyrics';
+import { useLyricsSettings } from '../../_shared/hooks/useLyricsSettings';
 import { findActiveLyricIndex, parseLRC, splitArtistTrack } from '../../_shared/utils/lyrics';
 import { cleanText } from '../../_shared/utils/text';
 import StandardTheme from '../themes/Standard';
@@ -140,7 +141,7 @@ function LyricsDisplayInner() {
   // Selaraskan timing lirik dengan durasi lagu. `lyricsOffset` dalam detik
   // (positif = lirik lebih telat) untuk koreksi manual.
   const lyricsAutoSync = getBoolParam(params, 'lyricsAutoSync', true);
-  const lyricsOffsetMs = Math.round((parseFloat(params.get('lyricsOffset') || '0') || 0) * 1000);
+  const urlLyricsOffsetSec = parseFloat(params.get('lyricsOffset') || '0') || 0;
   const lyricsAltAlign = getBoolParam(params, 'lyricsAltAlign', true);
   const lyricsKaraoke = getBoolParam(params, 'lyricsKaraoke', true);
   const lyricsBlur = getBoolParam(params, 'lyricsBlur', true);
@@ -154,6 +155,11 @@ function LyricsDisplayInner() {
     sourceParam === 'music' ? 'music' : sourceParam === 'auto' ? 'auto' : 'smtc';
   // Music Request room follows this widget's private key. No global-room fallback.
   const musicRoomKey = getStringParamShared(params, 'key', getStringParamShared(params, 'privateKey', ''));
+  // Offset live dari Music Control (Dock): begitu ada pengaturan tersimpan,
+  // nilainya menggantikan `lyricsOffset` URL dan langsung berubah realtime
+  // tanpa reload saat slider/ tombol offset di Dock digeser.
+  const { offset: liveLyricsOffset } = useLyricsSettings({ roomKey: musicRoomKey });
+  const lyricsOffsetMs = Math.round((liveLyricsOffset ?? urlLyricsOffsetSec) * 1000);
   const brutalist = parseBrutalistParams((k) => params.get(k));
   // Retro Cartoon kinetic lyric
   const retroFont = params.get('retroFont') || 'Lilita One';

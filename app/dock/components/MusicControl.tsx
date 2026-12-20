@@ -7,9 +7,8 @@ import { useLikedSongs } from '@/app/hooks/useLikedSongs';
 import { useSongBlacklist } from '@/app/hooks/useSongBlacklist';
 import { useSongHistory } from '@/app/hooks/useSongHistory';
 import { parseYouTubeVideoId, type LikedSong } from '@/app/lib/likedSongs';
-import { useLyrics } from '../../widgets/_shared/hooks/useLyrics';
-import { splitArtistTrack } from '../../widgets/_shared/utils/lyrics';
 import { cleanText } from '../../widgets/_shared/utils/text';
+import DockLyricsCard from './DockLyricsCard';
 
 export type SongItem = {
   id: string;
@@ -60,6 +59,9 @@ export default function MusicControl({
   const [likedQuery, setLikedQuery] = useState('');
   // Filter riwayat lagu yang sudah diputar.
   const [historyQuery, setHistoryQuery] = useState('');
+  // Liked Songs & History bisa di-collapse agar panel Music Control tidak panjang.
+  const [likedOpen, setLikedOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   // Posisi drag slider (seek) - dikirim ke server saat dilepas agar tidak spam.
   const [seekDrag, setSeekDrag] = useState<number | null>(null);
   // Sort queue via drag handle / tombol up-down - dikirim ke server (song-control move).
@@ -184,21 +186,6 @@ export default function MusicControl({
     const timer = setTimeout(() => void refreshHistory({ silent: true }), 1200);
     return () => clearTimeout(timer);
   }, [songId, refreshHistory]);
-
-  // Lirik dari hub backend (satu fetch untuk Dock + semua overlay).
-  const lyricsQuery = useMemo(() => {
-    if (!current) return { artist: '', track: '' };
-    return splitArtistTrack(cleanText(current.title));
-  }, [current?.id, current?.title]);
-  const { lyrics, plainLyrics, source: lyricsSource } = useLyrics({
-    track: lyricsQuery.track,
-    artist: lyricsQuery.artist,
-    enabled: Boolean(current),
-    positionMs: effPos * 1000,
-    durationMs: (song?.duration || 0) * 1000,
-    roomKey: room,
-    musicKey: current ? `${current.id}:${current.title}` : '',
-  });
 
   const control = (action: string, extra: Record<string, unknown> = {}) => {
     const s = getSocket();
@@ -355,10 +342,6 @@ export default function MusicControl({
   };
   const cmd = (song as (SongState & { settings?: { command?: string } }) | null)?.settings?.command || '!song';
   const lastError = (song as (SongState & { lastError?: string | null }) | null)?.lastError || null;
-  const activeLyric =
-    lyrics.length > 0 && song
-      ? [...lyrics].reverse().find((l) => l.timeMs <= effPos * 1000)
-      : null;
 
   return (
     <div className="flex-1 flex flex-col gap-4 overflow-y-auto custom-scrollbar pr-2 min-h-0">
@@ -534,27 +517,16 @@ export default function MusicControl({
 
       {/* grid 2: lirik + choose song */}
       <div className="grid grid-cols-2 gap-3">
-        <div className="stat-card space-y-2 min-h-[180px]">
-          <h4 className="text-gray-500 text-[9px] font-black uppercase flex items-center justify-between">
-            Lirik
-            {current && (lyrics.length > 0 || plainLyrics) && (
-              <span className={`text-[8px] font-mono ${lyrics.length > 0 ? 'text-green-400' : 'text-yellow-400'}`}>
-                {lyrics.length > 0 ? 'SYNCED' : 'PLAIN'} · {lyricsSource === 'lrc.red' ? 'lrc.red' : lyricsSource === 'lyrics.ovh' ? 'lyrics.ovh' : lyricsSource === 'lyrist' ? 'Lyrist' : 'LRCLIB'}
-              </span>
-            )}
-          </h4>
-          <div className="min-h-[48px] flex items-center">
-            {lyrics.length > 0 ? (
-              <div className="text-[13px] font-black text-white leading-relaxed">
-                {activeLyric ? activeLyric.text || '•' : '…'}
-              </div>
-            ) : plainLyrics ? (
-              <div className="text-[10px] text-gray-400 whitespace-pre-wrap leading-relaxed">{plainLyrics.slice(0, 800)}</div>
-            ) : (
-              <div className="text-[10px] text-gray-600 italic">{current ? 'Lirik tidak ditemukan.' : 'Putar lagu untuk lihat lirik.'}</div>
-            )}
-          </div>
-        </div>
+        <DockLyricsCard
+          title={current ? cleanText(current.title) : ''}
+          durationSec={song?.duration || 0}
+          positionSec={song?.position || 0}
+          isPlaying={Boolean(song?.isPlaying)}
+          advancing={song?.advancing !== false}
+          roomKey={room}
+          musicKey={current ? `${current.id}:${current.title}` : ''}
+          trackKey={current ? current.id : ''}
+        />
         <div className="stat-card space-y-2 min-h-[180px]">
           <h4 className="text-gray-500 text-[9px] font-black uppercase">Choose Song ({song?.queue.length || 0})</h4>
           <div className="space-y-1.5 max-h-[220px] overflow-y-auto custom-scrollbar">
@@ -664,9 +636,17 @@ export default function MusicControl({
       {/* Liked Songs - simpan ke Supabase, bisa langsung masuk queue. */}
       <div className="stat-card space-y-2">
         <div className="flex items-center justify-between gap-2">
-          <h4 className="text-gray-500 text-[9px] font-black uppercase flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setLikedOpen((v) => !v)}
+            className="flex items-center gap-1.5 text-gray-500 hover:text-white text-[9px] font-black uppercase transition-colors"
+            title={likedOpen ? 'Tutup Liked Songs' : 'Buka Liked Songs'}
+            aria-expanded={likedOpen}
+          >
+            <ChevronDown className={`w-3 h-3 transition-transform ${likedOpen ? '' : '-rotate-90'}`} />
             <Heart className="w-3 h-3 text-rose-400" /> Liked Songs ({likedSongs.length})
-          </h4>
+            {likedLoading && likedSongs.length === 0 && <Loader2 className="w-2.5 h-2.5 animate-spin text-gray-500" />}
+          </button>
           <button
             onClick={() => openLikedPage()}
             className="flex items-center gap-1 text-[9px] font-black uppercase text-green-400 hover:text-green-300"
@@ -685,6 +665,8 @@ export default function MusicControl({
             {blacklistError}
           </div>
         )}
+        {likedOpen && (
+          <>
         {likedSongs.length > 0 && (
           <div className="relative">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3 h-3 text-gray-500 pointer-events-none" />
@@ -766,14 +748,24 @@ export default function MusicControl({
             })}
           </div>
         )}
+          </>
+        )}
       </div>
 
       {/* History - lagu yang sudah diputar. Satu URL = satu baris (tidak dobel). */}
       <div className="stat-card space-y-2">
         <div className="flex items-center justify-between gap-2">
-          <h4 className="text-gray-500 text-[9px] font-black uppercase flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setHistoryOpen((v) => !v)}
+            className="flex items-center gap-1.5 text-gray-500 hover:text-white text-[9px] font-black uppercase transition-colors"
+            title={historyOpen ? 'Tutup History' : 'Buka History'}
+            aria-expanded={historyOpen}
+          >
+            <ChevronDown className={`w-3 h-3 transition-transform ${historyOpen ? '' : '-rotate-90'}`} />
             <History className="w-3 h-3 text-cyan-400" /> History ({history.length})
-          </h4>
+            {historyLoading && history.length === 0 && <Loader2 className="w-2.5 h-2.5 animate-spin text-gray-500" />}
+          </button>
           <div className="flex items-center gap-2">
             {history.length > 0 && (
               <button
@@ -799,6 +791,8 @@ export default function MusicControl({
             {historyError}
           </div>
         )}
+        {historyOpen && (
+          <>
         {history.length > 0 && (
           <div className="relative">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3 h-3 text-gray-500 pointer-events-none" />
@@ -888,6 +882,8 @@ export default function MusicControl({
               );
             })}
           </div>
+        )}
+          </>
         )}
       </div>
     </div>
