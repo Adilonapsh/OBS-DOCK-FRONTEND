@@ -39,6 +39,7 @@ import {
   WIDGET_KEYS,
   resolveWidgetAccess,
   type Role,
+  type RoleWidgetDefaults,
   type WidgetKey,
   type WidgetOverrides,
 } from '@/lib/auth';
@@ -52,11 +53,14 @@ import type {
 import {
   bulkSetUserActiveAction,
   bulkUpdateUserRoleAction,
+  getRoleWidgetPermissionsAction,
   getUserWidgetPermissionsAction,
   listUsersAction,
+  resetRoleWidgetPermissionsAction,
   resetUsersWidgetPermissionsAction,
   resetUserWidgetPermissionsAction,
   setUserActiveAction,
+  updateRoleWidgetPermissionsAction,
   updateUserRoleAction,
   updateUsersWidgetPermissionsAction,
   updateUserWidgetPermissionsAction,
@@ -143,6 +147,26 @@ function formatRelativeTime(
   return `${years} tahun yang lalu`;
 }
 
+function parseRoleWidgetDefaults(
+  roles: Partial<Record<Role, Record<string, boolean>>> | null | undefined
+): RoleWidgetDefaults {
+  const defaults: RoleWidgetDefaults = {};
+  if (!roles) return defaults;
+
+  for (const role of ROLES) {
+    const raw = roles[role];
+    if (!raw || typeof raw !== 'object') continue;
+    const bucket: WidgetOverrides = {};
+    for (const key of WIDGET_KEYS) {
+      const value = raw[key];
+      if (typeof value === 'boolean') bucket[key] = value;
+    }
+    defaults[role] = bucket;
+  }
+
+  return defaults;
+}
+
 export default function AdminClient({
   user,
   currentUserId,
@@ -186,6 +210,16 @@ export default function AdminClient({
   const [widgetSaving, setWidgetSaving] = useState(false);
   const [widgetError, setWidgetError] = useState<string | null>(null);
   const [widgetResetConfirm, setWidgetResetConfirm] = useState(false);
+  const [roleWidgetDefaults, setRoleWidgetDefaults] =
+    useState<RoleWidgetDefaults>({});
+  const [roleWidgetRole, setRoleWidgetRole] = useState<Role>('user');
+  const [roleWidgetAllowed, setRoleWidgetAllowed] = useState<
+    Record<WidgetKey, boolean>
+  >(() => resolveWidgetAccess('user'));
+  const [roleWidgetLoading, setRoleWidgetLoading] = useState(true);
+  const [roleWidgetSaving, setRoleWidgetSaving] = useState(false);
+  const [roleWidgetError, setRoleWidgetError] = useState<string | null>(null);
+  const [roleWidgetResetConfirm, setRoleWidgetResetConfirm] = useState(false);
   const requestSeq = useRef(0);
 
   const loadUsers = useCallback(
@@ -242,6 +276,35 @@ export default function AdminClient({
     tick();
     const timer = setInterval(tick, 60_000);
     return () => clearInterval(timer);
+  }, []);
+
+  // Muat default widget per role (migration 030).
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadRoleWidgetDefaults = async () => {
+      setRoleWidgetLoading(true);
+      const result = await getRoleWidgetPermissionsAction();
+      if (cancelled) return;
+
+      if (!result.ok) {
+        // Tabel belum ada / gagal dimuat: tetap pakai fallback kode.
+        setRoleWidgetError(result.error);
+        setRoleWidgetLoading(false);
+        return;
+      }
+
+      const nextDefaults = parseRoleWidgetDefaults(result.data.roles);
+      setRoleWidgetDefaults(nextDefaults);
+      setRoleWidgetAllowed(resolveWidgetAccess('user', {}, nextDefaults));
+      setRoleWidgetError(null);
+      setRoleWidgetLoading(false);
+    };
+
+    void loadRoleWidgetDefaults();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const handleSearch = async (event: FormEvent<HTMLFormElement>) => {
@@ -527,7 +590,7 @@ export default function AdminClient({
     setWidgetTarget(target);
     setWidgetError(null);
     setWidgetResetConfirm(false);
-    setWidgetAllowed(resolveWidgetAccess(target.role));
+    setWidgetAllowed(resolveWidgetAccess(target.role, {}, roleWidgetDefaults));
     setWidgetLoading(true);
 
     const result = await getUserWidgetPermissionsAction(target.id);
@@ -544,7 +607,9 @@ export default function AdminClient({
       if (typeof value === 'boolean') overrides[key] = value;
     }
 
-    setWidgetAllowed(resolveWidgetAccess(result.data.role, overrides));
+    setWidgetAllowed(
+      resolveWidgetAccess(result.data.role, overrides, roleWidgetDefaults)
+    );
     setWidgetLoading(false);
   };
 
@@ -569,7 +634,7 @@ export default function AdminClient({
 
     setWidgetTarget(null);
     setWidgetBulkIds(targets.map((item) => item.id));
-    setWidgetAllowed(resolveWidgetAccess('user'));
+    setWidgetAllowed(resolveWidgetAccess('user', {}, roleWidgetDefaults));
     setWidgetError(null);
     setWidgetResetConfirm(false);
     setWidgetLoading(false);
@@ -687,6 +752,83 @@ export default function AdminClient({
     setWidgetAllowed((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
+  const selectRoleWidgetTab = (role: Role) => {
+    if (role === 'admin') return;
+    setRoleWidgetRole(role);
+    setRoleWidgetError(null);
+    setRoleWidgetResetConfirm(false);
+    setRoleWidgetAllowed(resolveWidgetAccess(role, {}, roleWidgetDefaults));
+  };
+
+  const toggleRoleWidget = (key: WidgetKey) => {
+    setRoleWidgetResetConfirm(false);
+    setRoleWidgetAllowed((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const setAllRoleWidgets = (allowed: boolean) => {
+    const next = {} as Record<WidgetKey, boolean>;
+    for (const key of WIDGET_KEYS) next[key] = allowed;
+    setRoleWidgetResetConfirm(false);
+    setRoleWidgetAllowed(next);
+  };
+
+  const saveRoleWidgets = async () => {
+    setRoleWidgetSaving(true);
+    setRoleWidgetError(null);
+
+    const result = await updateRoleWidgetPermissionsAction(
+      roleWidgetRole,
+      roleWidgetAllowed
+    );
+
+    if (!result.ok) {
+      setRoleWidgetError(result.error);
+      setRoleWidgetSaving(false);
+      return;
+    }
+
+    setRoleWidgetDefaults((prev) => ({
+      ...prev,
+      [roleWidgetRole]: { ...roleWidgetAllowed },
+    }));
+
+    const activeCount = WIDGET_KEYS.filter(
+      (key) => roleWidgetAllowed[key]
+    ).length;
+    setNotice({
+      type: 'success',
+      text: `Default widget role ${ROLE_LABELS[roleWidgetRole]} disimpan (${activeCount}/${WIDGET_KEYS.length} aktif).`,
+    });
+    setRoleWidgetSaving(false);
+    setRoleWidgetResetConfirm(false);
+  };
+
+  const resetRoleWidgets = async () => {
+    setRoleWidgetSaving(true);
+    setRoleWidgetError(null);
+
+    const result = await resetRoleWidgetPermissionsAction(roleWidgetRole);
+
+    if (!result.ok) {
+      setRoleWidgetError(result.error);
+      setRoleWidgetSaving(false);
+      return;
+    }
+
+    const nextDefaults: RoleWidgetDefaults = { ...roleWidgetDefaults };
+    delete nextDefaults[roleWidgetRole];
+    setRoleWidgetDefaults(nextDefaults);
+    setRoleWidgetAllowed(
+      resolveWidgetAccess(roleWidgetRole, {}, nextDefaults)
+    );
+    setNotice({
+      type: 'success',
+      text: `Default widget role ${ROLE_LABELS[roleWidgetRole]} direset ke bawaan.`,
+    });
+    setRoleWidgetSaving(false);
+    setRoleWidgetResetConfirm(false);
+  };
+
   const handleLogout = async () => {
     await logoutToLogin(supabase);
   };
@@ -725,6 +867,9 @@ export default function AdminClient({
         ? `Blokir ${confirmLabel}? Akun tidak bisa mengakses aplikasi sampai diaktifkan kembali.`
         : `Aktifkan kembali ${confirmLabel}?`;
   const allowedWidgetCount = WIDGET_KEYS.filter((key) => widgetAllowed[key]).length;
+  const roleWidgetActiveCount = WIDGET_KEYS.filter(
+    (key) => roleWidgetAllowed[key]
+  ).length;
   const selectableUsers = pageUsers.filter((item) => item.id !== currentUserId);
   const allSelected =
     selectableUsers.length > 0 &&
@@ -790,11 +935,12 @@ export default function AdminClient({
               <Shield className="w-5 h-5 text-amber-300" /> Role & Permission
             </h1>
             <p className="text-gray-500 text-[11px] mt-1 max-w-2xl leading-relaxed">
-              Kelola role dan widget yang boleh dipakai tiap akun.
+              Kelola role, default widget per role, dan override widget tiap akun.
               <span className="text-white font-bold"> Admin</span> memiliki akses penuh,{' '}
               <span className="text-white font-bold">User</span> mengelola workspace sendiri
-              (widget bisa dibatasi), dan <span className="text-white font-bold">Guest</span>{' '}
-              hanya bisa melihat overlay/display serta dock via private key.
+              (default widget bisa dibatasi per role), dan{' '}
+              <span className="text-white font-bold">Guest</span> hanya bisa melihat
+              overlay/display serta dock via private key.
             </p>
           </div>
 
@@ -826,6 +972,158 @@ export default function AdminClient({
               icon={Ban}
               hint="Akun diblokir/nonaktif"
             />
+          </div>
+
+          <div className="bg-[#161616] border border-white/10 rounded-2xl overflow-hidden">
+            <div className="p-4 md:p-5 border-b border-white/5 flex flex-col lg:flex-row lg:items-center gap-3">
+              <div className="min-w-0 flex-1">
+                <h2 className="text-white font-black text-[13px] flex items-center gap-2">
+                  <LayoutGrid className="w-4 h-4 text-amber-300" /> Default
+                  Widget per Role
+                </h2>
+                <p className="text-gray-500 text-[10px] mt-1 leading-relaxed max-w-2xl">
+                  Widget bawaan untuk setiap role. Override per user di tabel
+                  bawah tetap menang atas default ini.
+                  <span className="text-amber-200/80">
+                    {' '}
+                    Admin selalu akses penuh.
+                  </span>
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {ROLES.map((role) => {
+                  const active = roleWidgetRole === role;
+                  const locked = role === 'admin';
+                  return (
+                    <button
+                      key={role}
+                      type="button"
+                      onClick={() => selectRoleWidgetTab(role)}
+                      disabled={locked || roleWidgetLoading}
+                      title={
+                        locked
+                          ? 'Admin selalu punya akses semua widget'
+                          : `Atur default widget role ${ROLE_LABELS[role]}`
+                      }
+                      className={`h-8 px-3 inline-flex items-center gap-1.5 rounded-lg border text-[9px] font-black uppercase tracking-wider transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
+                        active
+                          ? 'border-amber-500/40 bg-amber-500/15 text-amber-200'
+                          : 'btn-secondary border'
+                      }`}
+                    >
+                      {ROLE_LABELS[role]}
+                      {locked && <Shield className="w-3 h-3" />}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="p-4 md:p-5 space-y-4">
+              {roleWidgetError && (
+                <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-[11px] font-bold text-red-300">
+                  {roleWidgetError}
+                </div>
+              )}
+
+              {roleWidgetLoading ? (
+                <div className="py-8 text-center text-[11px] text-gray-500">
+                  Memuat default widget role...
+                </div>
+              ) : (
+                <>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[10px] font-bold text-gray-400">
+                      Role{' '}
+                      <span className="text-white font-black">
+                        {ROLE_LABELS[roleWidgetRole]}
+                      </span>{' '}
+                      · {roleWidgetActiveCount} dari {WIDGET_KEYS.length} widget
+                      aktif
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setAllRoleWidgets(true)}
+                        disabled={roleWidgetSaving}
+                        className="inline-flex items-center gap-1 h-8 px-2.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/25 rounded-lg text-[9px] font-black uppercase tracking-wider text-emerald-300 disabled:opacity-50"
+                      >
+                        <Check className="w-3 h-3" /> Semua
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setAllRoleWidgets(false)}
+                        disabled={roleWidgetSaving}
+                        className="inline-flex items-center gap-1 h-8 px-2.5 btn-secondary border rounded-lg text-[9px] font-black uppercase tracking-wider disabled:opacity-50"
+                      >
+                        <Ban className="w-3 h-3" /> Tidak ada
+                      </button>
+                    </div>
+                  </div>
+
+                  {roleWidgetRole === 'guest' && (
+                    <div className="rounded-xl border border-white/10 bg-white/[0.02] px-4 py-3 text-[10px] text-gray-400 leading-relaxed">
+                      Guest saat ini tidak punya akses halaman widget. Default
+                      ini dipakai bila akses workspace untuk guest dibuka.
+                    </div>
+                  )}
+
+                  <WidgetPermissionGrid
+                    allowed={roleWidgetAllowed}
+                    disabled={roleWidgetSaving}
+                    onToggle={toggleRoleWidget}
+                  />
+                </>
+              )}
+            </div>
+
+            <div className="px-4 md:px-5 py-4 border-t border-white/5 flex flex-col sm:flex-row sm:items-center gap-3 sm:justify-between">
+              <div className="min-h-9 flex items-center">
+                {roleWidgetResetConfirm ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[10px] font-bold text-red-300">
+                      Hapus default role ini dan kembali ke bawaan?
+                    </span>
+                    <button
+                      type="button"
+                      onClick={resetRoleWidgets}
+                      disabled={roleWidgetSaving}
+                      className="h-8 px-3 bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 rounded-lg text-[9px] font-black uppercase tracking-wider text-red-200 disabled:opacity-50"
+                    >
+                      {roleWidgetSaving ? 'Mereset...' : 'Ya, reset'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRoleWidgetResetConfirm(false)}
+                      disabled={roleWidgetSaving}
+                      className="h-8 px-3 btn-secondary border rounded-lg text-[9px] font-black uppercase tracking-wider disabled:opacity-50"
+                    >
+                      Batal
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setRoleWidgetResetConfirm(true)}
+                    disabled={roleWidgetLoading || roleWidgetSaving}
+                    title="Hapus default role ini dan kembali ke bawaan kode"
+                    className="h-9 px-3 inline-flex items-center gap-1.5 btn-secondary border rounded-xl text-[10px] font-black uppercase tracking-wider disabled:opacity-50"
+                  >
+                    <RotateCcw className="w-3 h-3" /> Reset ke bawaan
+                  </button>
+                )}
+              </div>
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={saveRoleWidgets}
+                  disabled={roleWidgetLoading || roleWidgetSaving}
+                  className="h-9 px-4 btn-primary rounded-xl text-[10px] font-black uppercase tracking-wider disabled:opacity-50"
+                >
+                  {roleWidgetSaving ? 'Menyimpan...' : 'Simpan Default Role'}
+                </button>
+              </div>
+            </div>
           </div>
 
           <div className="bg-[#161616] border border-white/10 rounded-2xl overflow-hidden">
@@ -1340,59 +1638,11 @@ export default function AdminClient({
                     </div>
                   )}
 
-                  {WIDGET_CATEGORY_ORDER.map((category) => {
-                    const items = WIDGET_CATALOG.filter(
-                      (widget) => widget.category === category
-                    );
-                    if (items.length === 0) return null;
-
-                    return (
-                      <div key={category} className="space-y-2">
-                        <p className="text-[9px] font-black uppercase tracking-[0.18em] text-gray-500">
-                          {WIDGET_CATEGORY_LABELS[category]}
-                        </p>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                          {items.map((widget) => {
-                            const allowed = widgetAllowed[widget.key] === true;
-                            return (
-                              <button
-                                key={widget.key}
-                                type="button"
-                                onClick={() => toggleWidget(widget.key)}
-                                className={`flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors ${
-                                  allowed
-                                    ? 'border-emerald-500/25 bg-emerald-500/5 hover:bg-emerald-500/10'
-                                    : 'border-white/10 bg-white/[0.02] hover:bg-white/[0.04]'
-                                }`}
-                              >
-                                <span className="min-w-0">
-                                  <span className="block text-white font-bold text-[11px] truncate">
-                                    {widget.title}
-                                  </span>
-                                  <span
-                                    className={`block text-[8px] font-black uppercase tracking-widest mt-0.5 ${
-                                      allowed ? 'text-emerald-400' : 'text-gray-500'
-                                    }`}
-                                  >
-                                    {allowed ? 'Diizinkan' : 'Diblokir'}
-                                  </span>
-                                </span>
-                                <span
-                                  className={`w-8 h-4 rounded-full p-0.5 flex shrink-0 ${
-                                    allowed
-                                      ? 'bg-emerald-500 justify-end'
-                                      : 'bg-white/15 justify-start'
-                                  }`}
-                                >
-                                  <span className="w-3 h-3 rounded-full bg-white" />
-                                </span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    );
-                  })}
+                  <WidgetPermissionGrid
+                    allowed={widgetAllowed}
+                    disabled={widgetSaving}
+                    onToggle={toggleWidget}
+                  />
                 </>
               )}
             </div>
@@ -1614,6 +1864,76 @@ export default function AdminClient({
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+function WidgetPermissionGrid({
+  allowed: allowedMap,
+  disabled = false,
+  onToggle,
+}: {
+  allowed: Record<WidgetKey, boolean>;
+  disabled?: boolean;
+  onToggle: (key: WidgetKey) => void;
+}) {
+  return (
+    <div className="space-y-4">
+      {WIDGET_CATEGORY_ORDER.map((category) => {
+        const items = WIDGET_CATALOG.filter(
+          (widget) => widget.category === category
+        );
+        if (items.length === 0) return null;
+
+        return (
+          <div key={category} className="space-y-2">
+            <p className="text-[9px] font-black uppercase tracking-[0.18em] text-gray-500">
+              {WIDGET_CATEGORY_LABELS[category]}
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+              {items.map((widget) => {
+                const allowed = allowedMap[widget.key] === true;
+                return (
+                  <button
+                    key={widget.key}
+                    type="button"
+                    onClick={() => onToggle(widget.key)}
+                    disabled={disabled}
+                    aria-pressed={allowed}
+                    className={`flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors disabled:opacity-60 disabled:cursor-not-allowed ${
+                      allowed
+                        ? 'border-emerald-500/25 bg-emerald-500/5 hover:bg-emerald-500/10'
+                        : 'border-white/10 bg-white/[0.02] hover:bg-white/[0.04]'
+                    }`}
+                  >
+                    <span className="min-w-0">
+                      <span className="block text-white font-bold text-[11px] truncate">
+                        {widget.title}
+                      </span>
+                      <span
+                        className={`block text-[8px] font-black uppercase tracking-widest mt-0.5 ${
+                          allowed ? 'text-emerald-400' : 'text-gray-500'
+                        }`}
+                      >
+                        {allowed ? 'Diizinkan' : 'Diblokir'}
+                      </span>
+                    </span>
+                    <span
+                      className={`w-8 h-4 rounded-full p-0.5 flex shrink-0 ${
+                        allowed
+                          ? 'bg-emerald-500 justify-end'
+                          : 'bg-white/15 justify-start'
+                      }`}
+                    >
+                      <span className="w-3 h-3 rounded-full bg-white" />
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }

@@ -146,7 +146,16 @@ function GalleryPreview({ id, embed, large, mode }: { id: string; embed: string;
   if (id === 'dock' || !embed) {
     return (
       <div className="w-full h-full bg-black overflow-hidden">
-        <img src="/assets/dock-preview.png" alt="Dock Control page" loading="lazy" className="w-full h-full object-cover object-top block" />
+        <video
+          src="/video/keluno_ad.webm"
+          autoPlay
+          loop
+          muted
+          playsInline
+          preload="metadata"
+          aria-label="Dock Control page"
+          className="w-full h-full object-cover object-top block"
+        />
       </div>
     );
   }
@@ -420,8 +429,8 @@ export default function LandingPage() {
               <a href="#inside" className="inline-flex items-center gap-2 bg-white text-[#1e293b] border border-[#e2e8f0] px-5 py-[11px] rounded-full text-[14px] font-bold hover:border-[#94a3b8] hover:text-[#005ea6] transition-all whitespace-nowrap"><Sliders size={16} />Jelajahi Fitur</a>
             </div>
             <div className="flex items-center justify-center gap-2 text-xs text-[#64748b] mb-2 flex-wrap"><span className="text-[#f59e0b] tracking-[2px] text-[13px]">★★★★★</span><span className="text-[#0f172a] font-bold">500+ streamer aktif</span><span>·</span><span>Tanpa kartu kredit</span><span>·</span><span>Setup instan 60 detik</span></div>
-            <div className="mt-10 w-full max-w-[1020px] bg-[#0b0f19] rounded-[18px] border border-[#1e293b] shadow-[0_32px_70px_-12px_rgba(0,0,0,0.4)] overflow-hidden text-left">
-              <div className="w-full relative bg-black overflow-hidden block"><img src="/assets/dock-preview.png" alt="Keluno Controller Interface (/dock)" className="w-full h-auto block object-cover object-top max-h-[600px]" /></div>
+            <div className="mt-10 w-full max-w-[1020px] bg-[#0b0f19] rounded-[18px] shadow-[0_32px_70px_-12px_rgba(0,0,0,0.4)] overflow-hidden text-left">
+              <div className="w-full relative bg-black overflow-hidden block"><video src="/video/keluno_ad_web.webm" autoPlay loop muted playsInline preload="metadata" aria-label="Keluno Controller Interface (/dock)" className="w-full h-auto block object-cover object-top max-h-[600px]" /></div>
             </div>
           </div>
 

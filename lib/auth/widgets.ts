@@ -1,4 +1,4 @@
-import type { Role } from './roles';
+import { isRole, type Role } from './roles';
 
 /**
  * Katalog widget = daftar widget yang bisa diatur aksesnya per user.
@@ -61,6 +61,12 @@ export const WIDGET_CATEGORY_ORDER: readonly WidgetCategory[] = [
 /** Override per user dari tabel `user_widget_permissions`. */
 export type WidgetOverrides = Partial<Record<WidgetKey, boolean>>;
 
+/**
+ * Default akses widget per role dari tabel `role_widget_permissions`.
+ * Key yang tidak ada berarti memakai fallback `DEFAULT_WIDGET_ACCESS_BY_ROLE`.
+ */
+export type RoleWidgetDefaults = Partial<Record<Role, WidgetOverrides>>;
+
 /** Hasil akhir akses widget setelah role default + override. */
 export type WidgetAccessMap = Record<WidgetKey, boolean>;
 
@@ -79,6 +85,9 @@ export function getWidget(key: WidgetKey) {
  * Default akses widget per role:
  * - admin & user: semua widget boleh
  * - guest: tidak punya akses widget settings sama sekali
+ *
+ * Nilai ini adalah fallback kalau tabel `role_widget_permissions` belum ada
+ * atau belum punya baris untuk widget tersebut.
  */
 export const DEFAULT_WIDGET_ACCESS_BY_ROLE: Record<Role, boolean> = {
   guest: false,
@@ -90,15 +99,50 @@ export function defaultWidgetAccess(role: Role): boolean {
   return DEFAULT_WIDGET_ACCESS_BY_ROLE[role];
 }
 
+type RoleWidgetRow = {
+  role?: unknown;
+  widget_key?: unknown;
+  allowed?: unknown;
+};
+
 /**
- * Gabungkan default role dengan override per user.
- * Admin selalu mendapat semua widget (tidak bisa dibatasi, mencegah lockout).
- * Override yang tidak ada berarti warisi default role.
+ * Ubah baris `role_widget_permissions` menjadi map role -> override widget.
+ * Baris dengan role/widget key yang tidak dikenal diabaikan.
+ */
+export function roleWidgetDefaultsFromRows(
+  rows: readonly RoleWidgetRow[] | null | undefined
+): RoleWidgetDefaults {
+  const defaults: RoleWidgetDefaults = {};
+  if (!Array.isArray(rows)) return defaults;
+
+  for (const row of rows) {
+    const role = row.role;
+    const key = row.widget_key;
+    if (!isRole(role) || !isWidgetKey(key)) continue;
+
+    const bucket = defaults[role] ?? {};
+    bucket[key] = row.allowed === true;
+    defaults[role] = bucket;
+  }
+
+  return defaults;
+}
+
+/**
+ * Gabungkan default role, default per role dari database, dan override per user.
+ *
+ * Urutan prioritas:
+ * 1. Admin selalu mendapat semua widget (tidak bisa dibatasi, mencegah lockout).
+ * 2. Override per user (`user_widget_permissions`) menang atas default role.
+ * 3. Default role dari database (`role_widget_permissions`).
+ * 4. Fallback kode `DEFAULT_WIDGET_ACCESS_BY_ROLE`.
  */
 export function resolveWidgetAccess(
   role: Role,
-  overrides: WidgetOverrides = {}
+  overrides: WidgetOverrides = {},
+  roleDefaults: RoleWidgetDefaults = {}
 ): WidgetAccessMap {
+  const defaults = roleDefaults[role] ?? {};
   const map = {} as WidgetAccessMap;
 
   for (const key of WIDGET_KEYS) {
@@ -107,7 +151,9 @@ export function resolveWidgetAccess(
         ? true
         : typeof overrides[key] === 'boolean'
           ? (overrides[key] as boolean)
-          : defaultWidgetAccess(role);
+          : typeof defaults[key] === 'boolean'
+            ? (defaults[key] as boolean)
+            : defaultWidgetAccess(role);
   }
 
   return map;
@@ -116,9 +162,10 @@ export function resolveWidgetAccess(
 export function canAccessWidget(
   role: Role,
   overrides: WidgetOverrides,
-  key: WidgetKey
+  key: WidgetKey,
+  roleDefaults: RoleWidgetDefaults = {}
 ): boolean {
-  return resolveWidgetAccess(role, overrides)[key] ?? false;
+  return resolveWidgetAccess(role, overrides, roleDefaults)[key] ?? false;
 }
 
 /**

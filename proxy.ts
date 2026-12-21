@@ -116,8 +116,10 @@ export async function proxy(request: NextRequest) {
     return supabaseResponse
   }
 
-  // Lapisan 2: akses widget per user (override dari panel admin).
-  // Hanya untuk halaman settings `/widgets/<key>`, bukan `/widgets/<key>/display`.
+  // Lapisan 2: akses widget per role (default dari panel admin) + override
+  // per user. Hanya untuk halaman settings `/widgets/<key>`, bukan
+  // `/widgets/<key>/display`.
+  // Urutan: override user > default role (DB) > fallback kode.
   const widgetKey = getWidgetSettingsKey(pathname)
   if (widgetKey && user && role !== 'admin') {
     const { data: override, error } = await supabase
@@ -127,11 +129,23 @@ export async function proxy(request: NextRequest) {
       .eq('widget_key', widgetKey)
       .maybeSingle()
 
-    const allowed = error
-      ? defaultWidgetAccess(role)
-      : override
-        ? (override as { allowed?: unknown }).allowed === true
-        : defaultWidgetAccess(role)
+    let allowed: boolean
+
+    if (!error && override) {
+      allowed = (override as { allowed?: unknown }).allowed === true
+    } else {
+      const { data: roleDefault, error: roleDefaultError } = await supabase
+        .from('role_widget_permissions')
+        .select('allowed')
+        .eq('role', role)
+        .eq('widget_key', widgetKey)
+        .maybeSingle()
+
+      allowed =
+        roleDefaultError || !roleDefault
+          ? defaultWidgetAccess(role)
+          : (roleDefault as { allowed?: unknown }).allowed === true
+    }
 
     if (!allowed) {
       const url = request.nextUrl.clone()

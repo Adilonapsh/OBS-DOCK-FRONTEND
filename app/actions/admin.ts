@@ -19,6 +19,9 @@ import type {
   BulkUpdateResult,
   BulkWidgetUpdateResult,
   RoleUpdateResult,
+  RoleWidgetPermissions,
+  RoleWidgetResetResult,
+  RoleWidgetUpdateResult,
   UserWidgetPermissions,
   WidgetResetResult,
 } from '@/lib/auth/admin-types';
@@ -26,7 +29,7 @@ import type {
 function friendlyDbError(message: string): string {
   const lower = message.toLowerCase();
   if (lower.includes('could not find') || lower.includes('does not exist')) {
-    return 'Fitur role/permission belum aktif di database. Jalankan migration 021, 022, 023, dan 024 dulu.';
+    return 'Fitur role/permission belum aktif di database. Jalankan migration 021–030 (RBAC) dulu.';
   }
   if (lower.includes('akses ditolak') || lower.includes('forbidden')) {
     return 'Akses ditolak. Hanya admin yang bisa melakukan aksi ini.';
@@ -517,6 +520,113 @@ export async function resetUsersWidgetPermissionsAction(
 
   revalidatePath('/admin');
   return { ok: true, data: data as BulkWidgetUpdateResult };
+}
+
+export async function getRoleWidgetPermissionsAction(): Promise<
+  ActionResult<RoleWidgetPermissions>
+> {
+  const context = await getAuthContext();
+
+  if (!context) {
+    return { ok: false, error: 'Sesi berakhir. Silakan login ulang.' };
+  }
+
+  if (!hasPermission(context.role, PERMISSIONS.ADMIN_USERS_READ)) {
+    return { ok: false, error: 'Akses ditolak.' };
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc(
+    'admin_get_role_widget_permissions'
+  );
+
+  if (error) {
+    return { ok: false, error: friendlyDbError(error.message) };
+  }
+
+  return { ok: true, data: data as RoleWidgetPermissions };
+}
+
+export async function updateRoleWidgetPermissionsAction(
+  role: Role,
+  permissions: Record<string, boolean>
+): Promise<ActionResult<RoleWidgetUpdateResult>> {
+  const context = await getAuthContext();
+
+  if (!context) {
+    return { ok: false, error: 'Sesi berakhir. Silakan login ulang.' };
+  }
+
+  if (!hasPermission(context.role, PERMISSIONS.ADMIN_USERS_MANAGE)) {
+    return { ok: false, error: 'Akses ditolak.' };
+  }
+
+  if (!isRole(role)) {
+    return { ok: false, error: 'Role tidak valid.' };
+  }
+
+  if (role === 'admin') {
+    return {
+      ok: false,
+      error: 'Admin selalu punya akses semua widget dan tidak bisa dibatasi.',
+    };
+  }
+
+  const sanitized = sanitizeWidgetPermissions(permissions);
+  if (!sanitized.ok) {
+    return { ok: false, error: sanitized.error };
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc(
+    'admin_set_role_widget_permissions',
+    { p_role: role, p_permissions: sanitized.data }
+  );
+
+  if (error) {
+    return { ok: false, error: friendlyDbError(error.message) };
+  }
+
+  revalidatePath('/admin');
+  return { ok: true, data: data as RoleWidgetUpdateResult };
+}
+
+export async function resetRoleWidgetPermissionsAction(
+  role: Role
+): Promise<ActionResult<RoleWidgetResetResult>> {
+  const context = await getAuthContext();
+
+  if (!context) {
+    return { ok: false, error: 'Sesi berakhir. Silakan login ulang.' };
+  }
+
+  if (!hasPermission(context.role, PERMISSIONS.ADMIN_USERS_MANAGE)) {
+    return { ok: false, error: 'Akses ditolak.' };
+  }
+
+  if (!isRole(role)) {
+    return { ok: false, error: 'Role tidak valid.' };
+  }
+
+  if (role === 'admin') {
+    return {
+      ok: false,
+      error: 'Admin selalu punya akses semua widget dan tidak bisa dibatasi.',
+    };
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc(
+    'admin_reset_role_widget_permissions',
+    { p_role: role }
+  );
+
+  if (error) {
+    return { ok: false, error: friendlyDbError(error.message) };
+  }
+
+  revalidatePath('/admin');
+  return { ok: true, data: data as RoleWidgetResetResult };
 }
 
 export async function listAuditLogAction(input?: {

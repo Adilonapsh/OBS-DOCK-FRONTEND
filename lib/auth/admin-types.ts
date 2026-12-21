@@ -96,6 +96,21 @@ export type UserWidgetPermissions = {
   overrides: Record<string, boolean>;
 };
 
+/** Default akses widget per role (migration 030). */
+export type RoleWidgetPermissions = {
+  roles: Partial<Record<Role, Record<string, boolean>>>;
+};
+
+export type RoleWidgetUpdateResult = {
+  role: Role;
+  count: number;
+};
+
+export type RoleWidgetResetResult = {
+  role: Role;
+  deleted: number;
+};
+
 export type AdminAuditEntry = {
   id: number;
   batch_id: string;

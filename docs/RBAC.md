@@ -8,7 +8,7 @@ Dokumen ini menjelaskan model akses Keluno: **guest**, **user**, dan **admin**.
 | --- | --- | --- |
 | `guest` | Pengunjung / OBS Browser Source / pemakai private key tanpa login | `overlay.read`, `dock.control` |
 | `user` | Pemilik akun & workspace | Semua akses guest + dashboard, widget, donasi, integrasi, koneksi, akun |
-| `admin` | Operator platform | Semua akses user + panel Role & Permission (role + akses widget) |
+| `admin` | Operator platform | Semua akses user + panel Role & Permission (role, default widget per role, akses widget per user) |
 
 Hierarki: `guest < user < admin`.
 
@@ -47,8 +47,8 @@ Definisi lengkap: [`lib/auth/permissions.ts`](../lib/auth/permissions.ts).
 
 Route → permission ada di [`lib/auth/routes.ts`](../lib/auth/routes.ts).
 
-Di atas permission base, ada **akses widget per user** yang diatur admin di
-halaman Role & Permission. Detailnya di bagian 5.
+Di atas permission base, ada **akses widget per role & per user** yang diatur
+admin di halaman Role & Permission. Detailnya di bagian 5.
 
 ## 3. Lapisan Enforcement
 
@@ -62,6 +62,10 @@ Urutannya dari yang paling kuat:
      `admin_list_users()` dan `admin_set_user_role()`.
    - Override widget disimpan di `public.user_widget_permissions` dan hanya
      bisa ditulis lewat RPC `admin_set_user_widget_permissions()`.
+   - Default widget per role disimpan di `public.role_widget_permissions` dan
+     hanya bisa ditulis lewat RPC `admin_set_role_widget_permissions()` /
+     `admin_reset_role_widget_permissions()`. User hanya bisa membaca baris
+     untuk role miliknya sendiri (RLS).
    - Status akun disimpan di `profiles.is_active`. `auth_role()` mengembalikan
      `guest` untuk akun nonaktif, sehingga RPC admin otomatis menolaknya.
    - Migration `024` menambahkan `public.is_active_user()` dan memakainya di
@@ -79,8 +83,9 @@ Urutannya dari yang paling kuat:
 2. **`proxy.ts` (middleware)** — menolak akses route sebelum halaman render.
    Guest yang belum login diarahkan ke `/login`; user yang rolenya tidak cukup
    diarahkan ke route aman (`/dashboard` atau `/dock`). Akun nonaktif selalu
-   diarahkan ke `/blocked`. Untuk halaman settings `/widgets/<key>`, proxy juga
-   mengecek override widget milik user.
+   diarahkan ke `/blocked`. Untuk halaman settings `/widgets/<key>`, proxy mengecek
+   override widget milik user, lalu default widget role (`role_widget_permissions`,
+   migration 030), lalu fallback kode.
 3. **Server Component / Server Action** — `requirePermission()` /
    `getAuthContext()` di [`lib/auth/server.ts`](../lib/auth/server.ts).
    `getAuthContext()` mengembalikan `null` untuk akun nonaktif, serta
@@ -102,6 +107,7 @@ Jalankan migration:
 -- 3) FRONTEND/supabase/migrations/023_user_status_bulk.sql
 -- 4) FRONTEND/supabase/migrations/024_admin_hardening_audit.sql
 -- 5) FRONTEND/supabase/migrations/025_account_deletion.sql
+-- 6) FRONTEND/supabase/migrations/030_role_widget_permissions.sql
 ```
 
 Atau via Supabase CLI:
@@ -137,34 +143,61 @@ key, akun tetap diblokir dari aplikasi tetapi masih bisa login ke Supabase.
 > Catatan: admin tidak bisa menurunkan role dirinya sendiri, dan admin terakhir
 > tidak bisa diturunkan (mencegah lockout).
 
-## 5. Permission Widget per User
+## 5. Permission Widget per Role & per User
 
-Selain permission base, admin bisa mengatur **widget mana yang boleh dipakai
-per user** di halaman `/admin` (label sidebar: **Role & Permission**).
+Selain permission base, admin bisa mengatur **default widget per role** dan
+**override widget per user** di halaman `/admin` (label sidebar: **Role &
+Permission**).
+
+Urutan prioritas akses widget (dari yang paling kuat):
+
+1. Role `admin` — selalu semua widget (tidak bisa dibatasi).
+2. Override per user di `public.user_widget_permissions`.
+3. Default per role di `public.role_widget_permissions`.
+4. Fallback kode `DEFAULT_WIDGET_ACCESS_BY_ROLE` (`user`: semua, `guest`: tidak ada).
 
 ### Model data
 
 | Hal | Detail |
 | --- | --- |
 | Katalog widget | [`lib/auth/widgets.ts`](../lib/auth/widgets.ts) — 23 widget |
-| Tabel override | `public.user_widget_permissions` |
-| Kolom | `user_id`, `widget_key`, `allowed`, `updated_by`, `updated_at` |
-| Arti "tidak ada baris" | Ikut default role |
-| Default role | `admin` & `user`: semua widget; `guest`: tidak ada widget |
+| Tabel default role | `public.role_widget_permissions` (migration 030) |
+| Kolom default role | `role`, `widget_key`, `allowed`, `updated_by`, `updated_at` |
+| Arti "tidak ada baris" (role) | Pakai fallback kode `DEFAULT_WIDGET_ACCESS_BY_ROLE` |
+| Tabel override user | `public.user_widget_permissions` (migration 022) |
+| Kolom override user | `user_id`, `widget_key`, `allowed`, `updated_by`, `updated_at` |
+| Arti "tidak ada baris" (user) | Ikut default role |
+| Default kode | `admin` & `user`: semua widget; `guest`: tidak ada widget |
 | Role admin | Selalu semua widget, override diabaikan (mencegah lockout) |
-| RPC baca | `admin_get_user_widget_permissions(p_user_id)` |
-| RPC tulis | `admin_set_user_widget_permissions(p_user_id, p_permissions)` |
-| RPC tulis massal | `admin_bulk_set_user_widget_permissions(p_user_ids, p_permissions)` |
+| RPC baca default role | `admin_get_role_widget_permissions()` |
+| RPC tulis default role | `admin_set_role_widget_permissions(p_role, p_permissions)` |
+| RPC reset default role | `admin_reset_role_widget_permissions(p_role)` |
+| RPC baca override user | `admin_get_user_widget_permissions(p_user_id)` |
+| RPC tulis override user | `admin_set_user_widget_permissions(p_user_id, p_permissions)` |
+| RPC tulis massal user | `admin_bulk_set_user_widget_permissions(p_user_ids, p_permissions)` |
 
-Override yang disimpan adalah hasil akhir per widget (`true` = boleh,
-`false` = diblokir). Saat admin menyimpan, frontend mengirim seluruh key
-katalog, jadi widget yang diblokir tersimpan eksplisit sebagai `allowed=false`.
+Nilai yang disimpan adalah hasil akhir per widget (`true` = boleh, `false` =
+diblokir). Saat admin menyimpan, frontend mengirim seluruh key katalog, jadi
+widget yang diblokir tersimpan eksplisit sebagai `allowed=false`.
 
-### Alur admin
+### Alur admin — default per role
+
+1. Login sebagai admin, buka **Role & Permission** (`/admin`).
+2. Pada kartu **Default Widget per Role**, pilih tab role **User** atau **Guest**
+   (Admin terkunci selalu penuh).
+3. Toggle widget yang boleh dipakai secara default, atau pakai **Semua** /
+   **Tidak ada**.
+4. Klik **Simpan Default Role**. Tombol **Reset ke bawaan** menghapus semua
+   baris role tersebut sehingga kembali ke fallback kode.
+5. Contoh: matikan widget tertentu untuk role `user` → semua user role `user`
+   yang tidak punya override per user otomatis tidak bisa membukanya.
+
+### Alur admin — override per user
 
 1. Login sebagai admin, buka **Role & Permission** (`/admin`).
 2. Pada baris user dengan role `user`, klik **Atur** di kolom **Widget**.
-3. Toggle widget yang boleh dipakai, atau pakai **Semua** / **Tidak ada**.
+3. Toggle widget yang boleh dipakai (nilai awal mengikuti default role + override
+   user), atau pakai **Semua** / **Tidak ada**.
 4. Klik **Simpan Akses**.
 
 Tombol **Atur** sengaja dinonaktifkan untuk role `admin` (selalu full) dan
@@ -174,6 +207,8 @@ widget, ubah dulu role-nya menjadi `user`.
 Untuk banyak user sekaligus: centang beberapa user di tabel, lalu klik
 **Widget** pada bar aksi massal. Pengaturan yang dipilih akan menimpa akses
 widget semua user role `user` yang dicentang; admin/guest otomatis dilewati.
+**Reset ke default** di modal user menghapus override user tersebut sehingga
+kembali mengikuti default role (termasuk default per role dari migration 030).
 
 ### Enforcement
 
@@ -181,13 +216,18 @@ widget semua user role `user` yang dicentang; admin/guest otomatis dilewati.
   menampilkan jumlah widget yang disembunyikan.
 - **URL langsung** `/widgets/<key>` dicek di `proxy.ts`. Jika diblokir, user
   diarahkan ke `/widgets?denied=widget.<key>`.
+  Urutan cek: override user → default role (`role_widget_permissions`) →
+  fallback kode.
 - **Overlay publik** `/widgets/<key>/display` **tidak** terkena aturan ini
   karena itu bukan halaman settings dan tetap memakai private key.
-- **Client** mendapat `canWidget(key)` dari `RoleProvider`; ini hanya UX.
-  Pemeriksaan sebenarnya tetap di proxy/database.
+- **Client** mendapat `canWidget(key)` dari `RoleProvider` (default role +
+  default per role + override user); ini hanya UX. Pemeriksaan sebenarnya tetap
+  di proxy/database.
 - Jika migration `022` belum dijalankan, aplikasi memakai default role
   (user boleh semua widget) dan panel admin menampilkan pesan agar migration
-  dijalankan.
+  dijalankan. Jika migration `030` belum dijalankan, aplikasi memakai fallback
+  kode `DEFAULT_WIDGET_ACCESS_BY_ROLE` dan kartu **Default Widget per Role**
+  menampilkan pesan error migration.
 
 ## 6. Status Akun & Aksi Massal
 
@@ -255,7 +295,8 @@ menjelaskan user mana yang dilewati dan alasannya.
 
 UI memakai `total` untuk footer pagination dan `global_total` untuk kartu
 **Total user**, sehingga angka statistik tidak berubah saat mencari/memfilter.
-Pilihan checkbox berlaku untuk halaman yang sedang tampil.
+Pilihan checkbox berlaku untuk
+halaman yang sedang tampil.
 
 ### Reset akses widget
 
@@ -272,8 +313,8 @@ Halaman `/admin/audit` menampilkan riwayat aksi admin:
 | --- | --- |
 | Waktu | Timestamp aksi |
 | Aktor | Email admin yang melakukan aksi |
-| Aksi | `role.set`, `role.bulk`, `status.block`, `status.activate`, `status.bulk_*`, `widget.set`, `widget.bulk`, `widget.reset`, `widget.bulk_reset` |
-| Target | Label user (username/email) |
+| Aksi | `role.set`, `role.bulk`, `status.block`, `status.activate`, `status.bulk_*`, `widget.set`, `widget.bulk`, `widget.reset`, `widget.bulk_reset`, `role_widget.set`, `role_widget.reset` |
+| Target | Label user (username/email), atau nama role untuk `role_widget.*` |
 | Detail | Nilai lama → nilai baru |
 | Alasan | Alasan blokir (jika diisi) |
 
@@ -379,8 +420,9 @@ if (!context?.can(PERMISSIONS.ADMIN_USERS_MANAGE)) {
    yang memanggil `public.is_admin()` — jangan buka RLS tabel sensitif.
 6. Kalau menambah widget baru, tambahkan key-nya ke `WIDGET_CATALOG` di
    [`lib/auth/widgets.ts`](../lib/auth/widgets.ts). Widget otomatis muncul di
-   panel Role & Permission dan mengikuti default role. Pastikan folder
-   `app/widgets/<key>` dan `id` di halaman daftar widget memakai key yang sama.
+   panel Role & Permission (default per role dan override per user) dan
+   mengikuti default role. Pastikan folder `app/widgets/<key>` dan `id` di
+   halaman daftar widget memakai key yang sama.
 
 ## 10. Catatan Keamanan
 

@@ -21,8 +21,10 @@ import {
   isWidgetKey,
   normalizeRole,
   resolveWidgetAccess,
+  roleWidgetDefaultsFromRows,
   type Permission,
   type Role,
+  type RoleWidgetDefaults,
   type WidgetAccessMap,
   type WidgetKey,
   type WidgetOverrides,
@@ -64,6 +66,8 @@ export default function RoleProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [role, setRole] = useState<Role>('guest');
   const [widgetOverrides, setWidgetOverrides] = useState<WidgetOverrides>({});
+  const [roleWidgetDefaults, setRoleWidgetDefaults] =
+    useState<RoleWidgetDefaults>({});
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(
@@ -82,6 +86,7 @@ export default function RoleProvider({ children }: { children: ReactNode }) {
         if (!authUser) {
           setRole('guest');
           setWidgetOverrides({});
+          setRoleWidgetDefaults({});
           return;
         }
 
@@ -101,18 +106,26 @@ export default function RoleProvider({ children }: { children: ReactNode }) {
         const inactive = !error && profileRow?.is_active === false;
 
         // Kalau kolom role belum ada / query gagal, anggap user biasa.
-        setRole(
-          inactive
-            ? 'guest'
-            : error
-              ? DEFAULT_ROLE
-              : normalizeRole(profileRow?.role, DEFAULT_ROLE)
-        );
+        const nextRole: Role = inactive
+          ? 'guest'
+          : error
+            ? DEFAULT_ROLE
+            : normalizeRole(profileRow?.role, DEFAULT_ROLE);
+        setRole(nextRole);
 
-        const { data: widgetRows, error: widgetError } = await supabase
-          .from('user_widget_permissions')
-          .select('widget_key, allowed')
-          .eq('user_id', authUser.id);
+        const [
+          { data: widgetRows, error: widgetError },
+          { data: roleWidgetRows, error: roleWidgetError },
+        ] = await Promise.all([
+          supabase
+            .from('user_widget_permissions')
+            .select('widget_key, allowed')
+            .eq('user_id', authUser.id),
+          supabase
+            .from('role_widget_permissions')
+            .select('role, widget_key, allowed')
+            .eq('role', nextRole),
+        ]);
 
         const overrides: WidgetOverrides = {};
         if (!widgetError && Array.isArray(widgetRows)) {
@@ -126,9 +139,24 @@ export default function RoleProvider({ children }: { children: ReactNode }) {
           }
         }
         setWidgetOverrides(overrides);
+
+        // Default widget per role (migration 030). Kalau gagal/belum ada,
+        // pakai fallback kode.
+        setRoleWidgetDefaults(
+          roleWidgetError || !Array.isArray(roleWidgetRows)
+            ? {}
+            : roleWidgetDefaultsFromRows(
+                roleWidgetRows as Array<{
+                  role: unknown;
+                  widget_key: unknown;
+                  allowed: unknown;
+                }>
+              )
+        );
       } catch {
         setRole('guest');
         setWidgetOverrides({});
+        setRoleWidgetDefaults({});
       } finally {
         if (showLoading) setLoading(false);
       }
@@ -156,7 +184,7 @@ export default function RoleProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<RoleContextValue>(() => {
     const permissions = getRolePermissions(role);
-    const widgets = resolveWidgetAccess(role, widgetOverrides);
+    const widgets = resolveWidgetAccess(role, widgetOverrides, roleWidgetDefaults);
 
     return {
       user,
@@ -172,7 +200,7 @@ export default function RoleProvider({ children }: { children: ReactNode }) {
       canWidget: (key) => widgets[key] === true,
       refresh: () => load(true),
     };
-  }, [load, loading, role, user, widgetOverrides]);
+  }, [load, loading, role, user, widgetOverrides, roleWidgetDefaults]);
 
   return <RoleContext.Provider value={value}>{children}</RoleContext.Provider>;
 }

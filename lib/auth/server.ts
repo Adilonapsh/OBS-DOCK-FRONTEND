@@ -10,8 +10,10 @@ import {
   isWidgetKey,
   normalizeRole,
   resolveWidgetAccess,
+  roleWidgetDefaultsFromRows,
   type Permission,
   type Role,
+  type RoleWidgetDefaults,
   type WidgetAccessMap,
   type WidgetKey,
   type WidgetOverrides,
@@ -92,6 +94,24 @@ export const getAuthContext = cache(async (): Promise<AuthContext | null> => {
       }
     : null;
 
+  // Default widget per role dari database. Kalau tabel belum ada
+  // (migration 030 belum jalan), pakai fallback kode saja.
+  const { data: roleWidgetRows, error: roleWidgetError } = await supabase
+    .from('role_widget_permissions')
+    .select('role, widget_key, allowed')
+    .eq('role', role);
+
+  const roleDefaults: RoleWidgetDefaults =
+    roleWidgetError || !Array.isArray(roleWidgetRows)
+      ? {}
+      : roleWidgetDefaultsFromRows(
+          roleWidgetRows as Array<{
+            role: unknown;
+            widget_key: unknown;
+            allowed: unknown;
+          }>
+        );
+
   // Override widget per user. Kalau tabel belum ada (migration 022 belum
   // jalan), pakai default role saja.
   const { data: widgetRows, error: widgetError } = await supabase
@@ -108,7 +128,7 @@ export const getAuthContext = cache(async (): Promise<AuthContext | null> => {
     }
   }
 
-  const widgets = resolveWidgetAccess(role, widgetOverrides);
+  const widgets = resolveWidgetAccess(role, widgetOverrides, roleDefaults);
 
   return {
     user,
