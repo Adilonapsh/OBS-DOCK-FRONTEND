@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import type { User } from "@supabase/supabase-js";
-import { LayoutDashboard, Monitor, UserCog, LogOut, X, Wifi, Video, Grid2x2, Plug, Wallet2, Shield, ScrollText, Music, LifeBuoy } from "lucide-react";
+import { LayoutDashboard, Monitor, UserCog, LogOut, X, Wifi, Video, Grid2x2, Plug, Wallet2, Shield, ScrollText, Music, LifeBuoy, Smartphone } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import { logoutToLogin } from "@/utils/logout";
 import { PERMISSIONS, type Permission } from "@/lib/auth";
@@ -174,7 +174,7 @@ export default function Sidebar({
   onClose,
   user,
 }: {
-  active?: "dashboard" | "dock" | "account" | "config" | "connection" | "monitor" | "overlay" | "widgets" | "songs" | "integrations" | "designer" | "donations" | "admin" | "admin-audit" | "admin-support" | "support";
+  active?: "dashboard" | "dock" | "account" | "config" | "connection" | "monitor" | "overlay" | "widgets" | "songs" | "integrations" | "designer" | "donations" | "admin" | "admin-audit" | "admin-support" | "admin-kelunocam" | "support";
   open: boolean;
   onClose: () => void;
   user?: Pick<User, "id" | "email" | "user_metadata"> | null;
@@ -184,7 +184,7 @@ export default function Sidebar({
     | { avatar_url?: string; username?: string }
     | undefined;
   const { can, isAdmin, role, loading } = usePermissions();
-  const isAdminSection = active === "admin" || active === "admin-audit" || active === "admin-support";
+  const isAdminSection = active === "admin" || active === "admin-audit" || active === "admin-support" || active === "admin-kelunocam";
   const items = (NAV[active] || NAV.dashboard)
     .map((item) => ({ ...item, active: isAdminSection || active === "support" ? false : item.active }))
     .filter((item) => {
@@ -394,6 +394,15 @@ export default function Sidebar({
                     {openTickets > 99 ? "99+" : openTickets}
                   </span>
                 )}
+              </Link>
+              <Link
+                href="/admin/kelunocam"
+                onClick={onClose}
+                className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-wide transition-colors ${
+                  active === "admin-kelunocam" ? "bg-amber-400 text-black" : "text-amber-300 hover:text-amber-200 hover:bg-amber-500/10"
+                }`}
+              >
+                <Smartphone className="w-4 h-4" /> KelunoCam Update
               </Link>
             </div>
           )}

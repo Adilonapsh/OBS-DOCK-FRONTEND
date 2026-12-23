@@ -34,6 +34,28 @@ Kalau build dijalankan saat dev aktif, dev bisa 404/500 sampai di-restart. Untuk
 verifikasi sambil dev tetap jalan, pakai `npm run build:check` (distDir
 `.next-check` lewat `NEXT_DIST_DIR`).
 
+## KelunoCam Android update
+
+Manifest auto update untuk aplikasi Android KelunoCam dilayani oleh route handler
+`app/kelunocam-update.json/route.ts` di `https://keluno.chrono.web.id/kelunocam-update.json`.
+Halaman admin: `/admin/kelunocam` (menu **KelunoCam Update** di sidebar admin).
+
+Setup sekali:
+
+1. Jalankan migration `supabase/migrations/031_kelunocam_update.sql` di Supabase SQL Editor.
+   Migration ini membuat tabel `public.kelunocam_update`, bucket Storage publik `kelunocam`
+   (maks 200 MB), dan policy RLS (baca publik, tulis hanya admin aktif).
+2. Buka `/admin/kelunocam` sebagai admin, isi `versionCode`, `versionName`, catatan rilis, dan
+   upload APK release (harus di-sign dengan upload key yang sama dengan app terpasang).
+3. Tekan **Publikasikan Update**. Browser upload APK langsung ke Supabase Storage; server
+   action memverifikasi file ZIP/APK, menghitung SHA-256, lalu menyimpan metadata. APK lama
+   dihapus otomatis setelah sukses.
+
+Endpoint mengembalikan `404` jika belum ada update, `503` jika migration belum dijalankan,
+`{"enabled": false, ...}` jika update dinonaktifkan, atau JSON manifest
+(`versionCode`, `versionName`, `apkUrl`, `releaseNotes`, `sha256`, `apkSizeBytes`, `releaseUrl`)
+dengan `Cache-Control: no-store`.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:

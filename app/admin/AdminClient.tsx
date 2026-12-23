@@ -22,6 +22,7 @@ import {
   Search,
   Shield,
   ShieldCheck,
+  Smartphone,
   UserRound,
   Users,
   X,
@@ -913,6 +914,12 @@ export default function AdminClient({
  className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 btn-secondary border rounded-lg text-[10px] font-black uppercase "
  >
               <LifeBuoy className="w-3 h-3" /> Support
+            </Link>
+            <Link
+ href="/admin/kelunocam"
+ className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 btn-secondary border rounded-lg text-[10px] font-black uppercase "
+ >
+              <Smartphone className="w-3 h-3" /> KelunoCam
             </Link>
             <Link
  href="/dashboard"
