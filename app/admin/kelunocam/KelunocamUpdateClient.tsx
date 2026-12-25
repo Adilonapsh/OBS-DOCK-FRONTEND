@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import type { User } from '@supabase/supabase-js';
 import {
@@ -22,10 +22,14 @@ import { publishKelunocamUpdateAction } from '../../actions/kelunocamUpdate';
 import {
   apkObjectPath,
   buildKelunocamManifest,
+  isSafeApkObjectPath,
   isValidVersionName,
   KELUNOCAM_MAX_APK_BYTES,
+  KELUNOCAM_MAX_APK_URL_LENGTH,
   KELUNOCAM_UPDATE_BUCKET,
   KELUNOCAM_UPDATE_MANIFEST_PATH,
+  normalizeExternalApkUrl,
+  resolveKelunocamDownload,
   type KelunocamUpdateRow,
 } from '@/lib/kelunocamUpdate';
 
@@ -47,19 +51,26 @@ function formatDate(value: string | null | undefined): string {
 export default function KelunocamUpdateClient({
   user,
   initialRow,
+  initialApkAvailable,
   initialError,
 }: {
   user: User;
   initialRow: KelunocamUpdateRow | null;
+  initialApkAvailable: boolean;
   initialError: string | null;
 }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [row, setRow] = useState<KelunocamUpdateRow | null>(initialRow);
+  const [apkState, setApkState] = useState<{ path: string | null; available: boolean }>({
+    path: initialRow?.apk_path?.trim() ?? null,
+    available: initialApkAvailable,
+  });
   const [enabled, setEnabled] = useState(initialRow?.enabled ?? true);
   const [versionCode, setVersionCode] = useState(initialRow ? String(initialRow.version_code) : '');
   const [versionName, setVersionName] = useState(initialRow?.version_name ?? '');
   const [releaseNotes, setReleaseNotes] = useState(initialRow?.release_notes ?? '');
   const [releaseUrl, setReleaseUrl] = useState(initialRow?.release_url ?? '');
+  const [apkUrl, setApkUrl] = useState(initialRow?.apk_url ?? '');
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
@@ -68,9 +79,39 @@ export default function KelunocamUpdateClient({
   );
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  useEffect(() => {
+    if (normalizeExternalApkUrl(row?.apk_url)) return;
+    const apkPath = row?.apk_path?.trim();
+    if (!apkPath || !isSafeApkObjectPath(apkPath)) return;
+    let cancelled = false;
+    createClient()
+      .storage.from(KELUNOCAM_UPDATE_BUCKET)
+      .exists(apkPath)
+      .then(({ data }) => {
+        if (!cancelled) setApkState({ path: apkPath, available: data === true });
+      })
+      .catch(() => {
+        if (!cancelled) setApkState({ path: apkPath, available: true });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [row?.apk_path, row?.apk_url]);
+
+  const apkAvailable = useMemo(() => {
+    if (normalizeExternalApkUrl(row?.apk_url)) return true;
+    const apkPath = row?.apk_path?.trim();
+    if (!apkPath || !isSafeApkObjectPath(apkPath)) return false;
+    return apkState.path === apkPath ? apkState.available : true;
+  }, [row?.apk_path, row?.apk_url, apkState]);
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
   const manifest = useMemo(
-    () => (row ? buildKelunocamManifest(row, process.env.NEXT_PUBLIC_SUPABASE_URL ?? '') : null),
-    [row]
+    () => (row ? buildKelunocamManifest(row, supabaseUrl, { apkAvailable }) : null),
+    [row, supabaseUrl, apkAvailable]
+  );
+  const download = useMemo(
+    () => (row ? resolveKelunocamDownload(row, supabaseUrl, { apkAvailable }) : null),
+    [row, supabaseUrl, apkAvailable]
   );
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -88,6 +129,25 @@ export default function KelunocamUpdateClient({
       setNotice({ type: 'error', text: 'versionName harus berupa angka versi, contoh 1.3.0.' });
       return;
     }
+    const externalApkUrl = apkUrl.trim();
+    if (
+      externalApkUrl &&
+      (externalApkUrl.length > KELUNOCAM_MAX_APK_URL_LENGTH ||
+        !normalizeExternalApkUrl(externalApkUrl))
+    ) {
+      setNotice({
+        type: 'error',
+        text: `APK URL harus diawali http:// atau https:// (maks ${KELUNOCAM_MAX_APK_URL_LENGTH} karakter).`,
+      });
+      return;
+    }
+    if (file && externalApkUrl) {
+      setNotice({
+        type: 'error',
+        text: 'Pilih salah satu: upload file APK ke storage atau isi APK URL eksternal.',
+      });
+      return;
+    }
     if (file) {
       if (!file.name.toLowerCase().endsWith('.apk')) {
         setNotice({ type: 'error', text: 'File harus berekstensi .apk.' });
@@ -102,8 +162,11 @@ export default function KelunocamUpdateClient({
         return;
       }
     }
-    if (enabled && !file && !row?.apk_path) {
-      setNotice({ type: 'error', text: 'Upload APK terlebih dahulu sebelum mengaktifkan update.' });
+    if (enabled && !file && !row?.apk_path && !externalApkUrl) {
+      setNotice({
+        type: 'error',
+        text: 'Upload APK atau isi APK URL eksternal terlebih dahulu sebelum mengaktifkan update.',
+      });
       return;
     }
 
@@ -134,6 +197,7 @@ export default function KelunocamUpdateClient({
         releaseNotes,
         releaseUrl,
         apkPath: uploadedPath,
+        apkUrl: externalApkUrl,
       });
       if (!result.ok) {
         setNotice({ type: 'error', text: result.error });
@@ -142,6 +206,9 @@ export default function KelunocamUpdateClient({
 
       setRow(result.data);
       setEnforcedFromRow(result.data);
+      if (file) {
+        setApkState({ path: result.data.apk_path?.trim() ?? null, available: true });
+      }
       setNotice({
         type: 'success',
         text: `Update ${result.data.version_name} (code ${result.data.version_code}) berhasil dipublikasikan.`,
@@ -163,6 +230,7 @@ export default function KelunocamUpdateClient({
     setVersionName(saved.version_name);
     setReleaseNotes(saved.release_notes ?? '');
     setReleaseUrl(saved.release_url ?? '');
+    setApkUrl(saved.apk_url ?? '');
     setFile(null);
     if (fileInputRef.current) fileInputRef.current.value = '';
   }
@@ -299,17 +367,29 @@ export default function KelunocamUpdateClient({
                 )}
 
                 <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[10px] text-gray-400">
-                  {manifest?.apkUrl ? (
+                  {download && (
                     <a
-                      href={manifest.apkUrl}
+                      href={download.url}
                       target="_blank"
                       rel="noreferrer"
                       className="inline-flex items-center gap-1.5 text-[#4da3ff] hover:underline font-bold"
                     >
-                      <Download className="w-3 h-3" /> Unduh APK ({row.apk_path})
+                      <Download className="w-3 h-3" />
+                      {download.kind === 'apk' ? (
+                        <>Unduh APK{row.apk_path ? ` (${row.apk_path})` : ' (URL eksternal)'}</>
+                      ) : (
+                        <>
+                          Buka Halaman Rilis <ExternalLink className="w-3 h-3" />
+                        </>
+                      )}
                     </a>
-                  ) : (
-                    <span className="text-gray-500">Belum ada APK ter-upload.</span>
+                  )}
+                  {download?.kind === 'release' && (
+                    <span className="text-gray-500">
+                      {row.apk_path
+                        ? `File APK ${row.apk_path} tidak ditemukan di storage — memakai release URL.`
+                        : 'APK belum di-upload — memakai release URL.'}
+                    </span>
                   )}
                   {row.sha256 && (
                     <span className="font-mono text-[9px] break-all text-gray-500">
@@ -440,6 +520,32 @@ export default function KelunocamUpdateClient({
                 <p className="text-[9px] text-amber-300/80 mt-1">
                   APK aktif saat ini: {row.apk_path} ({formatBytes(row.apk_size_bytes)}). Upload file baru
                   hanya jika ingin menggantinya.
+                </p>
+              )}
+            </div>
+
+            <div>
+              <label htmlFor="kelunocam-apk-url" className={labelClass}>
+                APK URL eksternal (opsional — GitHub Release / host lain)
+              </label>
+              <input
+                id="kelunocam-apk-url"
+                type="url"
+                inputMode="url"
+                disabled={busy}
+                value={apkUrl}
+                onChange={(e) => setApkUrl(e.target.value)}
+                placeholder="https://github.com/<user>/<repo>/releases/download/v1.3.0/kelunocam.apk"
+                className={inputClass}
+              />
+              <p className="text-[9px] text-gray-500 mt-1">
+                Tempel direct download URL APK (mis. asset GitHub Release) jika APK melebihi batas 200 MB
+                Supabase. Jika diisi, URL ini dipakai sebagai <span className="font-mono">apkUrl</span>{' '}
+                di manifest dan menggantikan upload file APK. Jangan upload file dan isi URL sekaligus.
+              </p>
+              {row?.apk_url && !file && (
+                <p className="text-[9px] text-amber-300/80 mt-1 break-all">
+                  APK aktif saat ini via URL eksternal: {row.apk_url}
                 </p>
               )}
             </div>

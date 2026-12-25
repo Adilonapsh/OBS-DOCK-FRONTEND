@@ -9,6 +9,7 @@ import {
   isValidVersionName,
   isSafeApkObjectPath,
   KELUNOCAM_MAX_APK_BYTES,
+  KELUNOCAM_MAX_APK_URL_LENGTH,
   KELUNOCAM_UPDATE_BUCKET,
   KELUNOCAM_UPDATE_ROW_ID,
   type KelunocamUpdateRow,
@@ -22,6 +23,8 @@ export type PublishKelunocamUpdateInput = {
   releaseUrl: string;
   /** Object path APK yang baru di-upload dari browser; null = pakai APK yang sudah ada. */
   apkPath: string | null;
+  /** URL APK eksternal (mis. GitHub Release); kosongkan jika memakai upload Supabase. */
+  apkUrl: string;
 };
 
 export type PublishKelunocamUpdateResult =
@@ -30,6 +33,9 @@ export type PublishKelunocamUpdateResult =
 
 function friendlyDbError(message: string): string {
   const lower = message.toLowerCase();
+  if (lower.includes('apk_url')) {
+    return 'Kolom apk_url belum ada di tabel kelunocam_update. Jalankan migration 032_kelunocam_apk_url.sql di Supabase.';
+  }
   if (lower.includes('kelunocam_update') && (lower.includes('does not exist') || lower.includes('schema cache'))) {
     return 'Tabel kelunocam_update belum ada. Jalankan migration 031_kelunocam_update.sql di Supabase.';
   }
@@ -84,9 +90,26 @@ export async function publishKelunocamUpdateAction(
     return { ok: false, error: 'Release URL harus diawali http:// atau https:// (maks 500 karakter).' };
   }
 
+  const externalApkUrl = typeof input?.apkUrl === 'string' ? input.apkUrl.trim() : '';
+  if (
+    externalApkUrl.length > KELUNOCAM_MAX_APK_URL_LENGTH ||
+    (externalApkUrl && !isHttpUrl(externalApkUrl))
+  ) {
+    return {
+      ok: false,
+      error: `APK URL harus diawali http:// atau https:// (maks ${KELUNOCAM_MAX_APK_URL_LENGTH} karakter).`,
+    };
+  }
+
   const uploadedPath = input?.apkPath ? input.apkPath.trim() : null;
   if (uploadedPath !== null && !isSafeApkObjectPath(uploadedPath)) {
     return { ok: false, error: 'Nama file APK tidak valid.' };
+  }
+  if (uploadedPath && externalApkUrl) {
+    return {
+      ok: false,
+      error: 'Pilih salah satu: upload file APK ke storage atau isi APK URL eksternal.',
+    };
   }
 
   const supabase = await createClient();
@@ -105,8 +128,15 @@ export async function publishKelunocamUpdateAction(
   let apkPath = previous?.apk_path ?? null;
   let apkSizeBytes = previous?.apk_size_bytes ?? null;
   let sha256 = previous?.sha256 ?? null;
+  let apkUrl: string | null = externalApkUrl || null;
 
-  if (uploadedPath) {
+  if (externalApkUrl) {
+    // APK eksternal (mis. GitHub Release) menggantikan file di Supabase Storage.
+    apkPath = null;
+    apkSizeBytes = null;
+    sha256 = null;
+    apkUrl = externalApkUrl;
+  } else if (uploadedPath) {
     const { data: blob, error: downloadError } = await supabase.storage
       .from(KELUNOCAM_UPDATE_BUCKET)
       .download(uploadedPath);
@@ -138,10 +168,14 @@ export async function publishKelunocamUpdateAction(
     apkPath = uploadedPath;
     apkSizeBytes = bytes.length;
     sha256 = createHash('sha256').update(bytes).digest('hex');
+    apkUrl = null;
   }
 
-  if (enabled && !apkPath) {
-    return { ok: false, error: 'Upload APK terlebih dahulu sebelum mengaktifkan update.' };
+  if (enabled && !apkPath && !apkUrl) {
+    return {
+      ok: false,
+      error: 'Upload APK atau isi APK URL eksternal terlebih dahulu sebelum mengaktifkan update.',
+    };
   }
 
   const { data: saved, error: saveError } = await supabase
@@ -156,6 +190,7 @@ export async function publishKelunocamUpdateAction(
         apk_path: apkPath,
         apk_size_bytes: apkSizeBytes,
         sha256,
+        apk_url: apkUrl,
         release_url: releaseUrl || null,
         updated_by: context.user.id,
       },

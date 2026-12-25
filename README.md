@@ -45,16 +45,31 @@ Setup sekali:
 1. Jalankan migration `supabase/migrations/031_kelunocam_update.sql` di Supabase SQL Editor.
    Migration ini membuat tabel `public.kelunocam_update`, bucket Storage publik `kelunocam`
    (maks 200 MB), dan policy RLS (baca publik, tulis hanya admin aktif).
-2. Buka `/admin/kelunocam` sebagai admin, isi `versionCode`, `versionName`, catatan rilis, dan
-   upload APK release (harus di-sign dengan upload key yang sama dengan app terpasang).
+1b. Untuk dukungan URL APK eksternal, jalankan juga `supabase/migrations/032_kelunocam_apk_url.sql`
+   (menambah kolom `apk_url` di tabel `kelunocam_update`).
+2. Buka `/admin/kelunocam` sebagai admin, isi `versionCode`, `versionName`, catatan rilis, lalu
+   pilih salah satu sumber APK release (harus di-sign dengan upload key yang sama dengan app
+   terpasang):
+   - Upload file APK ke Supabase Storage (maks 200 MB), atau
+   - Isi **APK URL eksternal** dengan direct download URL APK, misalnya asset GitHub Release
+     `https://github.com/<user>/<repo>/releases/download/v1.3.0/kelunocam.apk` (maks 2000 karakter).
+     Dipakai jika APK terlalu besar untuk Supabase; jangan upload file dan isi URL sekaligus.
 3. Tekan **Publikasikan Update**. Browser upload APK langsung ke Supabase Storage; server
    action memverifikasi file ZIP/APK, menghitung SHA-256, lalu menyimpan metadata. APK lama
-   dihapus otomatis setelah sukses.
+   dihapus otomatis setelah sukses. Jika memakai URL eksternal, `apk_url` disimpan dan
+   `apkUrl` di manifest memakai URL tersebut.
 
 Endpoint mengembalikan `404` jika belum ada update, `503` jika migration belum dijalankan,
 `{"enabled": false, ...}` jika update dinonaktifkan, atau JSON manifest
 (`versionCode`, `versionName`, `apkUrl`, `releaseNotes`, `sha256`, `apkSizeBytes`, `releaseUrl`)
 dengan `Cache-Control: no-store`.
+
+Fallback rilis: jika `apk_url` eksternal terisi, manifest memakai URL itu sebagai `apkUrl`.
+Jika tidak, route handler mengecek apakah file `apk_path` masih ada di bucket Storage.
+Jika APK belum di-upload atau file-nya sudah tidak ada, `apkUrl` (beserta `apkSizeBytes` dan
+`sha256`) tidak disertakan dan aplikasi/frontend memakai `releaseUrl` (default
+`https://keluno.chrono.web.id`). Halaman admin `/admin/kelunocam` juga menampilkan link
+**Buka Halaman Rilis** sebagai ganti link unduhan APK pada kondisi yang sama.
 
 ## Learn More
 
