@@ -457,6 +457,13 @@ html.light .bg-black\/60 {
   border-color: rgba(0, 0, 0, 0.10) !important;
 }
 
+/* Task Brutalist: badge TASKS, footer, dan checkbox selesai memakai bg-black +
+   teks/ikon putih. Jangan ikut di-inversi di light mode supaya tetap terbaca. */
+html.light .task-brutalist .bg-black {
+  background: #000000 !important;
+  border-color: #000000 !important;
+}
+
 /* backdrop modal tetap gelap transparan supaya panel putih tetap terlihat */
 html.light .fixed.inset-0.bg-black\/50,
 html.light .fixed.inset-0.bg-black\/60,

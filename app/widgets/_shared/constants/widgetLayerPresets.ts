@@ -427,6 +427,9 @@ export function settingsToParams(state: unknown): Record<string, string> {
     if (t === 'string') out[k] = v as string;
     else if (t === 'number') out[k] = String(v);
     else if (t === 'boolean') out[k] = v ? '1' : '0';
+    // Task list disimpan sebagai array; display Task menerima JSON di param `tasks`.
+    // Tanpa ini layer Task di Custom Overlay kehilangan daftar task dari setting-nya.
+    else if (Array.isArray(v) && k === 'tasks') out[k] = JSON.stringify(v);
   }
   return out;
 }
@@ -498,6 +501,13 @@ export function buildWidgetLayerSrc(
   for (const [k, v] of Object.entries(params || {})) {
     if (v === '' || v === undefined || v === null) continue;
     q.set(k, String(v));
+  }
+  // QR & Valorant defaultnya ukuran fix (tidak ikut viewport). Di layer Custom Overlay
+  // harus ikut di-resize bersama kotak layer → aktifkan autoscale mode fit lebar+tinggi,
+  // kecuali layer sudah punya parameter autoscale/scale sendiri.
+  if (key === 'qr' || key === 'valorant') {
+    if (!q.has('autoscale') && !q.has('scale')) q.set('autoscale', '1');
+    if (!q.has('fit')) q.set('fit', 'both');
   }
   if (opts.privateKey) q.set('key', opts.privateKey);
   if (opts.obs) q.set('obs', '1');

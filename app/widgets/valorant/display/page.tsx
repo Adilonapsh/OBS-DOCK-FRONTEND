@@ -8,6 +8,7 @@ import { getSocketUrl } from '../../_shared/utils/socket';
 import { loadGoogleFont } from '../../_shared/utils/font';
 import { getPositionStyle } from '../../_shared/constants/positions';
 import { parseBrutalistParams } from '../../_shared/constants/brutalist';
+import { AutoScale } from '../../_shared/components/AutoScale';
 import { VALORANT_DEFAULTS } from '../config';
 import { fetchValoRank, fetchValoHistory, fetchValoMmr, fetchValoTiers, fetchValoSeason, parseRankString, parseHistoryString, type ValoTier } from '../utils/valorantApi';
 import { ValorantCard, type PromoState } from '../components/ValorantCard';
@@ -260,6 +261,15 @@ function ValorantInner() {
 
   const winrate = wins + losses > 0 ? Math.round((wins / (wins + losses)) * 100) : 0;
   const posStyle = getPositionStyle(pos);
+  // Lebar desain natural tiap tema/view → basis AutoScale. Dipakai saat autoscale aktif
+  // (layer Custom Overlay) supaya kartu di-zoom mengikuti kotak layer saat di-resize.
+  const valorantBase = view === 'circle'
+    ? 250
+    : themeMode === 'custom' || themeMode === 'valorantui'
+      ? (view === 'mini' ? 302 : 420)
+      : themeMode === 'pastel'
+        ? (view === 'mini' ? 380 : 520)
+        : (view === 'mini' ? 440 : 650);
   const riotId = [showUsername ? username : '', showTag ? `#${tag}` : ''].filter(Boolean).join(' ');
   // Dock (socket) menang; URL jadi fallback saat dock belum pernah mengirim.
   const partyCode = livePartyCode !== null ? livePartyCode : partyCodeParam;
@@ -279,34 +289,38 @@ function ValorantInner() {
         {!obsMode && !simulate && (!username || !tag) && (
           <div className="px-3 py-1.5 bg-white/5 border border-white/15 rounded-full text-gray-300 text-[10px] font-black uppercase tracking-widest">Isi username + tag di halaman settings dulu</div>
         )}
-        <ValorantCard
-          view={view}
-          font={font}
-          themeMode={themeMode}
-          pastelMode={pastelMode}
-          pastelBg={pastelBg}
-          brutalist={isBrutalist ? brutalist : null}
-          riotId={riotId}
-          seasonText={seasonText}
-          rankName={rankName}
-          rr={displayRr}
-          ghostRr={ghostRr}
-          iconUrl={iconUrl}
-          themeColor={themeColor}
-          wins={wins}
-          losses={losses}
-          winrate={winrate}
-          shield={shield}
-          showStreak={showStreak}
-          showWinrate={showWinrate}
-          showSeason={showSeason}
-          updatedAt={updatedAt}
-          promo={promo}
-          trackerTextMode={trackerTextMode}
-          trackerTextColor={trackerTextColor}
-          partyCode={partyCode}
-          showPartyCode={showPartyCode}
-        />
+        {/* Default natural (tidak di-zoom). Layer Custom Overlay mengirim autoscale=1&fit=both
+            supaya kartu ikut membesar/mengecil saat layer di-resize. */}
+        <AutoScale defaultBase={valorantBase} baseWidth={valorantBase} defaultEnabled={false} defaultFitBoth>
+          <ValorantCard
+            view={view}
+            font={font}
+            themeMode={themeMode}
+            pastelMode={pastelMode}
+            pastelBg={pastelBg}
+            brutalist={isBrutalist ? brutalist : null}
+            riotId={riotId}
+            seasonText={seasonText}
+            rankName={rankName}
+            rr={displayRr}
+            ghostRr={ghostRr}
+            iconUrl={iconUrl}
+            themeColor={themeColor}
+            wins={wins}
+            losses={losses}
+            winrate={winrate}
+            shield={shield}
+            showStreak={showStreak}
+            showWinrate={showWinrate}
+            showSeason={showSeason}
+            updatedAt={updatedAt}
+            promo={promo}
+            trackerTextMode={trackerTextMode}
+            trackerTextColor={trackerTextColor}
+            partyCode={partyCode}
+            showPartyCode={showPartyCode}
+          />
+        </AutoScale>
       </div>
     </>
   );

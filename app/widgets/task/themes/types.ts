@@ -24,6 +24,7 @@ export type TaskThemeProps = {
   horizontalAnim?: string;
   horizontal?: boolean;
   inline?: boolean;
+  pos?: string;
   exitingIds?: Set<string>;
   autoCollapse?: boolean;
   collapseAfter?: number;

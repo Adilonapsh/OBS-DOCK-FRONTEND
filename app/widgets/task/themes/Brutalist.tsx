@@ -11,6 +11,7 @@ export default function BrutalistTaskTheme({
   hideAnim,
   horizontal,
   inline,
+  pos,
   exitingIds,
   collapsedIds,
   autoCollapse,
@@ -38,20 +39,30 @@ export default function BrutalistTaskTheme({
   };
 
   if (horizontal || inline) {
+    // Jangan pakai class `task-item`: Focus.css (global) memberi background gelap
+    // #232d42 ke .task-item sehingga teks hitam Brutalist tidak terbaca.
     const pillBase =
-      'task-item px-3 py-2 flex items-center gap-2 shrink-0 max-w-[280px] cursor-pointer bg-white border-[3px] border-black';
+      'task-brutalist-item px-3 py-2 flex items-center gap-2 shrink-0 max-w-[280px] cursor-pointer bg-white border-[3px] border-black';
+    // Layout horizontal memakai lebar penuh; rata-kan baris pill sesuai posisi global
+    // supaya mis. top-right benar-benar menempel ke kanan.
+    const posKey = (pos || 'center').toLowerCase().trim();
+    const justify = ['tr', 'r', 'br', 'top-right', 'right', 'bottom-right'].includes(posKey)
+      ? 'flex-end'
+      : ['t', 'center', 'b', 'top', 'bottom', 'middle'].includes(posKey)
+        ? 'center'
+        : 'flex-start';
     return (
-      <div className={`${containerClass} gap-3`} style={{ fontFamily: `'${font}', sans-serif` }}>
+      <div className={`task-brutalist ${containerClass} gap-3`} style={{ fontFamily: `'${font}', sans-serif`, justifyContent: justify }}>
         {tasks.length === 0 ? (
           <div
-            className="task-item px-4 py-2 bg-white border-[4px] border-black text-black text-[12px] font-black uppercase tracking-wide flex items-center gap-2 shrink-0"
+            className="task-brutalist-item px-4 py-2 bg-white border-[4px] border-black text-black text-[12px] font-black uppercase tracking-wide flex items-center gap-2 shrink-0"
             style={{ boxShadow: '4px 4px 0 #000', animation: getAnim('__empty__') }}
           >
             <span className="w-3 h-3 border-[3px] border-black bg-white" /> Belum ada task
           </div>
         ) : shouldCollapseView && !nextTask ? (
           <div
-            className="task-item px-4 py-2 bg-white border-[4px] border-black text-black text-[12px] font-black uppercase tracking-wide flex items-center gap-2 shrink-0"
+            className="task-brutalist-item px-4 py-2 bg-white border-[4px] border-black text-black text-[12px] font-black uppercase tracking-wide flex items-center gap-2 shrink-0"
             style={{ boxShadow: '4px 4px 0 #000', animation: getAnim('__empty__') }}
           >
             <span className="w-3 h-3 bg-black border-[3px] border-black" /> Semua task selesai

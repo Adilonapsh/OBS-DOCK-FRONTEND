@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState, useRef, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Editor from '@monaco-editor/react';
-import { ArrowLeft, Copy, Check, Eye, ExternalLink, Layers, Monitor, Save, Trash2, Plus, GripVertical, EyeOff, Settings2, Menu, Type, Clock, MessageSquare, Timer, BarChart3, Share2, Pencil, X, Code2, FileCode2, Gamepad2, Trophy, Target, Disc3, Music, ScrollText, Images, Megaphone, Pin, Mic, Gift, UserPlus, QrCode, HeartPulse, Crosshair, ListChecks, RefreshCw, Heart } from 'lucide-react';
+import { ArrowLeft, Copy, Check, Eye, ExternalLink, Layers, Monitor, Save, Trash2, Plus, GripVertical, EyeOff, Settings2, Menu, Type, Clock, MessageSquare, Timer, BarChart3, Share2, Pencil, X, Code2, FileCode2, Gamepad2, Trophy, Target, Disc3, Music, ScrollText, Images, Megaphone, Pin, Mic, Gift, UserPlus, QrCode, HeartPulse, Crosshair, ListChecks, RefreshCw, Heart, ChevronUp, ChevronDown, Lock, Magnet, AlignHorizontalJustifyStart, AlignHorizontalJustifyCenter, AlignHorizontalJustifyEnd, AlignVerticalJustifyStart, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignHorizontalSpaceBetween, AlignVerticalSpaceBetween } from 'lucide-react';
 import { createClient } from '@/utils/supabase/client';
 import { WIDGET_CATEGORY_LABELS } from '@/lib/auth/widgets';
 import Sidebar from '../../components/Sidebar';
@@ -99,6 +99,104 @@ const LAYER_ICON: Record<TemplateLayerType, any> = {
   chat: MessageSquare, timer: Timer, clock: Clock, poll: BarChart3, social: Share2, custom: Type,
 };
 
+// Titik resize layer di canvas: 4 sudut + 4 sisi.
+type ResizeDir = 'n' | 's' | 'e' | 'w' | 'nw' | 'ne' | 'sw' | 'se';
+const RESIZE_HANDLES: { dir: ResizeDir; x: string; y: string; cursor: string; kind: 'corner' | 'h' | 'v' }[] = [
+  { dir: 'nw', x: '0%', y: '0%', cursor: 'nwse-resize', kind: 'corner' },
+  { dir: 'n', x: '50%', y: '0%', cursor: 'ns-resize', kind: 'h' },
+  { dir: 'ne', x: '100%', y: '0%', cursor: 'nesw-resize', kind: 'corner' },
+  { dir: 'e', x: '100%', y: '50%', cursor: 'ew-resize', kind: 'v' },
+  { dir: 'se', x: '100%', y: '100%', cursor: 'nwse-resize', kind: 'corner' },
+  { dir: 's', x: '50%', y: '100%', cursor: 'ns-resize', kind: 'h' },
+  { dir: 'sw', x: '0%', y: '100%', cursor: 'nesw-resize', kind: 'corner' },
+  { dir: 'w', x: '0%', y: '50%', cursor: 'ew-resize', kind: 'v' },
+];
+
+// ---- Snapping ----
+// Jarak (px layar) di mana tepi/tengah layer "nempel" ke target snap.
+const SNAP_PX = 7;
+
+type SnapTargets = { v: number[]; h: number[] };
+
+// Target snap: tepi + tengah canvas (0/50/100) dan tepi + tengah semua layer
+// lain yang terlihat. `excludeIds` = layer yang sedang digeser/di-resize (grup).
+function buildSnapTargets(layers: Layer[], excludeIds: Set<string>): SnapTargets {
+  const v = [0, 50, 100];
+  const h = [0, 50, 100];
+  for (const o of layers) {
+    if (excludeIds.has(o.id) || !o.visible) continue;
+    v.push(o.x, o.x + o.w / 2, o.x + o.w);
+    h.push(o.y, o.y + o.h / 2, o.y + o.h);
+  }
+  return { v, h };
+}
+
+// Cari edge yang paling dekat dengan salah satu target (dalam batas threshold).
+// Mengembalikan delta yang perlu ditambahkan + nilai guide yang ditampilkan.
+function findSnap(edges: number[], targets: number[], threshold: number): { delta: number; guide: number | null } {
+  let best: { delta: number; guide: number } | null = null;
+  for (const e of edges) {
+    for (const t of targets) {
+      const d = t - e;
+      if (Math.abs(d) <= threshold && (!best || Math.abs(d) < Math.abs(best.delta))) best = { delta: d, guide: t };
+    }
+  }
+  return best ? { delta: best.delta, guide: best.guide } : { delta: 0, guide: null };
+}
+
+// Hitung kotak baru hasil resize dari satu handle (4 sudut + 4 sisi), termasuk
+// snap tepi yang sedang ditarik. Dipakai untuk resize 1 layer maupun grup.
+function resizeBox(
+  orig: { x: number; y: number; w: number; h: number },
+  dir: ResizeDir,
+  dx: number,
+  dy: number,
+  snapOn: boolean,
+  targets: SnapTargets,
+  thW: number,
+  thH: number,
+  min: number,
+): { x: number; y: number; w: number; h: number; gv: number | null; gh: number | null } {
+  let { x, y, w, h } = orig;
+  let gv: number | null = null;
+  let gh: number | null = null;
+  if (dir.includes('e')) {
+    let right = Math.max(orig.x + min, Math.min(100, orig.x + orig.w + dx));
+    if (snapOn) {
+      const s = findSnap([right], targets.v, thW);
+      if (s.guide != null) { right = Math.max(orig.x + min, Math.min(100, right + s.delta)); gv = s.guide; }
+    }
+    w = right - orig.x;
+  }
+  if (dir.includes('s')) {
+    let bottom = Math.max(orig.y + min, Math.min(100, orig.y + orig.h + dy));
+    if (snapOn) {
+      const s = findSnap([bottom], targets.h, thH);
+      if (s.guide != null) { bottom = Math.max(orig.y + min, Math.min(100, bottom + s.delta)); gh = s.guide; }
+    }
+    h = bottom - orig.y;
+  }
+  if (dir.includes('w')) {
+    let left = Math.max(0, Math.min(orig.x + orig.w - min, orig.x + dx));
+    if (snapOn) {
+      const s = findSnap([left], targets.v, thW);
+      if (s.guide != null) { left = Math.max(0, Math.min(orig.x + orig.w - min, left + s.delta)); gv = s.guide; }
+    }
+    w = orig.x + orig.w - left;
+    x = left;
+  }
+  if (dir.includes('n')) {
+    let top = Math.max(0, Math.min(orig.y + orig.h - min, orig.y + dy));
+    if (snapOn) {
+      const s = findSnap([top], targets.h, thH);
+      if (s.guide != null) { top = Math.max(0, Math.min(orig.y + orig.h - min, top + s.delta)); gh = s.guide; }
+    }
+    h = orig.y + orig.h - top;
+    y = top;
+  }
+  return { x, y, w, h, gv, gh };
+}
+
 // Ikon per widget untuk panel "Add Widget Layer".
 const WIDGET_ICON: Record<string, any> = {
   chat: MessageSquare, pinned: Pin, speak: Mic, event: Gift, follow: UserPlus,
@@ -165,12 +263,12 @@ function WidgetLayerSettings({
   const settingsHref = `${preset.path.replace(/\/display$/, '')}?${qs.toString()}`;
 
   return (
-    <div className="space-y-2 p-2.5 bg-violet-500/10 border border-violet-500/25 rounded-xl">
+    <div className="space-y-2 p-2.5 bg-primary/10 border border-primary/30 rounded-xl">
       <div className="flex items-center gap-2">
-        <Icon className="w-3.5 h-3.5 text-violet-300 shrink-0" />
+        <Icon className="w-3.5 h-3.5 text-[#8ecbf5] shrink-0" />
         <div className="text-white font-black uppercase text-[10px] tracking-widest flex-1 truncate">Setting {preset.title}</div>
         <button onClick={() => setReloadKey(v => v + 1)} title="Reload setting" className="shrink-0 w-6 h-6 grid place-items-center rounded-md btn-secondary border "><RefreshCw className="w-3 h-3" /></button>
-        <Link href={settingsHref} target="_blank" className="shrink-0 inline-flex items-center gap-1 text-[9px] font-black uppercase text-violet-200 hover:text-white">
+        <Link href={settingsHref} target="_blank" className="shrink-0 inline-flex items-center gap-1 text-[9px] font-black uppercase text-[#a9d6f7] hover:text-white">
           <ExternalLink className="w-3 h-3" /> Buka
         </Link>
       </div>
@@ -206,7 +304,18 @@ function EditorContent() {
       { id: 'l2', type: 'timer', x: 70, y: 5, w: 28, h: 12, template: DEFAULT_TEMPLATES.timer, css: '.timer{font-size:32px;font-weight:900;color:#fff;background:#594d4a;border-radius:16px;padding:8px 16px;text-align:center}', js: '', anim: 'elegantIn', opacity: 100, rotate: 0, scale: 1, zIndex: 2, radius: 16, shadow: true, bg: 'transparent', visible: true, locked: false },
     ];
   });
-  const [selected, setSelected] = useState<string>(layers[0]?.id || '');
+  // Multi-select: array id layer terpilih; elemen terakhir = layer utama (yang propertinya tampil di panel kanan).
+  const [selectedIds, setSelectedIds] = useState<string[]>(() => (layers[0]?.id ? [layers[0].id] : []));
+  const selected = selectedIds[selectedIds.length - 1] || '';
+  const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+  // Urutan layer di panel kiri = urutan stack (atas = paling depan).
+  const [draggingLayerId, setDraggingLayerId] = useState<string | null>(null);
+  const [dropTargetId, setDropTargetId] = useState<string | null>(null);
+  // Snapping ke tepi/tengah canvas & layer lain + garis bantu saat drag/resize.
+  const [snapEnabled, setSnapEnabled] = useState(true);
+  const [guides, setGuides] = useState<{ v: number[]; h: number[] }>({ v: [], h: [] });
+  // Kotak seleksi (marquee) saat drag di area kosong canvas.
+  const [marquee, setMarquee] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const [copied, setCopied] = useState(false);
   const [saved, setSaved] = useState(false);
   // Preview canvas: off = data demo (enak buat atur layout), on = data live socket.
@@ -227,6 +336,32 @@ function EditorContent() {
   useEffect(() => { const t = setInterval(() => setTick(x => x + 1), 1000); return () => clearInterval(t); }, []);
 
   const selLayer = layers.find(l => l.id === selected) || null;
+  // Daftar layer front-most dulu (zIndex tertinggi di paling atas).
+  const orderedLayers = useMemo(
+    () => [...layers].sort((a, b) => (b.zIndex || 1) - (a.zIndex || 1)),
+    [layers],
+  );
+  const orderedIds = useMemo(() => orderedLayers.map(l => l.id), [orderedLayers]);
+  // Multi-select: daftar layer terpilih + anggota grup yang bisa di-resize + bounding box grup.
+  const selectedLayers = useMemo(() => layers.filter(l => selectedSet.has(l.id)), [layers, selectedSet]);
+  const selectedCount = selectedLayers.length;
+  const groupMembers = useMemo(() => selectedLayers.filter(l => l.visible && !l.locked), [selectedLayers]);
+  const groupBox = useMemo(() => {
+    if (selectedCount < 2 || groupMembers.length < 2) return null;
+    const x = Math.min(...groupMembers.map(l => l.x));
+    const y = Math.min(...groupMembers.map(l => l.y));
+    const r = Math.max(...groupMembers.map(l => l.x + l.w));
+    const b = Math.max(...groupMembers.map(l => l.y + l.h));
+    return { x, y, w: r - x, h: b - y };
+  }, [selectedCount, groupMembers]);
+
+  // Buang id terpilih yang layernya sudah tidak ada.
+  useEffect(() => {
+    setSelectedIds(prev => {
+      const next = prev.filter(id => layers.some(l => l.id === id));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [layers]);
 
   useEffect(() => { supabase.auth.getUser().then(({ data }) => setUser(data.user)); }, [supabase]);
   // Auto-load key seperti /widgets: URL ?key= → profiles.private_key → user_private_keys → sessionStorage.
@@ -337,24 +472,84 @@ function EditorContent() {
   void buildTemplateData;
 
   const updateLayer = (id: string, patch: Partial<Layer>) => setLayers(v => v.map(l => l.id === id ? { ...l, ...patch } : l));
+  // ---- Seleksi (single & multi) ----
+  // Ctrl/Cmd+klik = toggle layer di pilihan; Shift+klik = pilih rentang di urutan `orderedIds`.
+  const selectOnly = (id: string) => setSelectedIds(id ? [id] : []);
+  const toggleSelect = (id: string) => setSelectedIds(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]));
+  const selectWithModifiers = (
+    e: { ctrlKey?: boolean; metaKey?: boolean; shiftKey?: boolean },
+    id: string,
+    orderedIds: string[],
+  ) => {
+    if (e.ctrlKey || e.metaKey) { toggleSelect(id); return; }
+    if (e.shiftKey) {
+      const anchor = selected || id;
+      const a = orderedIds.indexOf(anchor);
+      const b = orderedIds.indexOf(id);
+      if (a >= 0 && b >= 0) {
+        const lo = Math.min(a, b); const hi = Math.max(a, b);
+        const range = orderedIds.slice(lo, hi + 1);
+        // Pastikan id yang diklik jadi layer utama (paling akhir).
+        setSelectedIds([...range.filter(x => x !== id), id]);
+        return;
+      }
+    }
+    selectOnly(id);
+  };
+  const selectAllLayers = () => {
+    const ids = layers.filter(l => l.visible).map(l => l.id);
+    if (ids.length) setSelectedIds(ids);
+  };
   const removeLayer = (id: string) => {
     const layer = layers.find(l => l.id === id);
     if (layer?.type === 'widget') {
       const key = layerSettingsKey(layer.widget, layer.settingsId || layer.id);
       if (key) { try { localStorage.removeItem(key); } catch {} }
     }
-    setLayers(v => v.filter(l => l.id !== id));
+    const remaining = layers.filter(l => l.id !== id);
+    setLayers(remaining);
+    setSelectedIds(prev => {
+      const next = prev.filter(x => x !== id);
+      if (next.length) return next;
+      return remaining[0] ? [remaining[0].id] : [];
+    });
   };
 
   // Tambah widget layer langsung (tanpa modal): tampilan = widget asli via iframe.
   const addWidgetLayer = (preset: WidgetLayerPreset) => {
     const layer = makeWidgetLayer(preset, layers);
     setLayers(v => [...v, layer]);
-    setSelected(layer.id);
+    selectOnly(layer.id);
+  };
+
+  // Terapkan urutan stack (front → back) ke state `layers` + normalisasi zIndex 1..n.
+  // Array internal tetap back → front (urutan render), zIndex ikut urutan stack.
+  const applyStackOrder = (frontToBack: Layer[]) => {
+    setLayers(frontToBack.slice().reverse().map((l, i) => ({ ...l, zIndex: i + 1 })));
+  };
+  // Naik/turun satu langkah di daftar layer: -1 = lebih depan, +1 = lebih belakang.
+  const moveLayer = (id: string, direction: -1 | 1) => {
+    const arr = [...orderedLayers];
+    const i = arr.findIndex(l => l.id === id);
+    const j = i + direction;
+    if (i < 0 || j < 0 || j >= arr.length) return;
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+    applyStackOrder(arr);
+  };
+  // Drag & drop di daftar layer: pindahkan `dragId` ke posisi `targetId`.
+  const reorderLayerTo = (dragId: string, targetId: string) => {
+    if (dragId === targetId) return;
+    const arr = [...orderedLayers];
+    const from = arr.findIndex(l => l.id === dragId);
+    const to = arr.findIndex(l => l.id === targetId);
+    if (from < 0 || to < 0) return;
+    const [moved] = arr.splice(from, 1);
+    arr.splice(to, 0, moved);
+    applyStackOrder(arr);
   };
   // ---- Modal actions ----
   const openCreate = (type: TemplateLayerType) => {
-    setDraft(makeDraft(type, layers.length + 1));
+    setDraft(makeDraft(type, Math.max(0, ...layers.map(l => l.zIndex || 0)) + 1));
     setModalMode('create');
     setModalTab('template');
     setModalOpen(true);
@@ -373,10 +568,10 @@ function EditorContent() {
     if (!draft) return;
     if (modalMode === 'create') {
       setLayers(v => [...v, draft]);
-      setSelected(draft.id);
+      selectOnly(draft.id);
     } else {
       setLayers(v => v.map(l => (l.id === draft.id ? draft : l)));
-      setSelected(draft.id);
+      selectOnly(draft.id);
     }
     closeModal();
   };
@@ -448,21 +643,284 @@ function EditorContent() {
     return Array.from(map.entries());
   }, [varSearch]);
 
-  const onMouseDown = (e: React.MouseEvent, id: string) => {
-    const layer = layers.find(l => l.id === id);
-    if (!layer || layer.locked) return;
+  const round2 = (n: number) => Math.round(n * 100) / 100;
+
+  // Update garis bantu snap; skip kalau nilainya sama biar tidak render ulang.
+  const showGuides = (v: number | null, h: number | null) => {
+    setGuides(prev => {
+      const same = prev.v.length === (v != null ? 1 : 0) && prev.h.length === (h != null ? 1 : 0)
+        && (v == null || prev.v[0] === v) && (h == null || prev.h[0] === h);
+      return same ? prev : { v: v != null ? [v] : [], h: h != null ? [h] : [] };
+    });
+  };
+
+  // Drag layer di canvas (badan layer atau handle drag pojok kiri atas).
+  // - Klik layer = pilih layer itu; klik tanpa gerak saat multi-select = ringkas pilihan ke layer itu.
+  // - Kalau layer yang di-drag bagian dari multi-select, SEMUA layer terpilih ikut bergeser (grup).
+  // - Posisi di-clamp supaya layer/grup tidak keluar dari canvas 1920x1080.
+  // - Snap ke tepi/tengah canvas & layer lain; tahan Alt untuk mematikan snap sementara.
+  const startMove = (e: React.MouseEvent, layer: Layer) => {
+    if (layer.locked || e.button !== 0) return;
+    e.preventDefault();
     const rect = canvasRef.current?.getBoundingClientRect();
     if (!rect) return;
+    const wasMulti = selectedSet.has(layer.id) && selectedIds.length > 1;
+    if (!wasMulti) selectOnly(layer.id);
+    // Anggota grup = layer terpilih yang terlihat & tidak terkunci (selalu termasuk layer yang di-drag).
+    const memberIds = wasMulti
+      ? new Set(layers.filter(l => selectedSet.has(l.id) && l.visible && !l.locked).map(l => l.id))
+      : new Set([layer.id]);
+    memberIds.add(layer.id);
+    const members = layers.filter(l => memberIds.has(l.id)).map(l => ({ id: l.id, x: l.x, y: l.y, w: l.w, h: l.h }));
+    const bx = Math.min(...members.map(m => m.x));
+    const by = Math.min(...members.map(m => m.y));
+    const bw = Math.max(...members.map(m => m.x + m.w)) - bx;
+    const bh = Math.max(...members.map(m => m.y + m.h)) - by;
     const startX = e.clientX; const startY = e.clientY;
-    const origX = layer.x; const origY = layer.y;
+    const targets = buildSnapTargets(layers, memberIds);
+    const thW = (SNAP_PX / rect.width) * 100;
+    const thH = (SNAP_PX / rect.height) * 100;
+    let moved = false;
+    const move = (ev: MouseEvent) => {
+      const px = ev.clientX - startX; const py = ev.clientY - startY;
+      if (!moved && Math.abs(px) < 2 && Math.abs(py) < 2) return;
+      moved = true;
+      const dx = (px / rect.width) * 100;
+      const dy = (py / rect.height) * 100;
+      let nx = bx + dx;
+      let ny = by + dy;
+      let gv: number | null = null;
+      let gh: number | null = null;
+      if (snapEnabled && !ev.altKey) {
+        // Kiri / tengah / kanan bounding box dicocokkan ke target vertikal; atas / tengah / bawah ke target horizontal.
+        const sx = findSnap([nx, nx + bw / 2, nx + bw], targets.v, thW);
+        if (sx.guide != null) { nx += sx.delta; gv = sx.guide; }
+        const sy = findSnap([ny, ny + bh / 2, ny + bh], targets.h, thH);
+        if (sy.guide != null) { ny += sy.delta; gh = sy.guide; }
+      }
+      // Clamp seluruh grup di dalam canvas.
+      nx = Math.max(0, Math.min(100 - bw, nx));
+      ny = Math.max(0, Math.min(100 - bh, ny));
+      const ddx = nx - bx; const ddy = ny - by;
+      showGuides(gv, gh);
+      setLayers(v => v.map(l => {
+        const m = members.find(x => x.id === l.id);
+        return m ? { ...l, x: round2(m.x + ddx), y: round2(m.y + ddy) } : l;
+      }));
+    };
+    const up = () => {
+      window.removeEventListener('mousemove', move);
+      window.removeEventListener('mouseup', up);
+      document.body.style.cursor = '';
+      showGuides(null, null);
+      // Klik biasa (tanpa geser) di salah satu anggota multi-select → fokus ke layer itu saja.
+      if (!moved && wasMulti) selectOnly(layer.id);
+    };
+    document.body.style.cursor = 'grabbing';
+    window.addEventListener('mousemove', move); window.addEventListener('mouseup', up);
+  };
+
+  // Resize dari 8 titik handle (4 sudut + 4 sisi), tetap di dalam batas canvas.
+  // Tepi yang sedang ditarik ikut snap ke tepi/tengah canvas & layer lain (Alt = matikan snap).
+  const startResize = (e: React.MouseEvent, layer: Layer, dir: ResizeDir) => {
+    if (layer.locked || e.button !== 0) return;
+    e.preventDefault(); e.stopPropagation();
+    const rect = canvasRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    selectOnly(layer.id);
+    const startX = e.clientX; const startY = e.clientY;
+    const orig = { x: layer.x, y: layer.y, w: layer.w, h: layer.h };
+    const MIN = 2; // minimal 2% dari canvas
+    const targets = buildSnapTargets(layers, new Set([layer.id]));
+    const thW = (SNAP_PX / rect.width) * 100;
+    const thH = (SNAP_PX / rect.height) * 100;
+    const cursors: Record<ResizeDir, string> = { n: 'ns-resize', s: 'ns-resize', e: 'ew-resize', w: 'ew-resize', nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize' };
     const move = (ev: MouseEvent) => {
       const dx = ((ev.clientX - startX) / rect.width) * 100;
       const dy = ((ev.clientY - startY) / rect.height) * 100;
-      updateLayer(id, { x: Math.max(0, Math.min(85, origX + dx)), y: Math.max(0, Math.min(85, origY + dy)) });
+      const snapOn = snapEnabled && !ev.altKey;
+      const r = resizeBox(orig, dir, dx, dy, snapOn, targets, thW, thH, MIN);
+      showGuides(r.gv, r.gh);
+      updateLayer(layer.id, { x: round2(r.x), y: round2(r.y), w: round2(r.w), h: round2(r.h) });
     };
-    const up = () => { window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); };
+    const up = () => {
+      window.removeEventListener('mousemove', move);
+      window.removeEventListener('mouseup', up);
+      document.body.style.cursor = '';
+      showGuides(null, null);
+    };
+    document.body.style.cursor = cursors[dir];
     window.addEventListener('mousemove', move); window.addEventListener('mouseup', up);
   };
+
+  // Resize grup (multi-select): tarik handle di bounding box grup → semua anggota
+  // terpilih yang tidak terkunci di-skala proporsional mengikuti kotak baru.
+  const startGroupResize = (e: React.MouseEvent, dir: ResizeDir) => {
+    if (e.button !== 0) return;
+    e.preventDefault(); e.stopPropagation();
+    const rect = canvasRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const members = layers
+      .filter(l => selectedSet.has(l.id) && l.visible && !l.locked)
+      .map(l => ({ id: l.id, x: l.x, y: l.y, w: l.w, h: l.h }));
+    if (members.length < 2) return;
+    const memberIds = new Set(members.map(m => m.id));
+    const bx = Math.min(...members.map(m => m.x));
+    const by = Math.min(...members.map(m => m.y));
+    const br = Math.max(...members.map(m => m.x + m.w));
+    const bb = Math.max(...members.map(m => m.y + m.h));
+    const ob = { x: bx, y: by, w: br - bx, h: bb - by };
+    const startX = e.clientX; const startY = e.clientY;
+    const MIN = 4; // minimal 4% dari canvas untuk bounding box grup
+    const targets = buildSnapTargets(layers, memberIds);
+    const thW = (SNAP_PX / rect.width) * 100;
+    const thH = (SNAP_PX / rect.height) * 100;
+    const cursors: Record<ResizeDir, string> = { n: 'ns-resize', s: 'ns-resize', e: 'ew-resize', w: 'ew-resize', nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize' };
+    const move = (ev: MouseEvent) => {
+      const dx = ((ev.clientX - startX) / rect.width) * 100;
+      const dy = ((ev.clientY - startY) / rect.height) * 100;
+      const snapOn = snapEnabled && !ev.altKey;
+      const r = resizeBox(ob, dir, dx, dy, snapOn, targets, thW, thH, MIN);
+      const sx = r.w / ob.w;
+      const sy = r.h / ob.h;
+      showGuides(r.gv, r.gh);
+      const next = new Map(members.map(m => [m.id, {
+        x: round2(r.x + (m.x - ob.x) * sx),
+        y: round2(r.y + (m.y - ob.y) * sy),
+        w: round2(Math.max(1, m.w * sx)),
+        h: round2(Math.max(1, m.h * sy)),
+      }]));
+      setLayers(v => v.map(l => (next.has(l.id) ? { ...l, ...next.get(l.id)! } : l)));
+    };
+    const up = () => {
+      window.removeEventListener('mousemove', move);
+      window.removeEventListener('mouseup', up);
+      document.body.style.cursor = '';
+      showGuides(null, null);
+    };
+    document.body.style.cursor = cursors[dir];
+    window.addEventListener('mousemove', move); window.addEventListener('mouseup', up);
+  };
+
+  // Drag di area kosong canvas = seleksi kotak (marquee). Klik kosong tanpa drag = kosongkan pilihan.
+  const startMarquee = (e: React.MouseEvent) => {
+    if (e.button !== 0 || e.target !== e.currentTarget) return;
+    const rect = canvasRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const sx = Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100));
+    const sy = Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100));
+    let dragged = false;
+    let cur = { x: sx, y: sy, w: 0, h: 0 };
+    const move = (ev: MouseEvent) => {
+      const cx = Math.max(0, Math.min(100, ((ev.clientX - rect.left) / rect.width) * 100));
+      const cy = Math.max(0, Math.min(100, ((ev.clientY - rect.top) / rect.height) * 100));
+      if (Math.abs(cx - sx) > 0.4 || Math.abs(cy - sy) > 0.4) dragged = true;
+      if (!dragged) return;
+      cur = { x: Math.min(sx, cx), y: Math.min(sy, cy), w: Math.abs(cx - sx), h: Math.abs(cy - sy) };
+      setMarquee({ ...cur });
+    };
+    const up = () => {
+      window.removeEventListener('mousemove', move);
+      window.removeEventListener('mouseup', up);
+      setMarquee(null);
+      if (!dragged) { setSelectedIds([]); return; }
+      // Semua layer terlihat yang beririsan dengan kotak marquee ikut terpilih.
+      const ids = layers
+        .filter(l => l.visible && l.x < cur.x + cur.w && l.x + l.w > cur.x && l.y < cur.y + cur.h && l.y + l.h > cur.y)
+        .map(l => l.id);
+      setSelectedIds(ids);
+    };
+    window.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', up);
+  };
+
+  // ---- Align & distribute ----
+  // 1 layer terpilih → rata ke canvas 1920x1080 (0-100%).
+  // >1 layer terpilih → rata ke bounding box pilihan (align antar-layer).
+  const alignSelected = (mode: 'left' | 'hcenter' | 'right' | 'top' | 'vcenter' | 'bottom') => {
+    const targets = selectedLayers.filter(l => l.visible && !l.locked);
+    if (!targets.length) return;
+    const updates = new Map<string, Partial<Layer>>();
+    if (targets.length === 1) {
+      const l = targets[0];
+      const patch: Partial<Layer> = {};
+      if (mode === 'left') patch.x = 0;
+      else if (mode === 'hcenter') patch.x = round2((100 - l.w) / 2);
+      else if (mode === 'right') patch.x = round2(100 - l.w);
+      else if (mode === 'top') patch.y = 0;
+      else if (mode === 'vcenter') patch.y = round2((100 - l.h) / 2);
+      else if (mode === 'bottom') patch.y = round2(100 - l.h);
+      updates.set(l.id, patch);
+    } else {
+      const minX = Math.min(...targets.map(l => l.x));
+      const minY = Math.min(...targets.map(l => l.y));
+      const maxR = Math.max(...targets.map(l => l.x + l.w));
+      const maxB = Math.max(...targets.map(l => l.y + l.h));
+      const cx = (minX + maxR) / 2;
+      const cy = (minY + maxB) / 2;
+      for (const l of targets) {
+        if (mode === 'left') updates.set(l.id, { x: round2(minX) });
+        else if (mode === 'hcenter') updates.set(l.id, { x: round2(cx - l.w / 2) });
+        else if (mode === 'right') updates.set(l.id, { x: round2(maxR - l.w) });
+        else if (mode === 'top') updates.set(l.id, { y: round2(minY) });
+        else if (mode === 'vcenter') updates.set(l.id, { y: round2(cy - l.h / 2) });
+        else if (mode === 'bottom') updates.set(l.id, { y: round2(maxB - l.h) });
+      }
+    }
+    if (!updates.size) return;
+    setLayers(v => v.map(l => (updates.has(l.id) ? { ...l, ...updates.get(l.id)! } : l)));
+  };
+
+  // Layer yang bisa di-distribute: kalau >= 3 layer terpilih → pakai pilihan itu;
+  // kalau tidak → semua layer terlihat & tidak terkunci.
+  const selectedEligible = selectedLayers.filter(l => l.visible && !l.locked);
+  const distributeBySelection = selectedEligible.length >= 3;
+  const distributePool = distributeBySelection ? selectedEligible : layers.filter(l => l.visible && !l.locked);
+  const distributableCount = distributePool.length;
+
+  // Sebar layer dengan jarak antar-tepi yang sama rata.
+  // Butuh minimal 3 layer; layer paling awal & paling akhir tetap di posisinya.
+  const distributeLayers = (axis: 'h' | 'v') => {
+    const items = distributePool;
+    if (items.length < 3) return;
+    const posKey = axis === 'h' ? 'x' : 'y';
+    const sizeKey = axis === 'h' ? 'w' : 'h';
+    const sorted = [...items].sort((a, b) => a[posKey] - b[posKey]);
+    const first = sorted[0];
+    const last = sorted[sorted.length - 1];
+    const span = (last[posKey] + last[sizeKey]) - first[posKey];
+    const totalSize = sorted.reduce((s, l) => s + l[sizeKey], 0);
+    const gap = (span - totalSize) / (sorted.length - 1);
+    const updates = new Map<string, number>();
+    let cursor = first[posKey] + first[sizeKey] + gap;
+    for (let i = 1; i < sorted.length - 1; i++) {
+      updates.set(sorted[i].id, round2(cursor));
+      cursor += sorted[i][sizeKey] + gap;
+    }
+    if (updates.size === 0) return;
+    setLayers(v => v.map(l => (updates.has(l.id) ? { ...l, [posKey]: updates.get(l.id)! } : l)));
+  };
+
+  // Shortcut seleksi: Ctrl/Cmd+A = pilih semua layer terlihat; Esc = ringkas pilihan ke layer utama / kosongkan.
+  useEffect(() => {
+    const isTyping = (t: EventTarget | null) => {
+      const el = t as HTMLElement | null;
+      if (!el || !el.tagName) return false;
+      return el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable;
+    };
+    const h = (e: KeyboardEvent) => {
+      if (modalOpen || isTyping(e.target)) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
+        e.preventDefault();
+        const ids = layers.filter(l => l.visible).map(l => l.id);
+        if (ids.length) setSelectedIds(ids);
+      } else if (e.key === 'Escape') {
+        setSelectedIds(prev => (prev.length > 1 ? [prev[prev.length - 1]] : []));
+      }
+    };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, [modalOpen, layers]);
 
   // ESC untuk tutup modal
   useEffect(() => {
@@ -531,7 +989,7 @@ function EditorContent() {
             </button>
             <Link href={previewUrl} target="_blank" className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 btn-secondary border rounded-xl text-[10px] font-black uppercase "><Eye className="w-3 h-3" /> Preview</Link>
             <button onClick={handleSave} className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[10px] font-black uppercase border ${saved ? 'bg-green-500 text-white border-green-500' : 'btn-primary '}`}>{saved ? <Check className="w-3 h-3" /> : <Save className="w-3 h-3" />} {saved ? 'Saved' : 'Save'}</button>
-            <button onClick={handleCopy} className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-violet-600 hover:bg-violet-500 rounded-xl text-[10px] font-black uppercase text-white">{copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />} Copy OBS</button>
+            <button onClick={handleCopy} className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-primary hover:bg-primary-hover rounded-xl text-[10px] font-black uppercase text-white">{copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />} Copy OBS</button>
           </div>
         </header>
 
@@ -554,11 +1012,82 @@ function EditorContent() {
           {/* Left: semua widget + template layer + daftar layer */}
           <div className="w-full lg:w-[280px] shrink-0 bg-[#121212] border-b lg:border-b-0 lg:border-r border-white/5 flex flex-col max-h-[40vh] lg:max-h-none lg:h-[calc(100vh-112px)] overflow-hidden">
             <div className="flex-1 overflow-y-auto p-3 space-y-4 custom-scrollbar">
+              {/* Daftar layer - urutan atas = paling depan. Drag grip atau pakai panah untuk ubah urutan. */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between px-0.5 gap-1">
+                  <div className="text-white font-black uppercase text-[10px] tracking-widest flex items-center gap-2 shrink-0"><Layers className="w-3 h-3 text-[#8ecbf5]" /> Layers ({layers.length})</div>
+                  <div className="flex items-center gap-1">
+                    {selectedIds.length > 0 && (
+                      <button title="Kosongkan pilihan" onClick={() => setSelectedIds([])} className="px-1.5 h-5 rounded-md bg-white/5 hover:bg-white/10 border border-white/10 text-[8px] font-black uppercase tracking-wider text-gray-300">Reset</button>
+                    )}
+                    <button title="Pilih semua layer yang terlihat (Ctrl/Cmd+A)" onClick={selectAllLayers} disabled={!layers.some(l => l.visible)} className="px-1.5 h-5 rounded-md btn-secondary border text-[8px] font-black uppercase tracking-wider disabled:opacity-35">Pilih semua</button>
+                  </div>
+                </div>
+                {selectedIds.length > 1 && (
+                  <div className="px-1 text-[9px] font-bold text-[#8ecbf5]">{selectedIds.length} layer dipilih • drag salah satu untuk pindah grup</div>
+                )}
+                <div className="space-y-1">
+                  {orderedLayers.map((l, idx) => {
+                    const wp = l.type === 'widget' ? getWidgetLayerPreset(l.widget) : null;
+                    const RowIcon = wp ? (WIDGET_ICON[wp.key] || Layers) : LAYER_ICON[l.type as TemplateLayerType];
+                    const isDragging = draggingLayerId === l.id;
+                    const isDropTarget = !!draggingLayerId && draggingLayerId !== l.id && dropTargetId === l.id;
+                    return (
+                      <div
+                        key={l.id}
+                        onClick={(e) => selectWithModifiers(e, l.id, orderedIds)}
+                        onDragOver={(e) => {
+                          if (!draggingLayerId || draggingLayerId === l.id) return;
+                          e.preventDefault();
+                          e.dataTransfer.dropEffect = 'move';
+                          if (dropTargetId !== l.id) setDropTargetId(l.id);
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          const dragId = e.dataTransfer.getData('text/plain') || draggingLayerId;
+                          if (dragId && dragId !== l.id) reorderLayerTo(dragId, l.id);
+                          setDraggingLayerId(null);
+                          setDropTargetId(null);
+                        }}
+                        className={`flex items-center gap-1 p-1.5 pl-0.5 rounded-xl border transition-all ${isDropTarget ? 'ring-2 ring-[#3b9fe0] border-[#3b9fe0]' : ''} ${isDragging ? 'opacity-40' : ''} ${selected===l.id ? 'btn-primary' : selectedSet.has(l.id) ? 'bg-primary/30 text-white border-primary/60 ring-1 ring-[#3b9fe0]/60' : 'bg-white/5 text-white border-white/10 hover:bg-white/10'}`}
+                      >
+                        <span
+                          draggable
+                          title="Drag untuk ubah urutan layer"
+                          onDragStart={(e) => {
+                            e.stopPropagation();
+                            e.dataTransfer.effectAllowed = 'move';
+                            e.dataTransfer.setData('text/plain', l.id);
+                            setDraggingLayerId(l.id);
+                          }}
+                          onDragEnd={() => { setDraggingLayerId(null); setDropTargetId(null); }}
+                          onClick={(e) => e.stopPropagation()}
+                          className="w-5 h-7 grid place-items-center rounded-lg cursor-grab active:cursor-grabbing opacity-60 hover:opacity-100 hover:bg-black/10 shrink-0"
+                        >
+                          <GripVertical className="w-3 h-3" />
+                        </span>
+                        <RowIcon className="w-3 h-3 opacity-60 shrink-0" />
+                        <span className="flex-1 min-w-0 text-[11px] font-bold truncate uppercase">{wp ? wp.title : l.type} • {l.id}</span>
+                        <button title="Naikkan (lebih depan)" disabled={idx === 0} onClick={(e)=>{e.stopPropagation(); moveLayer(l.id, -1);}} className="w-5 h-6 grid place-items-center rounded-md bg-black/10 hover:bg-black/25 disabled:opacity-25 disabled:hover:bg-black/10 shrink-0"><ChevronUp className="w-3 h-3" /></button>
+                        <button title="Turunkan (lebih belakang)" disabled={idx === orderedLayers.length - 1} onClick={(e)=>{e.stopPropagation(); moveLayer(l.id, 1);}} className="w-5 h-6 grid place-items-center rounded-md bg-black/10 hover:bg-black/25 disabled:opacity-25 disabled:hover:bg-black/10 shrink-0"><ChevronDown className="w-3 h-3" /></button>
+                        {l.type !== 'widget' && (
+                          <button title="Edit template/css/js (modal)" onClick={e=>{e.stopPropagation(); openEdit(l.id,'template')}} className="w-6 h-6 grid place-items-center rounded-lg bg-black/10 hover:bg-black/20 shrink-0"><Pencil className="w-3 h-3" /></button>
+                        )}
+                        <button title={l.visible ? 'Sembunyikan layer' : 'Tampilkan layer'} onClick={e=>{e.stopPropagation(); updateLayer(l.id,{visible:!l.visible})}} className="w-6 h-6 grid place-items-center rounded-lg bg-black/10 shrink-0">{l.visible ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}</button>
+                        <button title="Hapus layer" onClick={e=>{e.stopPropagation(); removeLayer(l.id)}} className="w-6 h-6 grid place-items-center rounded-lg bg-red-500/20 text-red-300 shrink-0"><Trash2 className="w-3 h-3" /></button>
+                      </div>
+                    );
+                  })}
+                  {layers.length === 0 && <div className="text-[10px] text-gray-500 px-1 py-1">Belum ada layer - tambah widget di bawah.</div>}
+                </div>
+                <p className="px-1 text-[9px] text-gray-500 leading-relaxed">Ctrl/⌘+klik = pilih banyak layer • Shift+klik = pilih rentang • drag di area kosong canvas = seleksi kotak.</p>
+              </div>
+
               {/* Widget layers - semua widget asli (iframe) */}
-              <div>
+              <div className="border-t border-white/5 pt-3">
                 <div className="text-white font-black uppercase text-[10px] tracking-widest flex items-center gap-2">
-                  <Layers className="w-3 h-3 text-violet-300" /> Add Widget Layer
-                  <span className="ml-auto px-1.5 py-0.5 bg-violet-600/30 border border-violet-500/30 text-violet-200 rounded-full text-[8px] tracking-normal">semua widget</span>
+                  <Layers className="w-3 h-3 text-[#8ecbf5]" /> Add Widget Layer
+                  <span className="ml-auto px-1.5 py-0.5 bg-primary/25 border border-primary/40 text-[#cfe8fc] rounded-full text-[8px] tracking-normal">semua widget</span>
                 </div>
                 <div className="space-y-2.5 mt-2">
                   {getWidgetsByCategory().map((group) => (
@@ -572,9 +1101,9 @@ function EditorContent() {
                               key={p.key}
                               onClick={() => addWidgetLayer(p)}
                               title={`Tambah layer ${p.title}`}
-                              className="h-11 px-1 bg-[#DDF1FF] hover:bg-violet-600/25 hover:border-violet-500/50 border border-[#b9e0fb] rounded-xl flex items-center gap-1.5 text-[#005ea6] transition-colors"
+                              className="h-11 px-1 bg-secondary hover:bg-secondary-hover hover:border-primary/50 border border-[#b9e0fb] rounded-xl flex items-center gap-1.5 text-[#005ea6] transition-colors"
                             >
-                              <Icon className="w-4 h-4 shrink-0 text-violet-600" />
+                              <Icon className="w-4 h-4 shrink-0 text-primary" />
                               <span className="text-[9px] font-black uppercase leading-tight text-left truncate">{p.title}</span>
                             </button>
                           );
@@ -598,38 +1127,32 @@ function EditorContent() {
                 <p className="mt-2 text-[10px] text-gray-500 leading-relaxed">Klik tipe → modal Template/HTML + CSS + JS → <span className="text-white font-bold">Simpan</span>.</p>
               </div>
 
-              {/* Daftar layer */}
-              <div className="border-t border-white/5 pt-2 space-y-1">
-                <div className="text-gray-500 font-black uppercase text-[9px] tracking-widest px-1">Layers ({layers.length})</div>
-                {layers.map(l => {
-                  const wp = l.type === 'widget' ? getWidgetLayerPreset(l.widget) : null;
-                  const RowIcon = wp ? (WIDGET_ICON[wp.key] || Layers) : LAYER_ICON[l.type as TemplateLayerType];
-                  return (
-                    <div key={l.id} onClick={() => setSelected(l.id)} className={`flex items-center gap-2 p-2 rounded-xl border cursor-pointer ${selected===l.id ? 'bg-white text-black border-white' : 'bg-white/5 text-white border-white/10 hover:bg-white/10'}`}>
-                      <RowIcon className="w-3 h-3 opacity-60 shrink-0" />
-                      <span className="flex-1 text-[11px] font-bold truncate uppercase">{wp ? wp.title : l.type} • {l.id}</span>
-                      {l.type !== 'widget' && (
-                        <button title="Edit template/css/js (modal)" onClick={e=>{e.stopPropagation(); openEdit(l.id,'template')}} className="w-6 h-6 grid place-items-center rounded-lg bg-black/10 hover:bg-black/20"><Pencil className="w-3 h-3" /></button>
-                      )}
-                      <button onClick={e=>{e.stopPropagation(); updateLayer(l.id,{visible:!l.visible})}} className="w-6 h-6 grid place-items-center rounded-lg bg-black/10">{l.visible ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}</button>
-                      <button onClick={e=>{e.stopPropagation(); removeLayer(l.id)}} className="w-6 h-6 grid place-items-center rounded-lg bg-red-500/20 text-red-300"><Trash2 className="w-3 h-3" /></button>
-                    </div>
-                  );
-                })}
-              </div>
             </div>
           </div>
 
           {/* Center: Canvas 16:9 - selalu muat di layar (max height = viewport) */}
           <div className="flex-1 bg-[#0a0a0a] p-4 flex flex-col min-h-[320px] lg:min-h-0 lg:h-[calc(100vh-112px)] overflow-hidden">
-            <div className="flex items-center justify-between mb-2 shrink-0">
-              <span className="text-white font-black uppercase text-[10px] tracking-widest flex items-center gap-2"><Monitor className="w-3 h-3" /> Canvas 1920×1080 • drag untuk geser • tarik sudut untuk resize</span>
-              <span className="text-gray-500 text-[10px] font-mono">{layers.length} layers</span>
+            <div className="flex items-center justify-between gap-2 mb-2 shrink-0">
+              <span className="text-white font-black uppercase text-[10px] tracking-widest flex items-center gap-2"><Monitor className="w-3 h-3" /> Canvas 1920×1080 • drag untuk geser • 8 titik resize</span>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  onClick={() => setSnapEnabled(v => !v)}
+                  title="Snap ke tepi/tengah canvas & layer lain. Tahan Alt saat drag/resize untuk mematikan snap sementara."
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[9px] font-black uppercase tracking-widest transition-colors ${snapEnabled ? 'bg-primary border-primary text-white' : 'bg-white/5 border-white/10 text-gray-400 hover:text-white'}`}
+                >
+                  <Magnet className="w-3 h-3" /> Snap {snapEnabled ? 'ON' : 'OFF'}
+                </button>
+                {selectedIds.length > 1 && (
+                  <span className="px-2 py-1 rounded-lg bg-primary/25 border border-primary/50 text-[#cfe8fc] text-[9px] font-black uppercase tracking-widest whitespace-nowrap">{selectedIds.length} dipilih</span>
+                )}
+                <span className="text-gray-500 text-[10px] font-mono whitespace-nowrap">{layers.length} layers</span>
+              </div>
             </div>
             <div ref={canvasWrapRef} className="flex-1 min-h-0 relative overflow-hidden">
               <div className="absolute left-1/2 top-1/2 rounded-2xl shadow-2xl ring-1 ring-white/10" style={{ width: 1920 * canvasScale, height: 1080 * canvasScale, transform: 'translate(-50%, -50%)' }}>
               <div
                 ref={canvasRef}
+                onMouseDown={startMarquee}
                 className="relative overflow-hidden"
                 style={{
                   width: 1920,
@@ -643,39 +1166,145 @@ function EditorContent() {
                   {layers.filter(l=>l.visible).map(l => {
                 const isWidget = l.type === 'widget';
                 const wp = isWidget ? getWidgetLayerPreset(l.widget) : null;
+                const isSelected = selectedSet.has(l.id);
+                const isPrimary = selected === l.id;
+                // Chrome editor (handle drag, outline, titik resize) di-scale 1/canvasScale
+                // supaya ukurannya tetap enak dilihat berapa pun zoom canvas.
+                const chromeScale = 1 / Math.max(canvasScale, 0.05);
+                const layerBg = isWidget ? (l.bg && l.bg !== 'transparent' ? l.bg : 'transparent') : (l.bg && l.bg !== 'transparent' ? l.bg : 'rgba(255,255,255,0.02)');
                 return (
                 <div
                   key={isWidget ? `${l.id}-${l.widget}-${JSON.stringify(l.params)}-${previewLive ? 'live' : 'demo'}` : `${l.id}-${l.template}-${l.js}-${l.anim}-${l.opacity}-${l.rotate}-${l.scale}`}
-                  onMouseDown={e=>onMouseDown(e,l.id)}
-                  onClick={()=>setSelected(l.id)}
+                  onMouseDown={(e) => {
+                    if (e.button !== 0) return;
+                    // Ctrl/Cmd/Shift+klik = toggle / rentang (ditangani onClick), bukan drag.
+                    if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+                    if (l.locked) { selectOnly(l.id); return; }
+                    startMove(e, l);
+                  }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (e.ctrlKey || e.metaKey || e.shiftKey) selectWithModifiers(e, l.id, orderedIds);
+                  }}
                   onDoubleClick={()=>{ if (!isWidget) openEdit(l.id,'template'); }}
-                  className={`group absolute cursor-move select-none overflow-hidden ${selected===l.id ? 'ring-2 ring-inset ring-violet-500' : 'ring-1 ring-inset ring-transparent hover:ring-white/30'} ${l.locked ? 'opacity-60' : ''}`}
-                  style={{ left: `${l.x}%`, top: `${l.y}%`, width: `${l.w}%`, height: `${l.h}%`, background: isWidget ? (l.bg && l.bg !== 'transparent' ? l.bg : 'transparent') : (l.bg && l.bg !== 'transparent' ? l.bg : 'rgba(255,255,255,0.02)'), opacity: (l.opacity ?? 100)/100, transform: `rotate(${l.rotate||0}deg) scale(${l.scale||1})`, zIndex: l.zIndex||1, borderRadius: `${l.radius||0}px`, boxShadow: l.shadow ? '0 8px 24px rgba(0,0,0,0.4)' : undefined, animation: !l.js && l.anim ? `${l.anim} 0.52s cubic-bezier(0.16,1,0.3,1) both` : undefined } as any}
+                  className={`group absolute select-none ${l.locked ? 'cursor-default' : 'cursor-move'}`}
+                  style={{ left: `${l.x}%`, top: `${l.y}%`, width: `${l.w}%`, height: `${l.h}%`, opacity: (l.opacity ?? 100)/100, transform: `rotate(${l.rotate||0}deg) scale(${l.scale||1})`, zIndex: l.zIndex||1, animation: !l.js && l.anim ? `${l.anim} 0.52s cubic-bezier(0.16,1,0.3,1) both` : undefined } as any}
                   ref={el => { if (el && !isWidget && l.js) { try { const fn = new Function('el', l.js); const target = el.querySelector('.layer-content') as HTMLElement | null; if (target) fn(target); else fn(el); } catch {} } }}
                 >
-                  {isWidget ? (
-                    wp ? (
-                      <iframe
-                        title={wp.title}
-                        src={buildWidgetLayerSrc(l.widget!, l.params, { privateKey, obs: true, muted: true, simulate: !previewLive })}
-                        className="w-full h-full border-0 pointer-events-none bg-transparent"
-                      />
+                  {/* Isi layer - di-clip rapi sesuai ukuran & radius layer */}
+                  <div
+                    className={`absolute inset-0 overflow-hidden ${isSelected ? (isPrimary ? 'ring-2 ring-inset ring-[#3b9fe0]' : 'ring-2 ring-inset ring-[#3b9fe0]/70') : 'ring-1 ring-inset ring-transparent group-hover:ring-white/40'} ${l.locked ? 'opacity-60' : ''}`}
+                    style={{ background: layerBg, borderRadius: `${l.radius||0}px`, boxShadow: l.shadow ? '0 8px 24px rgba(0,0,0,0.4)' : undefined }}
+                  >
+                    {isWidget ? (
+                      wp ? (
+                        <iframe
+                          title={wp.title}
+                          src={buildWidgetLayerSrc(l.widget!, l.params, { privateKey, obs: true, muted: true, simulate: !previewLive })}
+                          className="w-full h-full border-0 pointer-events-none bg-transparent"
+                        />
+                      ) : (
+                        <div className="w-full h-full grid place-items-center text-[10px] text-red-300 bg-red-500/10">Widget tidak dikenal: {l.widget}</div>
+                      )
                     ) : (
-                      <div className="w-full h-full grid place-items-center text-[10px] text-red-300 bg-red-500/10">Widget tidak dikenal: {l.widget}</div>
-                    )
-                  ) : (
-                    <>
-                      <style dangerouslySetInnerHTML={{ __html: l.css }} />
-                      <div className="layer-content w-full h-full text-white text-sm" dangerouslySetInnerHTML={{ __html: renderTemplate(l.template, demoData) }} />
-                    </>
-                  )}
-                  {/* Chrome editor (badge + handle) hanya muncul saat hover/selected,
-                      supaya canvas terlihat sama dengan hasil di OBS. */}
-                  <div className={`absolute top-0 left-0 px-2 py-1 text-white text-[18px] leading-none font-black uppercase rounded-br-lg pointer-events-none transition-opacity ${selected===l.id ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'} ${isWidget ? 'bg-black/70 border border-white/20' : 'bg-violet-600'}`}>{isWidget ? (wp?.title || l.widget) : `${l.type} ${l.js ? 'JS' : ''}`}</div>
-                  <div className={`absolute bottom-0 right-0 w-6 h-6 bg-white/25 cursor-nwse-resize transition-opacity ${selected===l.id ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`} onMouseDown={e=>{ e.stopPropagation(); const startW=l.w; const startH=l.h; const sx=e.clientX; const sy=e.clientY; const rect=canvasRef.current!.getBoundingClientRect(); const mv=(ev:MouseEvent)=>{ const dw=((ev.clientX-sx)/rect.width)*100; const dh=((ev.clientY-sy)/rect.height)*100; updateLayer(l.id,{w:Math.max(10,Math.min(90,startW+dw)), h:Math.max(8,Math.min(80,startH+dh))});}; const up=()=>{window.removeEventListener('mousemove',mv); window.removeEventListener('mouseup',up);}; window.addEventListener('mousemove',mv); window.addEventListener('mouseup',up);}} />
+                      <>
+                        <style dangerouslySetInnerHTML={{ __html: l.css }} />
+                        <div className="layer-content w-full h-full text-white text-sm" dangerouslySetInnerHTML={{ __html: renderTemplate(l.template, demoData) }} />
+                      </>
+                    )}
+                  </div>
+
+                  {/* Chrome editor - hanya muncul saat hover/selected, biar canvas mirip hasil OBS */}
+                  <div className={`pointer-events-none absolute inset-0 z-20 transition-opacity duration-150 ${isSelected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
+                    {/* Drag handle (pojok kiri atas) */}
+                    <div
+                      onMouseDown={(e) => {
+                        e.stopPropagation();
+                        if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey) return;
+                        if (l.locked) { selectOnly(l.id); return; }
+                        startMove(e, l);
+                      }}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (e.ctrlKey || e.metaKey || e.shiftKey) selectWithModifiers(e, l.id, orderedIds);
+                      }}
+                      title={l.locked ? 'Layer dikunci' : selectedIds.length > 1 && selectedSet.has(l.id) ? 'Drag untuk pindah grup' : 'Drag untuk pindah layer'}
+                      className={`absolute left-0 top-0 origin-top-left ${isSelected ? 'pointer-events-auto' : 'pointer-events-none group-hover:pointer-events-auto'} ${l.locked ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'}`}
+                      style={{ transform: `scale(${chromeScale})` }}
+                    >
+                      <div className={`flex items-center gap-1 rounded-br-lg px-2 py-1.5 text-[10px] leading-none font-black uppercase tracking-wider text-white shadow-lg select-none ${l.locked ? 'bg-zinc-700' : isWidget ? 'bg-black/85 ring-1 ring-white/25' : 'bg-primary ring-1 ring-white/20'}`}>
+                        {l.locked ? <Lock className="w-3 h-3" /> : <GripVertical className="w-3 h-3" />}
+                        <span>{isWidget ? (wp?.title || l.widget) : `${l.type}${l.js ? ' • JS' : ''}`}</span>
+                      </div>
+                    </div>
+
+                    {/* 8 titik resize (4 sudut + 4 sisi) - hanya saat 1 layer terpilih;
+                        multi-select pakai handle bounding box grup di bawah. */}
+                    {!l.locked && selectedCount === 1 && RESIZE_HANDLES.map(h => (
+                      <div
+                        key={h.dir}
+                        onMouseDown={(e) => startResize(e, l, h.dir)}
+                        onClick={(e) => e.stopPropagation()}
+                        title="Drag untuk resize"
+                        className={`${isSelected ? 'pointer-events-auto' : 'pointer-events-none group-hover:pointer-events-auto'} absolute rounded-[3px] bg-white border-2 border-[#1a7bc2] shadow-[0_2px_6px_rgba(0,0,0,0.45)] hover:bg-[#3b9fe0] hover:border-white transition-colors ${h.kind === 'corner' ? 'w-[11px] h-[11px]' : h.kind === 'h' ? 'w-[26px] h-[7px]' : 'w-[7px] h-[26px]'}`}
+                        style={{ left: h.x, top: h.y, transform: `translate(-50%, -50%) scale(${chromeScale})`, cursor: h.cursor }}
+                      />
+                    ))}
+                  </div>
                 </div>
                 );
               })}
+
+                  {/* Bounding box grup (multi-select): 8 handle untuk resize semua layer terpilih sekaligus */}
+                  {groupBox && (
+                    <div
+                      className="pointer-events-none absolute z-[80]"
+                      style={{ left: `${groupBox.x}%`, top: `${groupBox.y}%`, width: `${groupBox.w}%`, height: `${groupBox.h}%` }}
+                    >
+                      <div
+                        className="pointer-events-none absolute inset-0 border-2 border-dashed border-[#3b9fe0]"
+                        style={{ borderWidth: 1.5 / Math.max(canvasScale, 0.05) }}
+                      />
+                      {RESIZE_HANDLES.map(h => (
+                        <div
+                          key={`group-${h.dir}`}
+                          onMouseDown={(e) => startGroupResize(e, h.dir)}
+                          title="Drag untuk resize grup"
+                          className={`pointer-events-auto absolute rounded-[3px] bg-[#3b9fe0] border-2 border-white shadow-[0_2px_6px_rgba(0,0,0,0.45)] hover:bg-white hover:border-[#1a7bc2] transition-colors ${h.kind === 'corner' ? 'w-[11px] h-[11px]' : h.kind === 'h' ? 'w-[26px] h-[7px]' : 'w-[7px] h-[26px]'}`}
+                          style={{ left: h.x, top: h.y, transform: `translate(-50%, -50%) scale(${1 / Math.max(canvasScale, 0.05)})`, cursor: h.cursor }}
+                        />
+                      ))}
+                      <div className="pointer-events-none absolute left-0 bottom-full pb-1" style={{ transform: `scale(${1 / Math.max(canvasScale, 0.05)})`, transformOrigin: 'bottom left' }}>
+                        <div className="inline-flex items-center gap-1 rounded-t-md bg-[#3b9fe0] px-2 py-1 text-[10px] leading-none font-black uppercase tracking-wider text-white shadow-lg whitespace-nowrap">
+                          {groupMembers.length} layer • grup
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Kotak seleksi (marquee) saat drag di area kosong canvas */}
+                  {marquee && (
+                    <div
+                      className="pointer-events-none absolute z-[85] border-2 border-[#3b9fe0] bg-[#3b9fe0]/15"
+                      style={{ left: `${marquee.x}%`, top: `${marquee.y}%`, width: `${marquee.w}%`, height: `${marquee.h}%`, borderWidth: 1.5 / Math.max(canvasScale, 0.05) }}
+                    />
+                  )}
+
+                  {/* Garis bantu snap (tepi/tengah canvas & layer lain) - di atas semua layer */}
+                  {guides.v.map((g, i) => (
+                    <div
+                      key={`gv-${i}`}
+                      className="pointer-events-none absolute top-0 bottom-0 z-[90]"
+                      style={{ left: `${g}%`, width: 1.5 / Math.max(canvasScale, 0.05), background: '#3b9fe0', boxShadow: '0 0 6px rgba(59,159,224,0.9)' }}
+                    />
+                  ))}
+                  {guides.h.map((g, i) => (
+                    <div
+                      key={`gh-${i}`}
+                      className="pointer-events-none absolute left-0 right-0 z-[90]"
+                      style={{ top: `${g}%`, height: 1.5 / Math.max(canvasScale, 0.05), background: '#3b9fe0', boxShadow: '0 0 6px rgba(59,159,224,0.9)' }}
+                    />
+                  ))}
             </div>
               </div>
             </div>
@@ -686,26 +1315,82 @@ function EditorContent() {
           <div className="w-full lg:w-[420px] xl:w-[480px] shrink-0 bg-[#121212] border-t lg:border-t-0 lg:border-l border-white/5 flex flex-col max-h-[45vh] lg:max-h-none lg:h-[calc(100vh-112px)] overflow-hidden">
             <div className="flex-1 overflow-y-auto p-4 space-y-4 custom-scrollbar">
               {!selLayer ? (
-                <div className="text-gray-500 text-sm text-center py-10">Pilih layer di kiri/canvas</div>
+                <div className="text-gray-500 text-sm text-center py-10">{selectedIds.length > 0 ? 'Layer terpilih tidak ditemukan' : 'Pilih layer di kiri/canvas'}</div>
               ) : (
                 <>
-                  <div className="flex items-center justify-between">
-                    <h2 className="text-white font-black uppercase text-[11px] tracking-widest truncate">
-                      {selLayer.type === 'widget'
-                        ? (getWidgetLayerPreset(selLayer.widget)?.title || selLayer.widget || 'Widget')
-                        : selLayer.type} • {selLayer.id}
-                    </h2>
-                    <label className="flex items-center gap-1 text-[10px] font-bold text-white shrink-0"><input type="checkbox" checked={selLayer.locked} onChange={e=>updateLayer(selLayer.id,{locked:e.target.checked})} className="w-3 h-3 accent-white" /> Lock</label>
-                  </div>
-                  <div className="grid grid-cols-4 gap-2">
-                    <label className="block"><span className="text-[9px] font-bold text-gray-400">X%</span><input type="number" value={Math.round(selLayer.x)} onChange={e=>updateLayer(selLayer.id,{x: parseInt(e.target.value)||0})} className="w-full h-8 bg-black/40 border border-white/10 rounded-lg px-2 text-xs text-white" /></label>
-                    <label className="block"><span className="text-[9px] font-bold text-gray-400">Y%</span><input type="number" value={Math.round(selLayer.y)} onChange={e=>updateLayer(selLayer.id,{y: parseInt(e.target.value)||0})} className="w-full h-8 bg-black/40 border border-white/10 rounded-lg px-2 text-xs text-white" /></label>
-                    <label className="block"><span className="text-[9px] font-bold text-gray-400">W%</span><input type="number" value={Math.round(selLayer.w)} onChange={e=>updateLayer(selLayer.id,{w: parseInt(e.target.value)||0})} className="w-full h-8 bg-black/40 border border-white/10 rounded-lg px-2 text-xs text-white" /></label>
-                    <label className="block"><span className="text-[9px] font-bold text-gray-400">H%</span><input type="number" value={Math.round(selLayer.h)} onChange={e=>updateLayer(selLayer.id,{h: parseInt(e.target.value)||0})} className="w-full h-8 bg-black/40 border border-white/10 rounded-lg px-2 text-xs text-white" /></label>
+                  {selectedCount > 1 ? (
+                    <div className="p-3 bg-primary/15 border border-primary/40 rounded-xl space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="text-white font-black uppercase text-[11px] tracking-widest flex items-center gap-2"><Layers className="w-3.5 h-3.5 text-[#8ecbf5]" /> {selectedCount} layer dipilih</div>
+                        <button onClick={() => selectOnly(selLayer.id)} title="Fokus ke layer utama saja" className="px-2 h-6 rounded-md btn-secondary border text-[9px] font-black uppercase shrink-0">Fokus 1</button>
+                      </div>
+                      <div className="flex flex-wrap gap-1">
+                        {selectedLayers.map(l => (
+                          <span key={l.id} className={`px-1.5 py-0.5 rounded-md border text-[9px] font-bold uppercase ${l.id === selected ? 'bg-primary text-white border-primary' : 'bg-black/30 text-gray-200 border-white/10'}`}>{l.type === 'widget' ? (getWidgetLayerPreset(l.widget)?.title || l.widget) : l.type} • {l.id}</span>
+                        ))}
+                      </div>
+                      <p className="text-[9px] text-gray-400 leading-relaxed">Drag salah satu layer untuk pindah grup • tarik handle di kotak putus-putus untuk resize grup • Ctrl/⌘+klik untuk tambah/hapus pilihan.</p>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="flex items-center justify-between">
+                        <h2 className="text-white font-black uppercase text-[11px] tracking-widest truncate">
+                          {selLayer.type === 'widget'
+                            ? (getWidgetLayerPreset(selLayer.widget)?.title || selLayer.widget || 'Widget')
+                            : selLayer.type} • {selLayer.id}
+                        </h2>
+                        <label className="flex items-center gap-1 text-[10px] font-bold text-white shrink-0"><input type="checkbox" checked={selLayer.locked} onChange={e=>updateLayer(selLayer.id,{locked:e.target.checked})} className="w-3 h-3 accent-white" /> Lock</label>
+                      </div>
+                      <div className="grid grid-cols-4 gap-2">
+                        <label className="block"><span className="text-[9px] font-bold text-gray-400">X%</span><input type="number" value={Math.round(selLayer.x)} onChange={e=>updateLayer(selLayer.id,{x: parseInt(e.target.value)||0})} className="w-full h-8 bg-black/40 border border-white/10 rounded-lg px-2 text-xs text-white" /></label>
+                        <label className="block"><span className="text-[9px] font-bold text-gray-400">Y%</span><input type="number" value={Math.round(selLayer.y)} onChange={e=>updateLayer(selLayer.id,{y: parseInt(e.target.value)||0})} className="w-full h-8 bg-black/40 border border-white/10 rounded-lg px-2 text-xs text-white" /></label>
+                        <label className="block"><span className="text-[9px] font-bold text-gray-400">W%</span><input type="number" value={Math.round(selLayer.w)} onChange={e=>updateLayer(selLayer.id,{w: parseInt(e.target.value)||0})} className="w-full h-8 bg-black/40 border border-white/10 rounded-lg px-2 text-xs text-white" /></label>
+                        <label className="block"><span className="text-[9px] font-bold text-gray-400">H%</span><input type="number" value={Math.round(selLayer.h)} onChange={e=>updateLayer(selLayer.id,{h: parseInt(e.target.value)||0})} className="w-full h-8 bg-black/40 border border-white/10 rounded-lg px-2 text-xs text-white" /></label>
+                      </div>
+                    </>
+                  )}
+
+                  {/* Align (ke canvas / ke pilihan) + distribute layer */}
+                  <div className="space-y-2 p-2.5 bg-white/5 border border-white/10 rounded-xl">
+                    <div className="text-white font-black uppercase text-[10px] tracking-widest flex items-center gap-2"><AlignHorizontalJustifyCenter className="w-3 h-3 text-[#8ecbf5]" /> Align &amp; Distribute</div>
+                    <div>
+                      <div className="text-[9px] font-bold text-gray-400 mb-1">{selectedCount > 1 ? `Rata ke pilihan (${selectedCount} layer)` : 'Rata ke canvas'}</div>
+                      <div className="grid grid-cols-6 gap-1">
+                        <button title="Rata kiri" onClick={() => alignSelected('left')} className="h-8 rounded-lg btn-secondary border grid place-items-center"><AlignHorizontalJustifyStart className="w-3.5 h-3.5" /></button>
+                        <button title="Rata tengah (horizontal)" onClick={() => alignSelected('hcenter')} className="h-8 rounded-lg btn-secondary border grid place-items-center"><AlignHorizontalJustifyCenter className="w-3.5 h-3.5" /></button>
+                        <button title="Rata kanan" onClick={() => alignSelected('right')} className="h-8 rounded-lg btn-secondary border grid place-items-center"><AlignHorizontalJustifyEnd className="w-3.5 h-3.5" /></button>
+                        <button title="Rata atas" onClick={() => alignSelected('top')} className="h-8 rounded-lg btn-secondary border grid place-items-center"><AlignVerticalJustifyStart className="w-3.5 h-3.5" /></button>
+                        <button title="Rata tengah (vertikal)" onClick={() => alignSelected('vcenter')} className="h-8 rounded-lg btn-secondary border grid place-items-center"><AlignVerticalJustifyCenter className="w-3.5 h-3.5" /></button>
+                        <button title="Rata bawah" onClick={() => alignSelected('bottom')} className="h-8 rounded-lg btn-secondary border grid place-items-center"><AlignVerticalJustifyEnd className="w-3.5 h-3.5" /></button>
+                      </div>
+                    </div>
+                    <div className="border-t border-white/10 pt-2">
+                      <div className="text-[9px] font-bold text-gray-400 mb-1">Distribute rata ({distributableCount} layer {distributeBySelection ? 'terpilih' : 'aktif'})</div>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <button title="Sebar jarak horizontal merata (min 3 layer)" disabled={distributableCount < 3} onClick={() => distributeLayers('h')} className="h-8 rounded-lg btn-secondary border text-[9px] font-black uppercase flex items-center justify-center gap-1.5 disabled:opacity-35 disabled:cursor-not-allowed"><AlignHorizontalSpaceBetween className="w-3.5 h-3.5" /> Horizontal</button>
+                        <button title="Sebar jarak vertikal merata (min 3 layer)" disabled={distributableCount < 3} onClick={() => distributeLayers('v')} className="h-8 rounded-lg btn-secondary border text-[9px] font-black uppercase flex items-center justify-center gap-1.5 disabled:opacity-35 disabled:cursor-not-allowed"><AlignVerticalSpaceBetween className="w-3.5 h-3.5" /> Vertikal</button>
+                      </div>
+                      {distributableCount < 3 && <p className="text-[9px] text-gray-500 mt-1.5 leading-relaxed">Distribute butuh minimal 3 layer yang terlihat &amp; tidak dikunci. Layer terkunci/tersembunyi dilewati.</p>}
+                      {distributableCount >= 3 && (
+                        <p className="text-[9px] text-gray-500 mt-1.5 leading-relaxed">
+                          {distributeBySelection
+                            ? `Menyebar ${distributableCount} layer terpilih dengan jarak sama rata.`
+                            : selectedCount > 1
+                              ? 'Pilih minimal 3 layer untuk distribute khusus pilihan; sekarang menyebar semua layer aktif.'
+                              : 'Menyebar semua layer terlihat & tidak terkunci dengan jarak sama rata.'}
+                        </p>
+                      )}
+                    </div>
                   </div>
 
+                  {selectedCount > 1 ? (
+                    <div className="p-2.5 bg-white/5 border border-white/10 rounded-xl text-[10px] text-gray-400 leading-relaxed">
+                      Properti &amp; setting widget muncul saat 1 layer dipilih. Klik satu layer tanpa Ctrl/Shift untuk membuka settingnya.
+                    </div>
+                  ) : (
+                    <>
                   <div className="space-y-2 p-2.5 bg-white/5 border border-white/10 rounded-xl">
-                    <div className="text-white font-black uppercase text-[10px] tracking-widest flex items-center gap-2"><Settings2 className="w-3 h-3 text-violet-400" /> Settingan Lain</div>
+                    <div className="text-white font-black uppercase text-[10px] tracking-widest flex items-center gap-2"><Settings2 className="w-3 h-3 text-[#8ecbf5]" /> Settingan Lain</div>
                     <div className="grid grid-cols-2 gap-2">
                       <label className="block"><span className="text-[9px] font-bold text-gray-400">Opacity {selLayer.opacity}%</span><input type="range" min={0} max={100} value={selLayer.opacity} onChange={e=>updateLayer(selLayer.id,{opacity: parseInt(e.target.value)||100})} className="w-full accent-white h-1" /></label>
                       <label className="block"><span className="text-[9px] font-bold text-gray-400">Rotate {selLayer.rotate}°</span><input type="range" min={-180} max={180} value={selLayer.rotate} onChange={e=>updateLayer(selLayer.id,{rotate: parseInt(e.target.value)||0})} className="w-full accent-white h-1" /></label>
@@ -729,8 +1414,8 @@ function EditorContent() {
 
                   {/* Konten: ringkasan + edit via modal (template layer saja) */}
                   {selLayer.type !== 'widget' && (
-                  <div className="space-y-2 p-2.5 bg-violet-500/10 border border-violet-500/20 rounded-xl">
-                    <div className="text-white font-black uppercase text-[10px] tracking-widest flex items-center gap-2"><Code2 className="w-3 h-3 text-violet-300" /> Konten Layer - edit di modal</div>
+                  <div className="space-y-2 p-2.5 bg-primary/10 border border-primary/25 rounded-xl">
+                    <div className="text-white font-black uppercase text-[10px] tracking-widest flex items-center gap-2"><Code2 className="w-3 h-3 text-[#8ecbf5]" /> Konten Layer - edit di modal</div>
                     <div className="grid grid-cols-3 gap-1.5 text-[10px] font-mono">
                       <div className="bg-black/40 border border-white/10 rounded-lg p-2"><div className="text-gray-500 text-[9px] font-sans font-bold uppercase">HTML</div><div className="text-white truncate">{selLayer.template.length} char</div></div>
                       <div className="bg-black/40 border border-white/10 rounded-lg p-2"><div className="text-gray-500 text-[9px] font-sans font-bold uppercase">CSS</div><div className="text-white truncate">{selLayer.css.length} char</div></div>
@@ -741,12 +1426,14 @@ function EditorContent() {
                       <button onClick={()=>openEdit(selLayer.id,'css')} className="h-8 rounded-lg btn-secondary border text-[10px] font-black uppercase">CSS</button>
                       <button onClick={()=>openEdit(selLayer.id,'js')} className="h-8 rounded-lg btn-secondary border text-[10px] font-black uppercase">JS</button>
                     </div>
-                    <button onClick={()=>openEdit(selLayer.id,'template')} className="w-full h-9 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-[10px] font-black uppercase flex items-center justify-center gap-1.5"><Pencil className="w-3 h-3" /> Edit Template / CSS / JS</button>
+                    <button onClick={()=>openEdit(selLayer.id,'template')} className="w-full h-9 rounded-xl bg-primary hover:bg-primary-hover text-white text-[10px] font-black uppercase flex items-center justify-center gap-1.5"><Pencil className="w-3 h-3" /> Edit Template / CSS / JS</button>
                     <div className="bg-black border border-white/10 rounded-xl p-3">
                       <style dangerouslySetInnerHTML={{ __html: selLayer.css }} />
                       <div dangerouslySetInnerHTML={{ __html: renderTemplate(selLayer.template, demoData) }} style={!selLayer.js && selLayer.anim ? { animation: `${selLayer.anim} 0.52s cubic-bezier(0.16,1,0.3,1) both` } as any : undefined} />
                     </div>
                   </div>
+                  )}
+                    </>
                   )}
                 </>
               )}
@@ -808,7 +1495,7 @@ function EditorContent() {
               {/* Kiri: panel Template / snippets */}
               <div className="w-[280px] lg:w-[320px] shrink-0 border-r border-white/10 bg-[#252526] flex flex-col min-h-0 max-sm:hidden">
                 <div className="p-3 border-b border-white/5">
-                  <input value={varSearch} onChange={e=>setVarSearch(e.target.value)} placeholder={modalTab === 'template' ? 'Cari variable… (theme, timer, tz)' : 'Cari…'} className="w-full h-8 bg-[#1e1e1e] border border-white/10 rounded-lg px-3 text-xs text-white placeholder:text-gray-600 focus:outline-none focus:border-violet-500/60" />
+                  <input value={varSearch} onChange={e=>setVarSearch(e.target.value)} placeholder={modalTab === 'template' ? 'Cari variable… (theme, timer, tz)' : 'Cari…'} className="w-full h-8 bg-[#1e1e1e] border border-white/10 rounded-lg px-3 text-xs text-white placeholder:text-gray-600 focus:outline-none focus:border-[#3b9fe0]/70" />
                 </div>
                 <div className="flex-1 overflow-y-auto p-3 space-y-3">
                   {modalTab === 'template' && varGroups.map(([g, list]) => (
@@ -816,7 +1503,7 @@ function EditorContent() {
                       <div className="text-[9px] font-black uppercase tracking-widest text-gray-500 mb-1.5">{g} ({list.length})</div>
                       <div className="flex flex-wrap gap-1.5">
                         {(list as typeof TEMPLATE_VARS).map(v => (
-                          <button key={v.key} onClick={()=>insertVarModal(v.key)} title={`${v.desc} - ex: ${v.example}`} className="px-2 py-1 bg-[#DDF1FF] hover:bg-violet-600 hover:border-violet-500 border border-[#b9e0fb] rounded-md text-[10px] font-mono text-[#005ea6] transition-colors">{`{{${v.key}}}`}</button>
+                          <button key={v.key} onClick={()=>insertVarModal(v.key)} title={`${v.desc} - ex: ${v.example}`} className="px-2 py-1 bg-secondary hover:bg-primary hover:border-primary border border-[#b9e0fb] rounded-md text-[10px] font-mono text-[#005ea6] hover:text-white transition-colors">{`{{${v.key}}}`}</button>
                         ))}
                       </div>
                     </div>
@@ -840,7 +1527,7 @@ function EditorContent() {
                     <div className="space-y-1.5">
                       <div className="text-[9px] font-black uppercase tracking-widest text-gray-500">Preset JS - klik untuk pakai</div>
                       {JS_PRESETS.map(p => (
-                        <button key={p.label} onClick={()=>updateDraft({ js: p.code, anim: '' })} className={`w-full text-left px-2.5 py-2 border rounded-lg text-[11px] font-bold ${draft.js===p.code ? 'bg-violet-600 border-violet-500' : 'btn-secondary '}`}>{p.label}<span className="block text-[10px] font-mono font-normal opacity-70 truncate">{p.code.slice(0, 60)}…</span></button>
+                        <button key={p.label} onClick={()=>updateDraft({ js: p.code, anim: '' })} className={`w-full text-left px-2.5 py-2 border rounded-lg text-[11px] font-bold ${draft.js===p.code ? 'bg-primary border-primary text-white' : 'btn-secondary '}`}>{p.label}<span className="block text-[10px] font-mono font-normal opacity-70 truncate">{p.code.slice(0, 60)}…</span></button>
                       ))}
                       <div className="text-[10px] text-gray-500 leading-relaxed pt-1">Pakai <code className="bg-white/10 px-1 rounded">el</code> - <code className="bg-white/10 px-1 rounded">el.animate([...], {"{duration:400}"})</code>. Ketik <code className="bg-white/10 px-1 rounded">el</code> di kanan untuk autocomplete.</div>
                       {draft.js ? <button onClick={()=>updateDraft({ js:'' })} className="text-[10px] text-red-400 underline">Hapus JS, pakai CSS</button> : null}
@@ -888,7 +1575,7 @@ function EditorContent() {
 
             <div className="flex gap-2 px-4 py-3 border-t border-white/10 bg-[#252526] shrink-0">
               <button onClick={closeModal} className="flex-1 h-10 rounded-xl btn-secondary border text-[11px] font-black uppercase ">Batal</button>
-              <button onClick={saveModal} className="flex-[2] h-10 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-[11px] font-black uppercase flex items-center justify-center gap-1.5"><Check className="w-4 h-4" /> {modalMode === 'create' ? 'Simpan & Tambahkan Layer' : 'Simpan Perubahan'}</button>
+              <button onClick={saveModal} className="flex-[2] h-10 rounded-xl bg-primary hover:bg-primary-hover text-white text-[11px] font-black uppercase flex items-center justify-center gap-1.5"><Check className="w-4 h-4" /> {modalMode === 'create' ? 'Simpan & Tambahkan Layer' : 'Simpan Perubahan'}</button>
             </div>
           </div>
         </div>

@@ -24,6 +24,9 @@ function TaskInner() {
   const params = new URLSearchParams(searchParams.toString());
   const privateKey = getStringParam(params, 'key', getStringParam(params, 'privateKey', ''));
   const obsMode = searchParams.get('obs') === '1' || searchParams.get('transparent') === '1';
+  // simulate/preview = data demo. Dipakai editor Custom Overlay (obs=1&simulate=1) supaya
+  // layer Task tetap kelihatan isinya walau belum ada data live dari dock.
+  const simulate = getBoolParam(params, 'simulate', false) || getBoolParam(params, 'preview', false);
   const theme = getStringParam(params, 'theme', 'focus');
   const font = getStringParam(params, 'font', 'Nunito');
   const fontSize = getIntParam(params, 'fontSize', 14);
@@ -42,15 +45,17 @@ function TaskInner() {
   const posStyle = getPositionStyle(pos);
   const flatlineTask = parseTaskFlatlineParams((k) => params.get(k));
   const tasksParam = parseTasksParam(params.get('tasks'));
-  // mode OBS: default kosong (tunggu data real dari dock), bukan demo
-  const tasksFromUrl: TaskItem[] = obsMode ? (tasksParam || []) : (tasksParam || [
+  // mode OBS: default kosong (tunggu data real dari dock), bukan demo.
+  // Kecuali simulate/preview (editor Custom Overlay) → tetap pakai demo.
+  const demoTasks: TaskItem[] = [
     { id: '1', text: '10 Pushups', completed: false, user: 'GamerPro' },
     { id: '2', text: 'Drink water!', completed: true, user: 'StreamFan' },
     { id: '3', text: "Don't forget to smile", completed: true, user: 'ModMaster' },
     { id: '4', text: 'Finish essay!', completed: false, user: '' },
     { id: '5', text: 'clean room', completed: false, user: '' },
     { id: '6', text: 'best friends bday present', completed: false, user: '' },
-  ]);
+  ];
+  const tasksFromUrl: TaskItem[] = obsMode && !simulate ? (tasksParam || []) : (tasksParam || demoTasks);
 
   const [tasks, setTasks] = useState<TaskItem[]>(tasksFromUrl);
   const [hasSocketTasks, setHasSocketTasks] = useState(false);
@@ -129,6 +134,7 @@ function TaskInner() {
   useEffect(() => loadGoogleFont(font, '600;700;800;900', 'task-font'), [font]);
 
   useEffect(() => {
+    if (simulate) return; // preview/demo tidak perlu socket, biar demo task tidak tertimpa
     const s = io(getSocketUrl(), { transports: ['websocket', 'polling'] as const });
     taskSocketRef.current = s as any;
     const room = privateKey || '';
@@ -138,7 +144,7 @@ function TaskInner() {
     });
     s.on('task-clear', () => { setTasks([]); setHasSocketTasks(true); });
     return () => { s.disconnect(); taskSocketRef.current = null; };
-  }, [privateKey]);
+  }, [privateKey, simulate]);
 
   const handleToggleTask = (id: string) => {
     // optimistic local, lalu sync ke server (dock master) via socket persisten - biar 2-way sinkron
@@ -176,6 +182,7 @@ function TaskInner() {
     horizontalAnim: ANIM_MAP[horizontalAnim] || 'elegantIn',
     horizontal,
     inline,
+    pos,
     exitingIds,
     autoCollapse,
     collapseAfter,
@@ -188,8 +195,8 @@ function TaskInner() {
     <>
       {obsMode && <style dangerouslySetInnerHTML={{ __html: `html,body{margin:0!important;padding:0!important;overflow:hidden!important;width:100vw!important;height:100vh!important;background:transparent!important} *{box-sizing:border-box}` }} />}
       <style>{`@import url('https://fonts.googleapis.com/css2?family=${encodeURIComponent(font).replace(/%20/g,'+')}:wght@600;700;800;900&display=swap'); ${KEYFRAMES_CSS} html,body{ background: ${obsMode ? 'transparent !important' : theme === 'flatline' ? (flatlineTask.taskFlatPage || '#8c90d5') : '#e6c8bf'}; }`}</style>
-      <div className={`${obsMode ? 'fixed inset-0 w-screen h-screen bg-transparent overflow-hidden flex p-4' : 'w-full min-h-screen flex p-6'}`} style={{ ...posStyle, background: obsMode ? 'transparent' : theme === 'glass' ? 'linear-gradient(135deg, #a5b4fc 0%, #bac7ff 100%)' : theme === 'flatline' ? (flatlineTask.taskFlatPage || '#8c90d5') : 'linear-gradient(135deg, #eacbc2 0%, #dfb8ad 100%)' } as any}>
-        <AutoScale defaultBase={360} baseWidth={theme === 'glass' ? 420 : theme === 'focus' ? 330 : theme === 'brutalist' ? 380 : theme === 'flatline' ? 380 : 360}>
+      <div className={`${obsMode ? 'fixed inset-0 w-screen h-screen bg-transparent overflow-hidden flex p-4' : 'w-screen h-screen overflow-hidden flex p-6'}`} style={{ ...posStyle, background: obsMode ? 'transparent' : theme === 'glass' ? 'linear-gradient(135deg, #a5b4fc 0%, #bac7ff 100%)' : theme === 'flatline' ? (flatlineTask.taskFlatPage || '#8c90d5') : 'linear-gradient(135deg, #eacbc2 0%, #dfb8ad 100%)' } as any}>
+        <AutoScale defaultBase={360} baseWidth={horizontal ? 960 : theme === 'glass' ? 420 : theme === 'focus' ? 330 : theme === 'brutalist' ? 380 : theme === 'flatline' ? 380 : 360} defaultFitBoth>
           {theme === 'glass' ? <GlassTheme {...themeProps} /> : theme === 'minimal' ? <MinimalTheme {...themeProps} /> : theme === 'plain' ? <PlainTheme {...themeProps} /> : theme === 'brutalist' ? <BrutalistTheme {...themeProps} /> : theme === 'flatline' ? <FlatlineTheme {...themeProps} /> : <FocusTheme {...themeProps} />}
         </AutoScale>
       </div>

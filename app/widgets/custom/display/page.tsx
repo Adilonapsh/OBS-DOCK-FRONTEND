@@ -62,7 +62,7 @@ function CustomInner() {
       {obsMode && <style dangerouslySetInnerHTML={{ __html: `html,body{margin:0!important;padding:0!important;overflow:hidden!important;width:100vw!important;height:100vh!important;background:transparent!important} *{box-sizing:border-box}` }} />}
       <div className={`${obsMode ? 'fixed inset-0 w-screen h-screen bg-transparent overflow-hidden' : 'w-full min-h-screen bg-[#0a0a0a] p-4'}`} style={{ background: obsMode ? 'transparent' : '#0a0a0a' }}>
         <div
-          className={`relative w-full h-full min-h-[540px] overflow-hidden ${obsMode ? 'bg-transparent border-0 rounded-none' : 'bg-black/20 border border-white/5 rounded-2xl'}`}
+          className={`relative w-full h-full overflow-hidden ${obsMode ? 'bg-transparent border-0 rounded-none' : 'min-h-[540px] bg-black/20 border border-white/5 rounded-2xl'}`}
           style={{ aspectRatio: '16/9' }}
         >
           {layers.filter(l=>l.visible).map(l => {
