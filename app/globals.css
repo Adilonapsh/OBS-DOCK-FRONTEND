@@ -1339,3 +1339,53 @@ html.light .dock-page .btn-primary > .bg-white {
 html.light .dock-page .btn-primary .text-\[\#005ea6\] {
   color: #0f172a !important;
 }
+
+/* ===== Timeline designer (AE-lite): surface gelap tetap terang di light mode ===== */
+html.light .tl-root .bg-\[\#0f0f0f\] { background: #f8fafc !important; }
+html.light .tl-root .bg-\[\#111111\] { background: #ffffff !important; }
+html.light .tl-root .bg-\[\#141414\] { background: #f8fafc !important; }
+html.light .tl-root .bg-\[\#171717\] { background: #f1f5f9 !important; }
+html.light .tl-root .bg-\[\#101010\],
+html.light .tl-root .bg-\[\#131313\] { background: #f8fafc !important; }
+html.light .tl-root .bg-\[\#12222e\] { background: #e8f2fa !important; }
+html.light .tl-root .bg-\[\#1b3a50\] { background: #dbeafe !important; }
+html.light .tl-root .hover\:bg-\[\#204560\]:hover { background: #cfe4f7 !important; }
+html.light .tl-root .hover\:bg-\[\#1c1c1c\]:hover { background: #eef2f6 !important; }
+html.light .tl-root .hover\:bg-\[\#1a1a1a\]:hover { background: #f1f5f9 !important; }
+html.light .tl-root .hover\:bg-white\/15:hover { background: rgba(0, 0, 0, 0.08) !important; }
+html.light .tl-root .bg-white\/\[0\.045\] { background: rgba(15, 23, 42, 0.05) !important; }
+html.light .tl-root .bg-black\/25 { background: rgba(15, 23, 42, 0.06) !important; }
+html.light .tl-root .text-white { color: #0f172a !important; }
+html.light .tl-root .hover\:text-white:hover { color: #0f172a !important; }
+html.light .tl-root .text-\[\#8ecbf5\] { color: #005ea6 !important; }
+/* Accordion grup properti timeline: diamond ringkasan, dot stopwatch armed, hover tombol */
+html.light .tl-root .bg-\[\#8ecbf5\]\/80 { background: rgba(0, 94, 166, 0.55) !important; }
+html.light .tl-root .bg-\[\#3b9fe0\] { background: #005ea6 !important; }
+html.light .tl-root .bg-\[\#3b9fe0\]\/30 { background: rgba(0, 94, 166, 0.16) !important; }
+html.light .tl-root .hover\:bg-white\/5:hover { background: rgba(0, 0, 0, 0.05) !important; }
+
+/* ===== Inspector / Properties designer (AE-lite): surface gelap tetap terang di light mode ===== */
+html.light .insp-root .bg-\[\#121212\] { background: #ffffff !important; }
+html.light .insp-root .bg-\[\#171717\] { background: #f1f5f9 !important; }
+html.light .insp-root .bg-\[\#0f0f0f\] { background: #f8fafc !important; border-color: rgba(0, 0, 0, 0.08) !important; }
+html.light .insp-root .hover\:bg-\[\#1c1c1c\]:hover { background: #e8eef4 !important; }
+html.light .insp-root .text-white { color: #0f172a !important; }
+html.light .insp-root .hover\:text-white:hover { color: #0f172a !important; }
+html.light .insp-root .text-\[\#8ecbf5\] { color: #005ea6 !important; }
+html.light .insp-root .bg-\[\#3b9fe0\]\/10 { background: rgba(0, 94, 166, 0.08) !important; }
+html.light .insp-root .bg-\[\#3b9fe0\]\/20 { background: rgba(0, 94, 166, 0.10) !important; }
+html.light .insp-root .bg-\[\#3b9fe0\]\/30 { background: rgba(0, 94, 166, 0.16) !important; }
+html.light .insp-root .hover\:bg-\[\#3b9fe0\]\/30:hover { background: rgba(0, 94, 166, 0.18) !important; }
+html.light .insp-root .border-\[\#3b9fe0\]\/25,
+html.light .insp-root .border-\[\#3b9fe0\]\/40 { border-color: rgba(0, 94, 166, 0.28) !important; }
+html.light .insp-root .focus\:border-\[\#3b9fe0\]:focus { border-color: #005ea6 !important; }
+html.light .insp-root .hover\:border-white\/25:hover { border-color: rgba(0, 0, 0, 0.22) !important; }
+html.light .insp-root .hover\:text-red-400:hover { color: #dc2626 !important; }
+html.light .insp-root .hover\:border-red-400\/40:hover { border-color: rgba(220, 38, 38, 0.4) !important; }
+html.light .insp-root .sg-gridline { stroke: rgba(15, 23, 42, 0.14) !important; }
+html.light .insp-root .sg-keyline { stroke: rgba(15, 23, 42, 0.16) !important; }
+html.light .insp-root .sg-playhead { stroke: #005ea6 !important; }
+html.light .insp-root .bez-grid { stroke: rgba(15, 23, 42, 0.08) !important; }
+html.light .insp-root .bez-diag { stroke: rgba(15, 23, 42, 0.16) !important; }
+html.light .insp-root .bez-handle { stroke: rgba(0, 94, 166, 0.45) !important; }
+html.light .insp-root .bez-dot { fill: #005ea6 !important; }

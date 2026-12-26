@@ -64,30 +64,31 @@ export default function BezierEditor({
     window.addEventListener('mouseup', onUp);
   };
 
-  const dot = editable ? '#ffffff' : '#6b7280';
+  const dot = editable ? '#8ecbf5' : '#6b7280';
 
   return (
     <div>
       <svg
         ref={svgRef}
         viewBox={`0 0 ${SIZE} ${SIZE}`}
-        className="w-full aspect-square bg-black/40 rounded-none border border-white/5 select-none"
+        className="w-full aspect-square bg-black/40 rounded-md border border-white/10 select-none"
       >
         {/* grid */}
         {[0.25, 0.5, 0.75].map((f) => (
-          <g key={f} stroke="rgba(255,255,255,0.07)" strokeWidth="0.5">
+          <g key={f} className="bez-grid" stroke="rgba(255,255,255,0.07)" strokeWidth="0.5">
             <line x1={X(f)} x2={X(f)} y1={Y(0)} y2={Y(1)} />
             <line x1={X(0)} x2={X(1)} y1={Y(f)} y2={Y(f)} />
           </g>
         ))}
         {/* diagonal referensi */}
-        <line x1={X(0)} x2={X(1)} y1={Y(0)} y2={Y(1)} stroke="rgba(255,255,255,0.15)" strokeWidth="0.75" strokeDasharray="3 3" />
+        <line className="bez-diag" x1={X(0)} x2={X(1)} y1={Y(0)} y2={Y(1)} stroke="rgba(255,255,255,0.15)" strokeWidth="0.75" strokeDasharray="3 3" />
         {/* kurva */}
-        <path d={d} fill="none" stroke="#ffffff" strokeWidth="2" />
+        <path d={d} fill="none" stroke="#3b9fe0" strokeWidth="2" />
         {/* handle */}
-        <line x1={X(0)} x2={X(value.x1)} y1={Y(0)} y2={Y(value.y1)} stroke="rgba(255,255,255,0.5)" strokeWidth="1" />
-        <line x1={X(1)} x2={X(value.x2)} y1={Y(1)} y2={Y(value.y2)} stroke="rgba(255,255,255,0.5)" strokeWidth="1" />
+        <line className="bez-handle" x1={X(0)} x2={X(value.x1)} y1={Y(0)} y2={Y(value.y1)} stroke="rgba(142,203,245,0.55)" strokeWidth="1" />
+        <line className="bez-handle" x1={X(1)} x2={X(value.x2)} y1={Y(1)} y2={Y(value.y2)} stroke="rgba(142,203,245,0.55)" strokeWidth="1" />
         <circle
+          className="bez-dot"
           cx={X(value.x1)}
           cy={Y(value.y1)}
           r={5}
@@ -100,6 +101,7 @@ export default function BezierEditor({
           <title>P1 - arah keluar</title>
         </circle>
         <circle
+          className="bez-dot"
           cx={X(value.x2)}
           cy={Y(value.y2)}
           r={5}
@@ -112,9 +114,9 @@ export default function BezierEditor({
           <title>P2 - arah masuk</title>
         </circle>
       </svg>
-      <div className="text-[10px] text-gray-500 mt-1">
+      <div className="text-[9px] text-gray-500 mt-1">
         {editable
-          ? `cubic-bezier(${value.x1}, ${value.y1}, ${value.x2}, ${value.y2}) - drag handle kuning`
+          ? `cubic-bezier(${value.x1}, ${value.y1}, ${value.x2}, ${value.y2}) — drag handle biru`
           : 'Pilih ease Custom untuk mengedit handle.'}
       </div>
     </div>

@@ -32,6 +32,26 @@ export function propsForLayer(type: DesignerLayerType): KeyProp[] {
   return KEY_PROP_LIST.filter((p) => p.types.includes(type)).map((p) => p.id);
 }
 
+export type KeyPropGroupId = 'transform' | 'text' | 'style' | 'source';
+export type KeyPropGroup = { id: KeyPropGroupId; label: string; props: KeyProp[] };
+
+// Pengelompokan properti ala AE (accordion di timeline + section di panel kanan).
+const KEY_PROP_GROUP_DEFS: KeyPropGroup[] = [
+  { id: 'transform', label: 'Transform', props: ['position', 'opacity', 'rotation', 'size'] },
+  { id: 'text', label: 'Teks', props: ['text', 'fontFamily', 'fontSize', 'fontWeight', 'speed'] },
+  { id: 'style', label: 'Gaya', props: ['color', 'strokeWidth', 'stroke', 'radius', 'borderWidth', 'borderColor'] },
+  { id: 'source', label: 'Sumber', props: ['src'] },
+];
+
+/** Grup properti yang relevan untuk satu tipe layer (yang kosong dibuang). */
+export function propGroupsForLayer(type: DesignerLayerType): KeyPropGroup[] {
+  const allowed = new Set<KeyProp>(propsForLayer(type));
+  return KEY_PROP_GROUP_DEFS.map((g) => ({
+    ...g,
+    props: g.props.filter((p) => allowed.has(p)),
+  })).filter((g) => g.props.length > 0);
+}
+
 export function propMeta(prop: KeyProp): { label: string; kind: KeyPropKind; unit?: string } {
   return KEY_PROP_LIST.find((p) => p.id === prop) ?? { label: prop, kind: 'number' as KeyPropKind };
 }

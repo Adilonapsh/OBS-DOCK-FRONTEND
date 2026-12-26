@@ -11,6 +11,8 @@ import {
   STINGER_DEFAULT_EMOTES,
   STINGER_MAX_LIVE_AVATARS,
   STINGER_SPEED_TIMINGS,
+  stingerThemeUsesFont,
+  stingerThemeUsesImages,
 } from '../config';
 
 export type StingerCanvasHandle = {
@@ -516,6 +518,325 @@ function startSpotlightLoop(
   rafRef.current = requestAnimationFrame(render);
 }
 
+// ---- Preset stinger geometris (simpel): Swipe Bars, Iris Wipe, Split Curtain, Flash Pulse ----
+type OverlayTimings = {
+  totalDuration: number;
+  risePhaseDuration: number;
+  holdDuration: number;
+  fallPhaseDuration: number;
+};
+
+function clamp01(x: number): number {
+  return Math.max(0, Math.min(1, x));
+}
+
+function overlayPhase(
+  elapsed: number,
+  timings: OverlayTimings,
+): { phase: 'in' | 'hold' | 'out'; p: number } {
+  if (elapsed < timings.risePhaseDuration) {
+    return { phase: 'in', p: clamp01(elapsed / Math.max(1, timings.risePhaseDuration)) };
+  }
+  if (elapsed < timings.risePhaseDuration + timings.holdDuration) {
+    return { phase: 'hold', p: 1 };
+  }
+  return {
+    phase: 'out',
+    p: clamp01(
+      (elapsed - timings.risePhaseDuration - timings.holdDuration) /
+        Math.max(1, timings.fallPhaseDuration),
+    ),
+  };
+}
+
+function drawOverlayCaption(
+  ctx: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  font: string,
+  text: string,
+  y: number,
+  fontSize: number,
+  color: string,
+  alpha: number,
+): void {
+  if (alpha <= 0.01) return;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.font = `900 ${Math.round(fontSize)}px "${font}", sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = color;
+  ctx.shadowColor = 'rgba(0,0,0,0.35)';
+  ctx.shadowBlur = fontSize * 0.18;
+  ctx.fillText(text.split('').join(' '), W / 2, y);
+  ctx.restore();
+}
+
+// Swipe Bars: tiga bar diagonal biru menyapu layar dari kiri ke kanan.
+function drawWipeFrame(
+  ctx: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  elapsed: number,
+  timings: OverlayTimings,
+): void {
+  const { phase, p } = overlayPhase(elapsed, timings);
+  const colors = ['#005ea6', '#3b9fe0', '#8ecbf5'];
+  const slant = H * 0.3;
+  const pad = Math.max(W, H) * 0.25;
+  const span = (W + 2 * pad + 2 * slant) / 3;
+  const barW = span + 70;
+  const travel = W + 2 * pad + 2 * slant + 160;
+  const dir = phase === 'in' ? -1 : 1;
+
+  for (let i = 0; i < 3; i++) {
+    const order = phase === 'in' ? i : 2 - i;
+    const localP =
+      phase === 'hold' ? 0 : clamp01((p - order * 0.06) / Math.max(0.01, 1 - order * 0.06));
+    const localE =
+      phase === 'in' ? 1 - easeOutCubic(localP) : phase === 'out' ? easeInCubic(localP) : 0;
+    const offset = dir * travel * localE;
+    const x0 = -slant - pad + i * span + offset;
+    ctx.save();
+    ctx.fillStyle = colors[i];
+    ctx.beginPath();
+    ctx.moveTo(x0, -20);
+    ctx.lineTo(x0 + barW, -20);
+    ctx.lineTo(x0 + barW - slant, H + 20);
+    ctx.lineTo(x0 - slant, H + 20);
+    ctx.closePath();
+    ctx.fill();
+    // Aksen tepi terang di sisi kiri bar.
+    ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+    ctx.lineWidth = Math.max(2, W * 0.002);
+    ctx.beginPath();
+    ctx.moveTo(x0, -20);
+    ctx.lineTo(x0 - slant, H + 20);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+// Iris Wipe: lingkaran biru menutup dari tengah layar lalu membuka kembali.
+function drawIrisFrame(
+  ctx: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  cfg: CanvasConfig,
+  elapsed: number,
+  timings: OverlayTimings,
+): void {
+  const { phase, p } = overlayPhase(elapsed, timings);
+  const cx = W / 2;
+  const cy = H / 2;
+  const maxR = Math.hypot(W / 2, H / 2) + 8;
+  const makeFill = () => {
+    const g = ctx.createRadialGradient(cx, cy, Math.min(W, H) * 0.05, cx, cy, maxR);
+    g.addColorStop(0, '#0d3557');
+    g.addColorStop(0.6, '#062036');
+    g.addColorStop(1, '#03101c');
+    return g;
+  };
+
+  if (phase === 'hold') {
+    ctx.save();
+    ctx.fillStyle = makeFill();
+    ctx.fillRect(0, 0, W, H);
+    const t = elapsed - timings.risePhaseDuration;
+    for (let i = 0; i < 2; i++) {
+      const rp = ((t + i * 550) % 1100) / 1100;
+      const r = W * 0.05 + easeOutCubic(rp) * maxR * 0.42;
+      ctx.globalAlpha = (1 - rp) * 0.55;
+      ctx.strokeStyle = '#8ecbf5';
+      ctx.lineWidth = Math.max(3, W * 0.003);
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = 'rgba(142,203,245,0.85)';
+    ctx.lineWidth = Math.max(4, W * 0.004);
+    ctx.beginPath();
+    ctx.arc(cx, cy, W * 0.062, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = '#8ecbf5';
+    ctx.beginPath();
+    ctx.arc(cx, cy, W * 0.012, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    drawOverlayCaption(ctx, W, H, cfg.font, 'STINGER', cy + W * 0.12, W * 0.042, '#ffffff', 0.95);
+    return;
+  }
+
+  const r = phase === 'in' ? maxR * (1 - easeOutCubic(p)) : maxR * easeInCubic(p);
+  const hole = Math.max(0.01, r);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, W, H);
+  ctx.arc(cx, cy, hole, 0, Math.PI * 2, true);
+  ctx.fillStyle = makeFill();
+  ctx.fill('evenodd');
+  const ringAlpha = phase === 'in' ? p : 1 - p;
+  if (ringAlpha > 0.01) {
+    ctx.globalAlpha = ringAlpha * 0.9;
+    ctx.strokeStyle = '#8ecbf5';
+    ctx.lineWidth = Math.max(4, W * 0.006);
+    ctx.beginPath();
+    ctx.arc(cx, cy, hole, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.globalAlpha = ringAlpha * 0.45;
+    ctx.strokeStyle = '#3b9fe0';
+    ctx.lineWidth = Math.max(3, W * 0.004);
+    ctx.beginPath();
+    ctx.arc(cx, cy, hole + W * 0.02, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// Split Curtain: panel atas & bawah menutup lalu membuka seperti tirai.
+function drawCurtainFrame(
+  ctx: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  cfg: CanvasConfig,
+  elapsed: number,
+  timings: OverlayTimings,
+): void {
+  const { phase, p } = overlayPhase(elapsed, timings);
+  const half = H / 2;
+  let topEdge: number;
+  let bottomTop: number;
+  let textAlpha = 0;
+
+  if (phase === 'in') {
+    const e = easeOutCubic(p);
+    topEdge = half * e;
+    bottomTop = H - half * e;
+    textAlpha = clamp01((p - 0.7) / 0.3);
+  } else if (phase === 'hold') {
+    topEdge = half;
+    bottomTop = half;
+    textAlpha = 1;
+  } else {
+    const e = easeInCubic(p);
+    topEdge = half * (1 - e);
+    bottomTop = half + half * e;
+    textAlpha = clamp01(1 - p / 0.3);
+  }
+
+  const pad = 4;
+  const stripe = Math.max(5, H * 0.009);
+  ctx.save();
+  if (topEdge > 0) {
+    const g = ctx.createLinearGradient(0, 0, 0, topEdge);
+    g.addColorStop(0, '#03101c');
+    g.addColorStop(0.65, '#005ea6');
+    g.addColorStop(1, '#0a4f86');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, -pad, W, topEdge + pad);
+    ctx.fillStyle = '#8ecbf5';
+    ctx.fillRect(0, Math.max(0, topEdge - stripe), W, stripe);
+  }
+  if (bottomTop < H) {
+    const g = ctx.createLinearGradient(0, bottomTop, 0, H);
+    g.addColorStop(0, '#0a4f86');
+    g.addColorStop(0.35, '#3b9fe0');
+    g.addColorStop(1, '#8ecbf5');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, bottomTop, W, H - bottomTop + pad);
+    ctx.fillStyle = '#eaf6ff';
+    ctx.fillRect(0, Math.min(H, bottomTop), W, stripe);
+  }
+  ctx.restore();
+  if (textAlpha > 0.01) {
+    drawOverlayCaption(
+      ctx,
+      W,
+      H,
+      cfg.font,
+      'STINGER',
+      half - W * 0.045,
+      W * 0.042,
+      '#ffffff',
+      textAlpha,
+    );
+  }
+}
+
+// Flash Pulse: kilatan putih-biru cepat + cincin berdenyut.
+function drawFlashFrame(
+  ctx: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  cfg: CanvasConfig,
+  elapsed: number,
+  timings: OverlayTimings,
+): void {
+  const { phase, p } = overlayPhase(elapsed, timings);
+  const cx = W / 2;
+  const cy = H / 2;
+  const maxR = Math.hypot(W / 2, H / 2) + 8;
+  const alpha = phase === 'in' ? easeOutCubic(p) : phase === 'hold' ? 1 : 1 - easeInCubic(p);
+  if (alpha <= 0.01) return;
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, maxR);
+  g.addColorStop(0, '#ffffff');
+  g.addColorStop(0.55, '#d9efff');
+  g.addColorStop(1, '#3b9fe0');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+  const ringP =
+    phase === 'hold'
+      ? ((elapsed - timings.risePhaseDuration) % 700) / 700
+      : phase === 'in'
+        ? p
+        : p;
+  ctx.strokeStyle = 'rgba(0, 94, 166, 0.5)';
+  ctx.lineWidth = Math.max(4, W * 0.005);
+  ctx.beginPath();
+  ctx.arc(cx, cy, W * 0.04 + easeOutCubic(ringP) * maxR * 0.5, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+
+  if (phase === 'hold') {
+    drawOverlayCaption(ctx, W, H, cfg.font, 'STINGER', cy, W * 0.05, '#005ea6', 1);
+  }
+}
+
+function startGeometricLoop(
+  canvas: HTMLCanvasElement,
+  ctx: CanvasRenderingContext2D,
+  cfg: CanvasConfig,
+  timings: OverlayTimings,
+  rafRef: { current: number | null },
+  animatingRef: { current: boolean },
+): void {
+  const W = canvas.width;
+  const H = canvas.height;
+  const startTime = performance.now();
+  const render = (now: number) => {
+    const elapsed = now - startTime;
+    ctx.clearRect(0, 0, W, H);
+    if (cfg.theme === 'wipe') drawWipeFrame(ctx, W, H, elapsed, timings);
+    else if (cfg.theme === 'iris') drawIrisFrame(ctx, W, H, cfg, elapsed, timings);
+    else if (cfg.theme === 'curtain') drawCurtainFrame(ctx, W, H, cfg, elapsed, timings);
+    else drawFlashFrame(ctx, W, H, cfg, elapsed, timings);
+
+    if (elapsed < timings.totalDuration) {
+      rafRef.current = requestAnimationFrame(render);
+    } else {
+      ctx.clearRect(0, 0, W, H);
+      animatingRef.current = false;
+      rafRef.current = null;
+    }
+  };
+  rafRef.current = requestAnimationFrame(render);
+}
+
 export const StingerCanvas = forwardRef<StingerCanvasHandle, Props>(
   function StingerCanvas(
     {
@@ -574,6 +895,16 @@ export const StingerCanvas = forwardRef<StingerCanvasHandle, Props>(
       if (!ctx) return false;
 
       const cfg = cfgRef.current;
+      const timings = STINGER_SPEED_TIMINGS[cfg.speed] || STINGER_SPEED_TIMINGS.normal;
+
+      // Preset geometris simpel (wipe/iris/curtain/flash): tidak butuh pool gambar.
+      if (!stingerThemeUsesImages(cfg.theme)) {
+        if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+        animatingRef.current = true;
+        startGeometricLoop(canvas, ctx, cfg, timings, rafRef, animatingRef);
+        return true;
+      }
+
       let pool: PoolItem[];
       if (cfg.imageSource === 'default') {
         pool = defaultImgsRef.current;
@@ -591,7 +922,6 @@ export const StingerCanvas = forwardRef<StingerCanvasHandle, Props>(
 
       if (!pool.length) return false;
 
-      const timings = STINGER_SPEED_TIMINGS[cfg.speed] || STINGER_SPEED_TIMINGS.normal;
       const usingLive = cfg.imageSource === 'auto' && liveImgsRef.current.length > 0;
       const circle = cfg.circleAvatar && usingLive;
 
@@ -812,16 +1142,18 @@ export const StingerCanvas = forwardRef<StingerCanvasHandle, Props>(
 
     useEffect(() => {
       if (!autoPlay || autoPlayedRef.current) return;
-      autoPlayedRef.current = true;
       let cancelled = false;
       const timer = window.setTimeout(async () => {
         // Tema teks butuh font siap supaya frame pertama tidak memakai fallback.
-        if (theme === 'spotlight' && typeof document !== 'undefined' && document.fonts) {
+        if (stingerThemeUsesFont(theme) && typeof document !== 'undefined' && document.fonts) {
           try {
             await document.fonts.load(`900 100px "${font}"`);
           } catch {}
         }
         if (cancelled) return;
+        // Tandai baru setelah timer benar-benar jalan supaya Strict Mode (dev)
+        // yang membersihkan effect pertama tidak membatalkan autoplay selamanya.
+        autoPlayedRef.current = true;
         // playWhenReady menunggu emote dasar + avatar hasil restore selesai dimuat.
         playWhenReady(undefined, 2000, true);
       }, 150);

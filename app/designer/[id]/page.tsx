@@ -7,6 +7,7 @@ import {
   FaArrowLeft, FaCopy, FaCheck, FaEye,
   FaArrowPointer, FaFont, FaImage,
   FaSquare, FaBullhorn, FaClock,
+  FaCaretDown, FaCaretRight, FaStopwatch, FaDiamond,
 } from 'react-icons/fa6';
 import type { DesignerDoc, DesignerLayer, KeyProp, KeyframeValue, LayerEase } from '../lib/types';
 import { uid } from '../lib/types';
@@ -133,6 +134,108 @@ function NumInput({
   );
 }
 
+// ---- Inspector kanan (AE-lite): token & komponen kecil ----
+const INSP_INPUT =
+  'w-full bg-black/40 border border-white/10 rounded-md px-2 py-1 text-[11px] outline-none focus:border-[#3b9fe0] transition-colors';
+const INSP_SELECT =
+  'w-full bg-black/40 border border-white/10 rounded-md px-2 py-[5px] text-[11px] outline-none focus:border-[#3b9fe0] transition-colors';
+const INSP_CHIP_BTN =
+  'text-[10px] font-bold px-2 py-1.5 rounded-md border transition-colors';
+const INSP_CHIP_ON = 'bg-[#3b9fe0]/20 text-[#8ecbf5] border-[#3b9fe0]/40';
+const INSP_CHIP_OFF = 'bg-black/40 text-gray-400 border-white/10 hover:text-white hover:border-white/25';
+const INSP_DEFAULT_OPEN: Record<string, boolean> = {
+  komposisi: true,
+  transform: true,
+  timing: true,
+  blend: false,
+  konten: true,
+  keyframe: true,
+  graph: true,
+  data: false,
+};
+
+function InspSection({
+  title,
+  open,
+  onToggle,
+  right,
+  children,
+}: {
+  title: React.ReactNode;
+  open: boolean;
+  onToggle: () => void;
+  right?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="rounded-md border border-white/5 bg-[#0f0f0f] overflow-hidden">
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={open}
+        className={`w-full flex items-center gap-1.5 px-2.5 py-2 bg-[#171717] hover:bg-[#1c1c1c] text-left transition-colors ${
+          open ? 'border-b border-white/5' : ''
+        }`}
+      >
+        <span className="text-gray-500 shrink-0">
+          {open ? <FaCaretDown className="w-3 h-3" /> : <FaCaretRight className="w-3 h-3" />}
+        </span>
+        <span className="text-[9px] font-black uppercase tracking-widest text-gray-300 flex-1 truncate">{title}</span>
+        {right}
+      </button>
+      {open && <div className="p-2.5 space-y-2.5">{children}</div>}
+    </section>
+  );
+}
+
+// Label field ala timeline: teks kecil uppercase + indikator diamond biru
+// (keyframe aktif) + tombol stopwatch untuk properti yang bisa dianimasikan.
+function PropLabel({
+  label,
+  layer,
+  prop,
+  onToggleWatch,
+}: {
+  label: React.ReactNode;
+  layer?: DesignerLayer | null;
+  prop?: KeyProp;
+  onToggleWatch?: (lid: string, prop: KeyProp) => void;
+}) {
+  const canWatch = !!(layer && prop && onToggleWatch);
+  const armed = !!(layer && prop && layer.keyframes?.[prop] !== undefined);
+  return (
+    <span className="flex items-center gap-1 min-w-0 h-[15px]">
+      <span className="text-[9px] font-black uppercase tracking-widest text-gray-500 truncate">{label}</span>
+      {armed && (
+        <FaDiamond
+          className="w-2 h-2 text-[#8ecbf5] shrink-0"
+          title="Keyframe aktif di properti ini"
+        />
+      )}
+      {canWatch && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            onToggleWatch!(layer!.id, prop!);
+          }}
+          title={
+            armed
+              ? `Matikan stopwatch ${typeof label === 'string' ? label : prop} (hapus semua keyframe properti ini)`
+              : `Nyalakan stopwatch ${typeof label === 'string' ? label : prop} (rekam keyframe)`
+          }
+          className={`ml-auto p-[3px] rounded transition-colors shrink-0 ${
+            armed ? 'text-white bg-[#3b9fe0]/30' : 'text-gray-600 hover:text-gray-300 hover:bg-white/5'
+          }`}
+        >
+          <FaStopwatch className="w-2.5 h-2.5" />
+        </button>
+      )}
+    </span>
+  );
+}
+
 function nextZ(layers: DesignerLayer[]): number {
   return layers.reduce((m, l) => Math.max(m, l.zIndex), 0) + 1;
 }
@@ -179,8 +282,15 @@ function Editor() {
   const [playKey, setPlayKey] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [scrub, setScrub] = useState(0);
+  // Detik awal saat play dimulai: snapshot untuk animasi masuk CSS (lihat DesignerStage).
+  const [playFrom, setPlayFrom] = useState(0);
   const [selectedDiamond, setSelectedDiamond] = useState<DiamondSel>(null);
   const [dataVars, setDataVars] = useState({ username: 'Rizky Pratama', message: 'Narasumber - Ahli Strategi', title: 'LIVE SPECIAL', teamA: 'TIM A', teamB: 'TIM B', scoreA: '2', scoreB: '1' });
+  // Accordion section panel kanan (state diingat selama sesi editor).
+  const [inspOpen, setInspOpen] = useState<Record<string, boolean>>({});
+  const toggleInsp = (key: string) =>
+    setInspOpen((s) => ({ ...s, [key]: !(s[key] ?? INSP_DEFAULT_OPEN[key] ?? true) }));
+  const isInspOpen = (key: string) => inspOpen[key] ?? INSP_DEFAULT_OPEN[key] ?? true;
   const canvasRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ id: string; mode: 'move' | ResizeHandle | 'rotate'; startX: number; startY: number; orig: DesignerLayer; cw: number; ch: number; sx0?: number; sy0?: number; bw0?: number; bh0?: number } | null>(null);
   // Ukuran teks terukur (auto-size ala OBS) per layer - untuk hit-box & overlay.
@@ -249,7 +359,11 @@ function Editor() {
       setPlaying(false);
       return;
     }
-    setScrub(0);
+    // Mulai dari playhead (ala AE); kalau sudah di ujung, ulang dari 0.
+    const atEnd = scrubRef.current >= windowSecsRef.current - 0.03;
+    const from = atEnd ? 0 : scrubRef.current;
+    setScrub(from);
+    setPlayFrom(from);
     setPlaying(true);
     setPlayKey((k) => k + 1);
   };
@@ -286,6 +400,24 @@ function Editor() {
         redo();
         return;
       }
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        e.preventDefault();
+        setPlaying(false);
+        const step = e.shiftKey ? 1 : 0.1;
+        setScrub((s) => {
+          const n = e.key === 'ArrowRight' ? s + step : s - step;
+          return Math.max(0, Math.min(windowSecsRef.current, Math.round(n * 100) / 100));
+        });
+        return;
+      }
+      if (e.key === 'Home' || e.key === 'End') {
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        e.preventDefault();
+        setPlaying(false);
+        setScrub(e.key === 'Home' ? 0 : windowSecsRef.current);
+        return;
+      }
       if (e.code === 'Space') {
         e.preventDefault();
         togglePlay();
@@ -314,7 +446,8 @@ function Editor() {
     const ks = Object.values(l.keyframes ?? {}).flat();
     return ks.reduce((mm, k) => Math.max(mm, k.t), m);
   }, 0) ?? 0;
-  const windowSecs = Math.max(durationSecs, Math.ceil(maxDelay + 1), Math.ceil(maxOut + 1), Math.ceil(maxKeyT + 1));
+  // Tampilan timeline = durasi yang diatur user; melebar hanya kalau ada konten yang lewat.
+  const windowSecs = Math.max(durationSecs, Math.ceil(Math.max(maxOut, maxDelay + 0.25, maxKeyT, 0.001)));
   const windowSecsRef = useRef(windowSecs);
   windowSecsRef.current = windowSecs;
   const scrubRef = useRef(scrub);
@@ -359,7 +492,9 @@ function Editor() {
     if (!cur || pastRef.current.length === 0) return;
     futureRef.current.push(snapshotDoc(cur));
     const prev = pastRef.current.pop()!;
-    lastSnapRef.current = prev;
+    // Jangan set lastSnapRef = prev: doc saat ini jadi identik dengan lastSnap,
+    // sehingga pushHistory() pada aksi berikutnya ikut ter-skip (tak bisa di-undo).
+    lastSnapRef.current = null;
     setDoc(prev);
     reconcileSelection(prev);
     setHistVer((v) => v + 1);
@@ -369,7 +504,7 @@ function Editor() {
     if (!cur || futureRef.current.length === 0) return;
     pastRef.current.push(snapshotDoc(cur));
     const next = futureRef.current.pop()!;
-    lastSnapRef.current = next;
+    lastSnapRef.current = null;
     setDoc(next);
     reconcileSelection(next);
     setHistVer((v) => v + 1);
@@ -1098,7 +1233,7 @@ function Editor() {
               {/* Isi di-render pada resolusi desain lalu di-scale → font/border ikut resize */}
               <div style={canvasInnerStyle}>
               <div key={playing ? `play-${playKey}-${timingHash}` : `scrub-${scrub}-${timingHash}`} className="absolute inset-0">
-                <DesignerStage layers={doc.layers} data={dataVars} selectedId={null} canvasW={canvasW} canvasH={canvasH} time={scrub} entranceOffset={playing ? 0 : scrub} onLayerSize={handleLayerSize} />
+                <DesignerStage layers={doc.layers} data={dataVars} selectedId={null} canvasW={canvasW} canvasH={canvasH} time={scrub} entranceOffset={playing ? playFrom : scrub} onLayerSize={handleLayerSize} />
               </div>
               {doc.layers.map((l) => {
                 // Hit-area transparan = box tampil aktual (posisi/size ter-evaluasi, ikut rotate).
@@ -1219,23 +1354,16 @@ function Editor() {
                 docId={doc.id}
                 layers={doc.layers}
                 selectedId={selectedId}
-                playKey={playKey}
                 playing={playing}
                 scrub={scrub}
                 durationSecs={durationSecs}
                 windowSecs={windowSecs}
                 selectedDiamond={selectedDiamond}
-                onSelect={(lid) => setSelectedId(lid)}
+                onSelect={(lid) => { setSelectedId(lid); setExtraIds([]); }}
                 onToggleSelect={toggleSelect}
                 multiIds={extraIds}
-                onDelay={(lid, nd) => patchLayer(lid, (l) => {
-                  // Geser span [in → out] - durasi tampil dipertahankan.
-                  const d = nd - (l.delay ?? 0);
-                  return { ...l, delay: nd, out: l.out != null ? Math.max(nd + 0.2, Math.round((l.out + d) * 10) / 10) : l.out };
-                })}
-                onResizeOut={(lid, out) => patchLayer(lid, (l) => ({ ...l, out }))}
+                onTiming={(lid, delay, out) => patchLayer(lid, { delay, out })}
                 onPlay={togglePlay}
-                onPlayEnd={() => setPlaying(false)}
                 onScrub={(t) => {
                   setPlaying(false);
                   setScrub((prev) => (prev === t ? prev : t));
@@ -1260,238 +1388,253 @@ function Editor() {
                 onZoomStep={zoomStep}
               />
             </div>
-            <div className="text-[11px] text-gray-500 mt-2 shrink-0">Drag layer untuk pindah (snap tengah otomatis) • 8 kotak = resize (teks auto-size = scale font) • lingkaran atas = rotate (Shift = snap 15°) • spasi = play/pause • stopwatch nyala + geser = keyframe tercatat.</div>
+            <div className="text-[11px] text-gray-500 mt-2 shrink-0">Canvas: drag layer untuk pindah • 8 kotak = resize • lingkaran atas = rotate. Timeline: drag bar = geser span, tepi bar = trim in/out • spasi = play/pause • ←/→ = geser playhead 0.1s (Shift = 1s) • Home/End = awal/akhir • stopwatch nyala + geser = keyframe tercatat • Ctrl+scroll di timeline = zoom waktu.</div>
           </div>
         </main>
 
-        {/* Panel kanan: canvas + properties + data (kelola layer dari timeline) */}
-        <aside className="bg-[#121212] border-l border-white/5 p-3 space-y-4 overflow-y-auto custom-scrollbar max-h-[calc(100vh-56px)]">
-          <section className="space-y-2">
-            <div className="text-[10px] font-black uppercase tracking-widest text-gray-400">Canvas</div>
-            <div className="grid grid-cols-2 gap-1.5">
-              {SIZE_PRESETS.map((p) => (
-                <button
- key={p.id}
- onClick={() => setCanvasSize(p.w, p.h)}
- className={`text-[11px] font-bold px-2 py-1.5 rounded-lg ${canvasW === p.w && canvasH === p.h ? 'bg-white/15 ' : 'btn-secondary '}`}
- >
-                  {p.label}
-                </button>
-              ))}
-            </div>
-            <div className="flex items-center gap-1.5">
-              <NumInput value={canvasW} min={320} max={7680} onCommit={(n) => setCanvasSize(n, canvasH)} className="w-full bg-black/40 border border-white/10 rounded-lg px-2 py-1 text-xs" />
-              <span className="text-gray-500 text-xs">×</span>
-              <NumInput value={canvasH} min={320} max={4320} onCommit={(n) => setCanvasSize(canvasW, n)} className="w-full bg-black/40 border border-white/10 rounded-lg px-2 py-1 text-xs" />
-            </div>
-          </section>
-
-          <section className="space-y-3">
-            <div className="text-[10px] font-black uppercase tracking-widest text-gray-400">Properties</div>
-            {!selected ? (
-              <div className="text-xs text-gray-500">Pilih layer di canvas / timeline untuk edit properti.</div>
-            ) : (
-              <>
-                <input value={selected.name} onChange={(e) => patchLayer(selected.id, { name: e.target.value })} className="w-full bg-black/40 border border-white/10 rounded-lg px-2 py-1.5 text-sm font-bold" />
-                {extraIds.length > 0 && (
-                  <div className="text-[11px] text-gray-200 bg-white/5 border border-white/15 rounded-lg px-2 py-1.5">
-                    {extraIds.length + 1} layer terpilih - panel ini edit primary “{selected.name}”. Drag di canvas menggerakkan semuanya.
-                  </div>
-                )}
-                {selected.type === 'text' && (
-                  <label className="flex items-center gap-2 text-xs">
-                    <input
-                      type="checkbox"
-                      checked={selected.props.autoSize ?? true}
-                      onChange={(e) => patchProps(selected.id, { autoSize: e.target.checked })}
-                    />
-                    Auto size - box ngepas ke teks (ala OBS)
-                  </label>
-                )}
-                <div className="grid grid-cols-4 gap-1.5">
-                  {(['x', 'y'] as const).map((k) => (
-                    <label key={k} className="block">
-                      <span className="text-[10px] text-gray-500 uppercase">{k}{(k === 'x' || k === 'y') && selected.keyframes?.position !== undefined ? ' ◆' : ''}</span>
-                      <NumInput
-                        value={Math.round(selected[k])}
-                        onCommit={(n) => {
-                          // Stopwatch position nyala → ketik angka = keyframe di detik seeker.
-                          if ((k === 'x' || k === 'y') && selected.keyframes?.position !== undefined) {
-                            const cur = evalLayerAt(selected, scrubRef.current);
-                            const v: [number, number] = k === 'x' ? [n, Math.round(cur.y)] : [Math.round(cur.x), n];
-                            patchLayer(selected.id, (l) => ({ ...l, keyframes: setKeyframe(l.keyframes, 'position', scrubRef.current, v) }));
-                          } else {
-                            patchLayer(selected.id, { [k]: n } as Partial<DesignerLayer>);
-                          }
-                        }}
-                        className="w-full bg-black/40 border border-white/10 rounded-lg px-2 py-1 text-xs"
-                      />
-                    </label>
-                  ))}
-                  {isAutoTextLayer(selected) ? (
-                    <>
-                      {(['w', 'h'] as const).map((k) => (
-                        <div key={k} title="Ketik angka untuk atur manual (otomatis mematikan Auto size)">
-                          <span className="text-[10px] text-gray-500 uppercase">{k} auto</span>
-                          <NumInput
-                            value={Math.round((k === 'w' ? textSizes[selected.id]?.w : textSizes[selected.id]?.h) ?? selected[k])}
-                            onCommit={(n) => {
-                              if (selected.keyframes?.size !== undefined) {
-                                const cur = evalStyleAt(selected, scrubRef.current);
-                                const v: [number, number] = k === 'w' ? [n, Math.round(cur.h)] : [Math.round(cur.w), n];
-                                patchLayer(selected.id, (l) => ({ ...l, props: { ...l.props, autoSize: false }, keyframes: setKeyframe(l.keyframes, 'size', scrubRef.current, v) }));
-                              } else {
-                                patchLayer(selected.id, (l) => ({ ...l, props: { ...l.props, autoSize: false }, [k]: n } as DesignerLayer));
-                              }
-                            }}
-                            className="w-full bg-black/40 border border-white/10 rounded-lg px-2 py-1 text-xs"
-                          />
-                        </div>
-                      ))}
-                    </>
-                  ) : (
-                    <>
-                      {(['w', 'h'] as const).map((k) => (
-                        <label key={k} className="block">
-                          <span className="text-[10px] text-gray-500 uppercase">{k}{selected.keyframes?.size !== undefined ? ' ◆' : ''}</span>
-                          <NumInput
-                            value={Math.round(selected[k])}
-                            onCommit={(n) => {
-                              if (selected.keyframes?.size !== undefined) {
-                                const cur = evalStyleAt(selected, scrubRef.current);
-                                const v: [number, number] = k === 'w' ? [n, Math.round(cur.h)] : [Math.round(cur.w), n];
-                                patchLayer(selected.id, (l) => ({ ...l, keyframes: setKeyframe(l.keyframes, 'size', scrubRef.current, v) }));
-                              } else {
-                                patchLayer(selected.id, { [k]: n } as Partial<DesignerLayer>);
-                              }
-                            }}
-                            className="w-full bg-black/40 border border-white/10 rounded-lg px-2 py-1 text-xs"
-                          />
-                        </label>
-                      ))}
-                    </>
+        {/* Panel kanan: inspector ala AE-lite (accordion) + data live */}
+        <aside className="insp-root bg-[#121212] border-l border-white/5 flex flex-col min-h-0 max-h-[calc(100vh-56px)] lg:h-full lg:max-h-none">
+          {/* Header sticky: judul + layer terpilih */}
+          <div className="shrink-0 flex items-center gap-2 px-3 py-2.5 bg-[#171717] border-b border-white/10">
+            <div className="min-w-0 flex-1">
+              <div className="text-[9px] font-black uppercase tracking-widest text-gray-500">Properties</div>
+              {selected ? (
+                <div className="flex items-center gap-1.5 min-w-0 mt-0.5">
+                  <span className={`text-[12px] font-bold truncate ${selected.visible ? 'text-white' : 'text-gray-500 line-through'}`}>
+                    {selected.name}
+                  </span>
+                  <span className="shrink-0 text-[8px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#3b9fe0]/20 text-[#8ecbf5]">
+                    {selected.type}
+                  </span>
+                  {selIds.length > 1 && (
+                    <span className="shrink-0 text-[8px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-white/10 text-gray-300">
+                      +{selIds.length - 1}
+                    </span>
                   )}
                 </div>
-                {/* Layer sepenuhnya di luar canvas = tak bisa diklik: tawarkan bawa kembali */}
-                {(() => {
-                  const sb = renderedBox(selected, scrub, textSizes[selected.id] ?? null);
-                  const off = sb.x + sb.w <= 0 || sb.y + sb.h <= 0 || sb.x >= canvasW || sb.y >= canvasH;
-                  if (!off) return null;
-                  return (
-                    <button
- onClick={() => {
- const nx = Math.round((canvasW - sb.w) / 2);
- const ny = Math.round((canvasH - sb.h) / 2);
- if (selected.keyframes?.position !== undefined) {
- patchLayer(selected.id, (l) => ({ ...l, keyframes: setKeyframe(l.keyframes, 'position', scrubRef.current, [nx, ny]) }));
- } else {
- patchLayer(selected.id, { x: nx, y: ny });
- }
- }}
- className="w-full text-[11px] font-black btn-primary rounded-lg px-3 py-2 "
- >
-                      Layer di luar canvas - Pusatkan
-                    </button>
-                  );
-                })()}
-                <div className="grid grid-cols-3 gap-1.5">
-                  <label className="block"><span className="text-[10px] text-gray-500">Opacity{selected.keyframes?.opacity !== undefined ? ' ◆' : ''}</span>
-                    <NumInput
-                      min={0}
-                      max={100}
-                      value={selected.opacity}
-                      onCommit={(n) => {
-                        if (selected.keyframes?.opacity !== undefined) {
-                          patchLayer(selected.id, (l) => ({ ...l, keyframes: setKeyframe(l.keyframes, 'opacity', scrubRef.current, n) }));
-                        } else {
-                          patchLayer(selected.id, { opacity: n });
-                        }
-                      }}
-                      className="w-full bg-black/40 border border-white/10 rounded-lg px-2 py-1 text-xs"
-                    /></label>
-                  <label className="block"><span className="text-[10px] text-gray-500">Rotate°{selected.keyframes?.rotation !== undefined ? ' ◆' : ''}</span>
-                    <NumInput
-                      value={selected.rotation}
-                      onCommit={(n) => {
-                        if (selected.keyframes?.rotation !== undefined) {
-                          patchLayer(selected.id, (l) => ({ ...l, keyframes: setKeyframe(l.keyframes, 'rotation', scrubRef.current, n) }));
-                        } else {
-                          patchLayer(selected.id, { rotation: n });
-                        }
-                      }}
-                      className="w-full bg-black/40 border border-white/10 rounded-lg px-2 py-1 text-xs"
-                    /></label>
-                  <label className="block"><span className="text-[10px] text-gray-500">Z</span>
-                    <NumInput value={selected.zIndex} onCommit={(n) => patchLayer(selected.id, { zIndex: n })} className="w-full bg-black/40 border border-white/10 rounded-lg px-2 py-1 text-xs" /></label>
-                </div>
-                <label className="block"><span className="text-[10px] text-gray-500">Blend</span>
-                  <select value={selected.props.blendMode ?? 'normal'} onChange={(e) => patchProps(selected.id, { blendMode: e.target.value })} className="w-full bg-black/40 border border-white/10 rounded-lg px-2 py-1.5 text-xs">
-                    {['normal', 'multiply', 'screen', 'overlay', 'darken', 'lighten', 'color-dodge', 'color-burn', 'hard-light', 'soft-light', 'difference', 'exclusion', 'hue', 'saturation', 'color', 'luminosity'].map((b) => (
-                      <option key={b} value={b}>{b}</option>
-                    ))}
-                  </select></label>
-                <label className="block"><span className="text-[10px] text-gray-500">Mask (clipping)</span>
-                  <select
-                    value={selected.maskSource ?? ''}
-                    onChange={(e) => patchLayer(selected.id, { maskSource: e.target.value || undefined })}
-                    className="w-full bg-black/40 border border-white/10 rounded-lg px-2 py-1.5 text-xs"
-                    title="Potong tampil layer ini mengikuti geometri layer sumber (live, ikut animasi)"
+              ) : (
+                <div className="text-[11px] font-semibold text-gray-500 mt-0.5">Belum ada layer dipilih</div>
+              )}
+            </div>
+            <span
+              className="shrink-0 text-[9px] font-mono tabular-nums px-1.5 py-1 rounded bg-black/40 border border-white/10 text-[#8ecbf5]"
+              title="Resolusi kanvas"
+            >
+              {canvasW}×{canvasH}
+            </span>
+          </div>
+
+          <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-2.5 space-y-2">
+            <InspSection
+              title="Komposisi"
+              open={isInspOpen('komposisi')}
+              onToggle={() => toggleInsp('komposisi')}
+            >
+              <div className="grid grid-cols-2 gap-1">
+                {SIZE_PRESETS.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => setCanvasSize(p.w, p.h)}
+                    className={`${INSP_CHIP_BTN} ${canvasW === p.w && canvasH === p.h ? INSP_CHIP_ON : INSP_CHIP_OFF}`}
                   >
-                    <option value="">(tanpa mask)</option>
-                    {(doc?.layers ?? [])
-                      .filter((l) => l.id !== selected.id)
-                      .map((l) => (
-                        <option key={l.id} value={l.id}>
-                          {l.name} ({l.type})
-                        </option>
-                      ))}
-                  </select></label>
-                {selected.maskSource && !(doc?.layers ?? []).some((l) => l.id === selected.maskSource) && (
-                  <div className="text-[11px] text-gray-300">Sumber mask tidak ditemukan (mungkin sudah dihapus).</div>
-                )}
-                <div className="text-[10px] text-gray-500">Shape = presisi (rounded/ellipse); teks/gambar = kotaknya. Sumber boleh di-hidden, mask tetap jalan.</div>
-                <div>
-                  <span className="text-[10px] text-gray-500">Crop tepi (px, visual saja)</span>
-                  <div className="grid grid-cols-4 gap-1.5 mt-1">
-                    {([
-                      ['cropL', 'L'],
-                      ['cropR', 'R'],
-                      ['cropT', 'T'],
-                      ['cropB', 'B'],
-                    ] as const).map(([k, short]) => (
-                      <label key={k} className="block">
-                        <span className="text-[10px] text-gray-500 uppercase">{short}</span>
-                        <NumInput
-                          value={selected.props[k] ?? 0}
-                          onCommit={(n) => patchProps(selected.id, { [k]: Math.max(0, n) })}
-                          className="w-full bg-black/40 border border-white/10 rounded-lg px-2 py-1 text-xs"
-                        />
-                      </label>
-                    ))}
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+              <div className="grid grid-cols-[1fr_auto_1fr] items-end gap-1.5">
+                <div className="block min-w-0">
+                  <PropLabel label="Lebar" />
+                  <NumInput value={canvasW} min={320} max={7680} onCommit={(n) => setCanvasSize(n, canvasH)} className={INSP_INPUT} />
+                </div>
+                <span className="text-gray-500 text-[10px] pb-1.5">×</span>
+                <div className="block min-w-0">
+                  <PropLabel label="Tinggi" />
+                  <NumInput value={canvasH} min={320} max={4320} onCommit={(n) => setCanvasSize(canvasW, n)} className={INSP_INPUT} />
+                </div>
+              </div>
+            </InspSection>
+
+            {!selected ? (
+              <div className="rounded-md border border-dashed border-white/10 bg-[#0f0f0f] p-4 text-[11px] text-gray-500 text-center leading-relaxed">
+                Pilih layer di canvas / timeline untuk edit properti.
+              </div>
+            ) : (
+              <>
+                <input
+                  value={selected.name}
+                  onChange={(e) => patchLayer(selected.id, { name: e.target.value })}
+                  placeholder="Nama layer"
+                  className="w-full bg-black/40 border border-white/10 rounded-md px-2.5 py-2 text-[12px] font-bold outline-none focus:border-[#3b9fe0] transition-colors"
+                />
+                {extraIds.length > 0 && (
+                  <div className="text-[10px] text-[#8ecbf5] bg-[#3b9fe0]/10 border border-[#3b9fe0]/25 rounded-md px-2.5 py-2 leading-relaxed">
+                    <span className="font-black">{extraIds.length + 1} layer terpilih</span> — panel ini edit primary “{selected.name}”. Drag di canvas menggerakkan semuanya.
                   </div>
-                </div>
-                <div className="grid grid-cols-2 gap-1.5">
-                  <label className="block"><span className="text-[10px] text-gray-500">Anim In</span>
-                    <select value={selected.animIn} onChange={(e) => patchLayer(selected.id, { animIn: e.target.value })} className="w-full bg-black/40 border border-white/10 rounded-lg px-2 py-1.5 text-xs">
-                      <option value="">(none)</option>
-                      {ANIM_IN_OPTIONS.filter(Boolean).map((a) => <option key={a} value={a}>{ANIM_MAP[a] ?? a}</option>)}
-                    </select></label>
-                  <label className="block"><span className="text-[10px] text-gray-500">Anim Out</span>
-                    <select value={selected.animOut} onChange={(e) => patchLayer(selected.id, { animOut: e.target.value })} className="w-full bg-black/40 border border-white/10 rounded-lg px-2 py-1.5 text-xs">
-                      <option value="">(none)</option>
-                      {ANIM_OUT_OPTIONS.filter(Boolean).map((a) => <option key={a} value={a}>{ANIM_OUT_MAP[a] ?? a}</option>)}
-                    </select></label>
-                </div>
-                <label className="block"><span className="text-[10px] text-gray-500">Mulai tampil (detik)</span>
-                  <NumInput min={0} max={30} step={0.1} value={selected.delay ?? 0} onCommit={(n) => {
-                    const nd = Math.max(0, n);
-                    patchLayer(selected.id, (l) => {
-                      const d = nd - (l.delay ?? 0);
-                      return { ...l, delay: nd, out: l.out != null ? Math.max(nd + 0.2, Math.round((l.out + d) * 10) / 10) : l.out };
-                    });
-                  }} className="w-full bg-black/40 border border-white/10 rounded-lg px-2 py-1 text-xs" /></label>
-                <div className="flex items-center gap-2">
-                  <label className="flex items-center gap-1.5 text-[11px] text-gray-400 whitespace-nowrap">
+                )}
+
+                <InspSection title="Transform" open={isInspOpen('transform')} onToggle={() => toggleInsp('transform')}>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {(['x', 'y'] as const).map((k) => (
+                      <div key={k} className="block min-w-0">
+                        <PropLabel label={k} layer={selected} prop="position" onToggleWatch={handleToggleWatch} />
+                        <NumInput
+                          value={Math.round(selected[k])}
+                          onCommit={(n) => {
+                            // Stopwatch position nyala → ketik angka = keyframe di detik seeker.
+                            if ((k === 'x' || k === 'y') && selected.keyframes?.position !== undefined) {
+                              const cur = evalLayerAt(selected, scrubRef.current);
+                              const v: [number, number] = k === 'x' ? [n, Math.round(cur.y)] : [Math.round(cur.x), n];
+                              patchLayer(selected.id, (l) => ({ ...l, keyframes: setKeyframe(l.keyframes, 'position', scrubRef.current, v) }));
+                            } else {
+                              patchLayer(selected.id, { [k]: n } as Partial<DesignerLayer>);
+                            }
+                          }}
+                          className={INSP_INPUT}
+                        />
+                      </div>
+                    ))}
+                    {isAutoTextLayer(selected) ? (
+                      <>
+                        {(['w', 'h'] as const).map((k) => (
+                          <div key={k} className="block min-w-0" title="Ketik angka untuk atur manual (otomatis mematikan Auto size)">
+                            <PropLabel label={`${k} auto`} />
+                            <NumInput
+                              value={Math.round((k === 'w' ? textSizes[selected.id]?.w : textSizes[selected.id]?.h) ?? selected[k])}
+                              onCommit={(n) => {
+                                if (selected.keyframes?.size !== undefined) {
+                                  const cur = evalStyleAt(selected, scrubRef.current);
+                                  const v: [number, number] = k === 'w' ? [n, Math.round(cur.h)] : [Math.round(cur.w), n];
+                                  patchLayer(selected.id, (l) => ({ ...l, props: { ...l.props, autoSize: false }, keyframes: setKeyframe(l.keyframes, 'size', scrubRef.current, v) }));
+                                } else {
+                                  patchLayer(selected.id, (l) => ({ ...l, props: { ...l.props, autoSize: false }, [k]: n } as DesignerLayer));
+                                }
+                              }}
+                              className={INSP_INPUT}
+                            />
+                          </div>
+                        ))}
+                      </>
+                    ) : (
+                      <>
+                        {(['w', 'h'] as const).map((k) => (
+                          <div key={k} className="block min-w-0">
+                            <PropLabel label={k} layer={selected} prop="size" onToggleWatch={handleToggleWatch} />
+                            <NumInput
+                              value={Math.round(selected[k])}
+                              onCommit={(n) => {
+                                if (selected.keyframes?.size !== undefined) {
+                                  const cur = evalStyleAt(selected, scrubRef.current);
+                                  const v: [number, number] = k === 'w' ? [n, Math.round(cur.h)] : [Math.round(cur.w), n];
+                                  patchLayer(selected.id, (l) => ({ ...l, keyframes: setKeyframe(l.keyframes, 'size', scrubRef.current, v) }));
+                                } else {
+                                  patchLayer(selected.id, { [k]: n } as Partial<DesignerLayer>);
+                                }
+                              }}
+                              className={INSP_INPUT}
+                            />
+                          </div>
+                        ))}
+                      </>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <div className="block min-w-0">
+                      <PropLabel label="Opacity" layer={selected} prop="opacity" onToggleWatch={handleToggleWatch} />
+                      <NumInput
+                        min={0}
+                        max={100}
+                        value={selected.opacity}
+                        onCommit={(n) => {
+                          if (selected.keyframes?.opacity !== undefined) {
+                            patchLayer(selected.id, (l) => ({ ...l, keyframes: setKeyframe(l.keyframes, 'opacity', scrubRef.current, n) }));
+                          } else {
+                            patchLayer(selected.id, { opacity: n });
+                          }
+                        }}
+                        className={INSP_INPUT}
+                      />
+                    </div>
+                    <div className="block min-w-0">
+                      <PropLabel label="Rotate°" layer={selected} prop="rotation" onToggleWatch={handleToggleWatch} />
+                      <NumInput
+                        value={selected.rotation}
+                        onCommit={(n) => {
+                          if (selected.keyframes?.rotation !== undefined) {
+                            patchLayer(selected.id, (l) => ({ ...l, keyframes: setKeyframe(l.keyframes, 'rotation', scrubRef.current, n) }));
+                          } else {
+                            patchLayer(selected.id, { rotation: n });
+                          }
+                        }}
+                        className={INSP_INPUT}
+                      />
+                    </div>
+                    <div className="block min-w-0">
+                      <PropLabel label="Z" />
+                      <NumInput value={selected.zIndex} onCommit={(n) => patchLayer(selected.id, { zIndex: n })} className={INSP_INPUT} />
+                    </div>
+                  </div>
+                  {/* Layer sepenuhnya di luar canvas = tak bisa diklik: tawarkan bawa kembali */}
+                  {(() => {
+                    const sb = renderedBox(selected, scrub, textSizes[selected.id] ?? null);
+                    const off = sb.x + sb.w <= 0 || sb.y + sb.h <= 0 || sb.x >= canvasW || sb.y >= canvasH;
+                    if (!off) return null;
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const nx = Math.round((canvasW - sb.w) / 2);
+                          const ny = Math.round((canvasH - sb.h) / 2);
+                          if (selected.keyframes?.position !== undefined) {
+                            patchLayer(selected.id, (l) => ({ ...l, keyframes: setKeyframe(l.keyframes, 'position', scrubRef.current, [nx, ny]) }));
+                          } else {
+                            patchLayer(selected.id, { x: nx, y: ny });
+                          }
+                        }}
+                        className="w-full text-[10px] font-black rounded-md px-2 py-1.5 bg-[#3b9fe0]/20 text-[#8ecbf5] border border-[#3b9fe0]/40 hover:bg-[#3b9fe0]/30 transition-colors"
+                      >
+                        Layer di luar canvas — Pusatkan
+                      </button>
+                    );
+                  })()}
+                </InspSection>
+
+                <InspSection title="Timing" open={isInspOpen('timing')} onToggle={() => toggleInsp('timing')}>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <div className="block min-w-0">
+                      <PropLabel label="In (detik)" />
+                      <NumInput
+                        min={0}
+                        max={30}
+                        step={0.1}
+                        value={selected.delay ?? 0}
+                        onCommit={(n) => {
+                          const nd = Math.max(0, n);
+                          patchLayer(selected.id, (l) => {
+                            const d = nd - (l.delay ?? 0);
+                            return { ...l, delay: nd, out: l.out != null ? Math.max(nd + 0.2, Math.round((l.out + d) * 10) / 10) : l.out };
+                          });
+                        }}
+                        className={INSP_INPUT}
+                      />
+                    </div>
+                    <div className="block min-w-0">
+                      <PropLabel label="Out (detik)" />
+                      {selected.out != null ? (
+                        <NumInput
+                          min={0.2}
+                          max={300}
+                          step={0.1}
+                          value={selected.out}
+                          onCommit={(n) => patchLayer(selected.id, { out: Math.max((selected.delay ?? 0) + 0.2, n) })}
+                          className={INSP_INPUT}
+                        />
+                      ) : (
+                        <div className="w-full bg-black/40 border border-white/10 rounded-md px-2 py-1 text-[11px] text-gray-500">sampai akhir</div>
+                      )}
+                    </div>
+                  </div>
+                  <label className="flex items-center gap-2 text-[11px] text-gray-400 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={selected.out == null}
@@ -1499,230 +1642,508 @@ function Editor() {
                     />
                     Sampai akhir
                   </label>
-                  {selected.out != null && (
-                    <label className="block flex-1"><span className="text-[10px] text-gray-500">Selesai (detik) - out-point</span>
-                      <NumInput min={0.2} max={300} step={0.1} value={selected.out} onCommit={(n) => patchLayer(selected.id, { out: Math.max((selected.delay ?? 0) + 0.2, n) })} className="w-full bg-black/40 border border-white/10 rounded-lg px-2 py-1 text-xs" /></label>
+                  {(() => {
+                    const inS = selected.delay ?? 0;
+                    const outS = selected.out ?? Math.max(windowSecs, inS);
+                    const durS = Math.max(0, outS - inS);
+                    return (
+                      <div className="font-mono text-[10px] tabular-nums text-[#8ecbf5] bg-black/40 border border-white/5 rounded-md px-2 py-1.5 truncate">
+                        in {inS.toFixed(1)}s → out {selected.out != null ? `${outS.toFixed(1)}s` : 'akhir'} ({durS.toFixed(1)}s)
+                      </div>
+                    );
+                  })()}
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <div className="block min-w-0">
+                      <PropLabel label="Anim In" />
+                      <select value={selected.animIn} onChange={(e) => patchLayer(selected.id, { animIn: e.target.value })} className={INSP_SELECT}>
+                        <option value="">(none)</option>
+                        {ANIM_IN_OPTIONS.filter(Boolean).map((a) => <option key={a} value={a}>{ANIM_MAP[a] ?? a}</option>)}
+                      </select>
+                    </div>
+                    <div className="block min-w-0">
+                      <PropLabel label="Anim Out" />
+                      <select value={selected.animOut} onChange={(e) => patchLayer(selected.id, { animOut: e.target.value })} className={INSP_SELECT}>
+                        <option value="">(none)</option>
+                        {ANIM_OUT_OPTIONS.filter(Boolean).map((a) => <option key={a} value={a}>{ANIM_OUT_MAP[a] ?? a}</option>)}
+                      </select>
+                    </div>
+                  </div>
+                </InspSection>
+
+                <InspSection title="Blend & Mask" open={isInspOpen('blend')} onToggle={() => toggleInsp('blend')}>
+                  <div className="block">
+                    <PropLabel label="Blend" />
+                    <select value={selected.props.blendMode ?? 'normal'} onChange={(e) => patchProps(selected.id, { blendMode: e.target.value })} className={INSP_SELECT}>
+                      {['normal', 'multiply', 'screen', 'overlay', 'darken', 'lighten', 'color-dodge', 'color-burn', 'hard-light', 'soft-light', 'difference', 'exclusion', 'hue', 'saturation', 'color', 'luminosity'].map((b) => (
+                        <option key={b} value={b}>{b}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="block">
+                    <PropLabel label="Mask (clipping)" />
+                    <select
+                      value={selected.maskSource ?? ''}
+                      onChange={(e) => patchLayer(selected.id, { maskSource: e.target.value || undefined })}
+                      className={INSP_SELECT}
+                      title="Potong tampil layer ini mengikuti geometri layer sumber (live, ikut animasi)"
+                    >
+                      <option value="">(tanpa mask)</option>
+                      {(doc?.layers ?? [])
+                        .filter((l) => l.id !== selected.id)
+                        .map((l) => (
+                          <option key={l.id} value={l.id}>
+                            {l.name} ({l.type})
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                  {selected.maskSource && !(doc?.layers ?? []).some((l) => l.id === selected.maskSource) && (
+                    <div className="text-[10px] text-gray-300">Sumber mask tidak ditemukan (mungkin sudah dihapus).</div>
                   )}
-                </div>
+                  <div className="text-[9px] text-gray-500 leading-relaxed">
+                    Shape = presisi (rounded/ellipse); teks/gambar = kotaknya. Sumber boleh di-hidden, mask tetap jalan.
+                  </div>
+                  <div>
+                    <PropLabel label="Crop tepi (px, visual saja)" />
+                    <div className="grid grid-cols-4 gap-1.5 mt-1">
+                      {([
+                        ['cropL', 'L'],
+                        ['cropR', 'R'],
+                        ['cropT', 'T'],
+                        ['cropB', 'B'],
+                      ] as const).map(([k, short]) => (
+                        <div key={k} className="block min-w-0">
+                          <span className="text-[9px] font-black uppercase tracking-widest text-gray-500">{short}</span>
+                          <NumInput
+                            value={selected.props[k] ?? 0}
+                            onCommit={(n) => patchProps(selected.id, { [k]: Math.max(0, n) })}
+                            className={INSP_INPUT}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </InspSection>
 
                 {(selected.type === 'text' || selected.type === 'ticker' || selected.type === 'clock') && (
-                  <div className="space-y-2 bg-white/5 rounded-xl p-2.5">
-                      {selected.type !== 'clock' && (
-                      <label className="block"><span className="text-[10px] text-gray-500">Text{selected.keyframes?.text !== undefined ? ' ◆' : ''} - dukung {`{{username}} {{message}} {{title}}`}</span>
-                        <textarea value={selected.props.text ?? ''} onChange={(e) => recordProp(selected.id, 'text', { text: e.target.value }, e.target.value)} rows={2} className="w-full bg-black/40 border border-white/10 rounded-lg px-2 py-1.5 text-xs" /></label>
+                  <InspSection
+                    title={`Konten • ${selected.type === 'text' ? 'Teks' : selected.type === 'ticker' ? 'Ticker' : 'Jam'}`}
+                    open={isInspOpen('konten')}
+                    onToggle={() => toggleInsp('konten')}
+                  >
+                    {selected.type === 'text' && (
+                      <label className="flex items-center gap-2 text-[11px] text-gray-400 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={selected.props.autoSize ?? true}
+                          onChange={(e) => patchProps(selected.id, { autoSize: e.target.checked })}
+                        />
+                        Auto size — box ngepas ke teks (ala OBS)
+                      </label>
+                    )}
+                    {selected.type !== 'clock' && (
+                      <div className="block">
+                        <PropLabel label="Teks" layer={selected} prop="text" onToggleWatch={handleToggleWatch} />
+                        <textarea
+                          value={selected.props.text ?? ''}
+                          onChange={(e) => recordProp(selected.id, 'text', { text: e.target.value }, e.target.value)}
+                          rows={2}
+                          className={`${INSP_INPUT} resize-y leading-relaxed`}
+                        />
+                        <div className="text-[9px] font-mono text-gray-500 mt-1 truncate" title="Variabel didukung">
+                          {`{{username}} {{message}} {{title}}`}
+                        </div>
+                      </div>
                     )}
                     <div className="grid grid-cols-2 gap-1.5">
-                      <label className="block"><span className="text-[10px] text-gray-500">Font{selected.keyframes?.fontFamily !== undefined ? ' ◆' : ''}</span>
-                        <select value={selected.props.fontFamily ?? 'Outfit'} onChange={(e) => recordProp(selected.id, 'fontFamily', { fontFamily: e.target.value }, e.target.value)} className="w-full bg-black/40 border border-white/10 rounded-lg px-2 py-1.5 text-xs">
+                      <div className="block min-w-0">
+                        <PropLabel label="Font" layer={selected} prop="fontFamily" onToggleWatch={handleToggleWatch} />
+                        <select
+                          value={selected.props.fontFamily ?? 'Outfit'}
+                          onChange={(e) => recordProp(selected.id, 'fontFamily', { fontFamily: e.target.value }, e.target.value)}
+                          className={INSP_SELECT}
+                        >
                           {WIDGET_FONTS.map((f) => <option key={f} value={f}>{f}</option>)}
-                        </select></label>
-                      <label className="block"><span className="text-[10px] text-gray-500">Align</span>
-                        <select value={selected.props.align ?? 'left'} onChange={(e) => patchProps(selected.id, { align: e.target.value })} className="w-full bg-black/40 border border-white/10 rounded-lg px-2 py-1.5 text-xs">
+                        </select>
+                      </div>
+                      <div className="block min-w-0">
+                        <PropLabel label="Align" />
+                        <select
+                          value={selected.props.align ?? 'left'}
+                          onChange={(e) => patchProps(selected.id, { align: e.target.value })}
+                          className={INSP_SELECT}
+                        >
                           <option value="left">left</option><option value="center">center</option><option value="right">right</option>
-                        </select></label>
+                        </select>
+                      </div>
                     </div>
                     <div className="grid grid-cols-3 gap-1.5">
-                      <label className="block"><span className="text-[10px] text-gray-500">Size{selected.keyframes?.fontSize !== undefined ? ' ◆' : ''}</span>
-                        <NumInput value={selected.props.fontSize ?? 40} onCommit={(n) => recordProp(selected.id, 'fontSize', { fontSize: n }, n)} className="w-full bg-black/40 border border-white/10 rounded-lg px-2 py-1 text-xs" /></label>
-                      <label className="block"><span className="text-[10px] text-gray-500">Weight{selected.keyframes?.fontWeight !== undefined ? ' ◆' : ''}</span>
-                        <select value={selected.props.fontWeight ?? 700} onChange={(e) => recordProp(selected.id, 'fontWeight', { fontWeight: Number(e.target.value) }, Number(e.target.value))} className="w-full bg-black/40 border border-white/10 rounded-lg px-2 py-1 text-xs">
+                      <div className="block min-w-0">
+                        <PropLabel label="Size" layer={selected} prop="fontSize" onToggleWatch={handleToggleWatch} />
+                        <NumInput
+                          value={selected.props.fontSize ?? 40}
+                          onCommit={(n) => recordProp(selected.id, 'fontSize', { fontSize: n }, n)}
+                          className={INSP_INPUT}
+                        />
+                      </div>
+                      <div className="block min-w-0">
+                        <PropLabel label="Weight" layer={selected} prop="fontWeight" onToggleWatch={handleToggleWatch} />
+                        <select
+                          value={selected.props.fontWeight ?? 700}
+                          onChange={(e) => recordProp(selected.id, 'fontWeight', { fontWeight: Number(e.target.value) }, Number(e.target.value))}
+                          className={INSP_SELECT}
+                        >
                           {[400, 700, 900].map((w) => <option key={w} value={w}>{w}</option>)}
-                        </select></label>
-                      <label className="block"><span className="text-[10px] text-gray-500">Color{selected.keyframes?.color !== undefined ? ' ◆' : ''}</span>
-                        <input type="color" value={selected.props.color ?? '#ffffff'} onChange={(e) => recordProp(selected.id, 'color', { color: e.target.value }, e.target.value)} className="w-full h-8 bg-black/40 border border-white/10 rounded-lg" /></label>
+                        </select>
+                      </div>
+                      <div className="block min-w-0">
+                        <PropLabel label="Color" layer={selected} prop="color" onToggleWatch={handleToggleWatch} />
+                        <input
+                          type="color"
+                          value={selected.props.color ?? '#ffffff'}
+                          onChange={(e) => recordProp(selected.id, 'color', { color: e.target.value }, e.target.value)}
+                          className="w-full h-[26px] bg-black/40 border border-white/10 rounded-md p-0.5 cursor-pointer"
+                        />
+                      </div>
                     </div>
                     {selected.type === 'text' && (
                       <div className="grid grid-cols-2 gap-1.5">
-                        <label className="block"><span className="text-[10px] text-gray-500">Stroke px{selected.keyframes?.strokeWidth !== undefined ? ' ◆' : ''}</span>
-                          <NumInput min={0} max={20} value={selected.props.strokeWidth ?? 0} onCommit={(n) => recordProp(selected.id, 'strokeWidth', { strokeWidth: n }, n)} className="w-full bg-black/40 border border-white/10 rounded-lg px-2 py-1 text-xs" /></label>
-                        <label className="block"><span className="text-[10px] text-gray-500">Stroke color{selected.keyframes?.stroke !== undefined ? ' ◆' : ''}</span>
-                          <input type="color" value={selected.props.stroke ?? '#000000'} onChange={(e) => recordProp(selected.id, 'stroke', { stroke: e.target.value }, e.target.value)} className="w-full h-8 bg-black/40 border border-white/10 rounded-lg" /></label>
+                        <div className="block min-w-0">
+                          <PropLabel label="Stroke px" layer={selected} prop="strokeWidth" onToggleWatch={handleToggleWatch} />
+                          <NumInput
+                            min={0}
+                            max={20}
+                            value={selected.props.strokeWidth ?? 0}
+                            onCommit={(n) => recordProp(selected.id, 'strokeWidth', { strokeWidth: n }, n)}
+                            className={INSP_INPUT}
+                          />
+                        </div>
+                        <div className="block min-w-0">
+                          <PropLabel label="Stroke color" layer={selected} prop="stroke" onToggleWatch={handleToggleWatch} />
+                          <input
+                            type="color"
+                            value={selected.props.stroke ?? '#000000'}
+                            onChange={(e) => recordProp(selected.id, 'stroke', { stroke: e.target.value }, e.target.value)}
+                            className="w-full h-[26px] bg-black/40 border border-white/10 rounded-md p-0.5 cursor-pointer"
+                          />
+                        </div>
                       </div>
                     )}
                     {selected.type === 'ticker' && (
-                      <label className="block"><span className="text-[10px] text-gray-500">Speed (detik/loop){selected.keyframes?.speed !== undefined ? ' ◆' : ''}</span>
-                        <NumInput min={5} max={120} value={selected.props.speed ?? 22} onCommit={(n) => recordProp(selected.id, 'speed', { speed: n }, n)} className="w-full bg-black/40 border border-white/10 rounded-lg px-2 py-1 text-xs" /></label>
+                      <div className="block">
+                        <PropLabel label="Speed (detik/loop)" layer={selected} prop="speed" onToggleWatch={handleToggleWatch} />
+                        <NumInput
+                          min={5}
+                          max={120}
+                          value={selected.props.speed ?? 22}
+                          onCommit={(n) => recordProp(selected.id, 'speed', { speed: n }, n)}
+                          className={INSP_INPUT}
+                        />
+                      </div>
                     )}
                     {selected.type === 'clock' && (
-                      <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={selected.props.showSeconds !== false} onChange={(e) => patchProps(selected.id, { showSeconds: e.target.checked })} /> Tampilkan detik</label>
+                      <label className="flex items-center gap-2 text-[11px] text-gray-400 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={selected.props.showSeconds !== false}
+                          onChange={(e) => patchProps(selected.id, { showSeconds: e.target.checked })}
+                        />
+                        Tampilkan detik
+                      </label>
                     )}
                     {selected.type === 'text' && (
-                      <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={!!selected.props.shadow} onChange={(e) => patchProps(selected.id, { shadow: e.target.checked })} /> Shadow</label>
+                      <label className="flex items-center gap-2 text-[11px] text-gray-400 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={!!selected.props.shadow}
+                          onChange={(e) => patchProps(selected.id, { shadow: e.target.checked })}
+                        />
+                        Shadow
+                      </label>
                     )}
-                  </div>
+                  </InspSection>
                 )}
 
                 {selected.type === 'shape' && (
-                  <div className="space-y-2 bg-white/5 rounded-xl p-2.5">
+                  <InspSection
+                    title="Bentuk & Gaya"
+                    open={isInspOpen('konten')}
+                    onToggle={() => toggleInsp('konten')}
+                  >
                     <div className="grid grid-cols-2 gap-1.5">
-                      <label className="block"><span className="text-[10px] text-gray-500">Bentuk</span>
-                        <select value={selected.props.shape ?? 'rect'} onChange={(e) => patchProps(selected.id, { shape: e.target.value })} className="w-full bg-black/40 border border-white/10 rounded-lg px-2 py-1.5 text-xs">
+                      <div className="block min-w-0">
+                        <PropLabel label="Bentuk" />
+                        <select
+                          value={selected.props.shape ?? 'rect'}
+                          onChange={(e) => patchProps(selected.id, { shape: e.target.value })}
+                          className={INSP_SELECT}
+                        >
                           <option value="rect">rect</option><option value="ellipse">ellipse</option><option value="line">line</option>
-                        </select></label>
-                      <label className="block"><span className="text-[10px] text-gray-500">Radius{selected.keyframes?.radius !== undefined ? ' ◆' : ''}</span>
-                        <NumInput value={selected.props.radius ?? 0} onCommit={(n) => recordProp(selected.id, 'radius', { radius: n }, n)} className="w-full bg-black/40 border border-white/10 rounded-lg px-2 py-1 text-xs" /></label>
+                        </select>
+                      </div>
+                      <div className="block min-w-0">
+                        <PropLabel label="Radius" layer={selected} prop="radius" onToggleWatch={handleToggleWatch} />
+                        <NumInput
+                          value={selected.props.radius ?? 0}
+                          onCommit={(n) => recordProp(selected.id, 'radius', { radius: n }, n)}
+                          className={INSP_INPUT}
+                        />
+                      </div>
                     </div>
                     <div className="grid grid-cols-2 gap-1.5">
-                      <label className="block"><span className="text-[10px] text-gray-500">Fill{selected.keyframes?.color !== undefined ? ' ◆' : ''}</span>
-                        <input type="color" value={selected.props.fill ?? '#ffffff'} onChange={(e) => recordProp(selected.id, 'color', { fill: e.target.value }, e.target.value)} className="w-full h-8 bg-black/40 border border-white/10 rounded-lg" /></label>
-                      <label className="block"><span className="text-[10px] text-gray-500">Fill opacity</span>
-                        <NumInput min={0} max={100} value={selected.props.bgOpacity ?? 100} onCommit={(n) => patchProps(selected.id, { bgOpacity: n })} className="w-full bg-black/40 border border-white/10 rounded-lg px-2 py-1 text-xs" /></label>
+                      <div className="block min-w-0">
+                        <PropLabel label="Fill" layer={selected} prop="color" onToggleWatch={handleToggleWatch} />
+                        <input
+                          type="color"
+                          value={selected.props.fill ?? '#ffffff'}
+                          onChange={(e) => recordProp(selected.id, 'color', { fill: e.target.value }, e.target.value)}
+                          className="w-full h-[26px] bg-black/40 border border-white/10 rounded-md p-0.5 cursor-pointer"
+                        />
+                      </div>
+                      <div className="block min-w-0">
+                        <PropLabel label="Fill opacity" />
+                        <NumInput
+                          min={0}
+                          max={100}
+                          value={selected.props.bgOpacity ?? 100}
+                          onCommit={(n) => patchProps(selected.id, { bgOpacity: n })}
+                          className={INSP_INPUT}
+                        />
+                      </div>
                     </div>
                     <div className="grid grid-cols-2 gap-1.5">
-                      <label className="block"><span className="text-[10px] text-gray-500">Border px{selected.keyframes?.borderWidth !== undefined ? ' ◆' : ''}</span>
-                        <NumInput min={0} max={20} value={selected.props.borderWidth ?? 0} onCommit={(n) => recordProp(selected.id, 'borderWidth', { borderWidth: n }, n)} className="w-full bg-black/40 border border-white/10 rounded-lg px-2 py-1 text-xs" /></label>
-                      <label className="block"><span className="text-[10px] text-gray-500">Border color{selected.keyframes?.borderColor !== undefined ? ' ◆' : ''}</span>
-                        <input type="color" value={selected.props.borderColor ?? '#ffffff'} onChange={(e) => recordProp(selected.id, 'borderColor', { borderColor: e.target.value }, e.target.value)} className="w-full h-8 bg-black/40 border border-white/10 rounded-lg" /></label>
+                      <div className="block min-w-0">
+                        <PropLabel label="Border px" layer={selected} prop="borderWidth" onToggleWatch={handleToggleWatch} />
+                        <NumInput
+                          min={0}
+                          max={20}
+                          value={selected.props.borderWidth ?? 0}
+                          onCommit={(n) => recordProp(selected.id, 'borderWidth', { borderWidth: n }, n)}
+                          className={INSP_INPUT}
+                        />
+                      </div>
+                      <div className="block min-w-0">
+                        <PropLabel label="Border color" layer={selected} prop="borderColor" onToggleWatch={handleToggleWatch} />
+                        <input
+                          type="color"
+                          value={selected.props.borderColor ?? '#ffffff'}
+                          onChange={(e) => recordProp(selected.id, 'borderColor', { borderColor: e.target.value }, e.target.value)}
+                          className="w-full h-[26px] bg-black/40 border border-white/10 rounded-md p-0.5 cursor-pointer"
+                        />
+                      </div>
                     </div>
-                  </div>
+                  </InspSection>
                 )}
 
                 {selected.type === 'image' && (
-                  <div className="space-y-2 bg-white/5 rounded-xl p-2.5">
-                    <label className="block"><span className="text-[10px] text-gray-500">Image URL / {`{{cover}}`}{selected.keyframes?.src !== undefined ? ' ◆' : ''}</span>
-                      <input value={selected.props.src ?? ''} onChange={(e) => recordProp(selected.id, 'src', { src: e.target.value }, e.target.value)} className="w-full bg-black/40 border border-white/10 rounded-lg px-2 py-1.5 text-xs" placeholder="https://... atau upload di bawah" /></label>
-                    <label className="block text-xs">Upload (max ~1.8MB)
-                      <input type="file" accept="image/*" onChange={(e) => { const f = e.target.files?.[0]; if (f) handleImageFile(f); }} className="mt-1 block text-[11px]" /></label>
-                    <label className="block"><span className="text-[10px] text-gray-500">Fit</span>
-                      <select value={selected.props.fit ?? 'contain'} onChange={(e) => patchProps(selected.id, { fit: e.target.value })} className="w-full bg-black/40 border border-white/10 rounded-lg px-2 py-1.5 text-xs">
+                  <InspSection
+                    title="Gambar"
+                    open={isInspOpen('konten')}
+                    onToggle={() => toggleInsp('konten')}
+                  >
+                    <div className="block">
+                      <PropLabel label="Image URL / {{cover}}" layer={selected} prop="src" onToggleWatch={handleToggleWatch} />
+                      <input
+                        value={selected.props.src ?? ''}
+                        onChange={(e) => recordProp(selected.id, 'src', { src: e.target.value }, e.target.value)}
+                        className={INSP_INPUT}
+                        placeholder="https://... atau upload di bawah"
+                      />
+                    </div>
+                    <div className="block">
+                      <PropLabel label="Upload (max ~1.8MB)" />
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={(e) => { const f = e.target.files?.[0]; if (f) handleImageFile(f); }}
+                        className="mt-1 block w-full text-[10px] text-gray-400 file:mr-2 file:py-1 file:px-2 file:rounded file:border file:border-white/10 file:bg-black/40 file:text-[10px] file:font-bold file:text-gray-300 hover:file:border-white/25"
+                      />
+                    </div>
+                    <div className="block">
+                      <PropLabel label="Fit" />
+                      <select
+                        value={selected.props.fit ?? 'contain'}
+                        onChange={(e) => patchProps(selected.id, { fit: e.target.value })}
+                        className={INSP_SELECT}
+                      >
                         <option value="contain">contain</option><option value="cover">cover</option><option value="fill">fill</option>
-                      </select></label>
-                  </div>
+                      </select>
+                    </div>
+                  </InspSection>
                 )}
               </>
             )}
-          </section>
 
-          {/* Keyframe terpilih (ala AE): atur waktu + ease keluar menuju key berikutnya */}
-          {selectedDiamond && (() => {
-            const kl = doc.layers.find((l) => l.id === selectedDiamond.layerId);
-            const kk = kl?.keyframes?.[selectedDiamond.prop]?.find((k) => k.id === selectedDiamond.keyId);
-            if (!kl || !kk) return null;
-            const propLabel = propMeta(selectedDiamond.prop).label;
-            const kkKind = propMeta(selectedDiamond.prop).kind;
-            const setKKVal = (v: KeyframeValue) => patchLayer(kl.id, (l) => ({ ...l, keyframes: updateKeyframe(l.keyframes, selectedDiamond.prop, kk.id, { v }) }));
-            return (
-              <section className="space-y-2 bg-white/5 border border-white/15 rounded-none p-2.5">
-                <div className="text-[10px] font-black uppercase tracking-widest text-gray-200">Keyframe - {kl.name} • {propLabel}</div>
-                <div className="grid grid-cols-2 gap-1.5">
-                  <label className="block"><span className="text-[10px] text-gray-500">Detik</span>
-                    <NumInput
-                      min={0} step={0.1} value={kk.t}
-                      onCommit={(n) => patchLayer(kl.id, (l) => {
-                        const moved = moveKeyframe(l.keyframes, selectedDiamond.prop, kk.id, n);
-                        return { ...l, keyframes: mergeKeysAt(moved, selectedDiamond.prop, kk.id) };
-                      })}
-                      className="w-full bg-black/40 border border-white/10 rounded-none px-2 py-1 text-xs"
-                    /></label>
-                  {kkKind !== 'discrete' ? (
-                    <label className="block"><span className="text-[10px] text-gray-500">Ease keluar</span>
-                    <select
-                      value={kk.ease ?? 'linear'}
-                      onChange={(e) => {
-                        const v = e.target.value as LayerEase;
-                        patchLayer(kl.id, (l) => {
-                          const cur = l.keyframes?.[selectedDiamond.prop]?.find((k) => k.id === kk.id);
-                          const patch: Partial<{ ease: LayerEase; bezier: { x1: number; y1: number; x2: number; y2: number } }> = { ease: v };
-                          // Pindah ke Custom: inisialisasi handle dari kurva saat ini biar tidak lompat.
-                          if (v === 'custom' && !cur?.bezier) {
-                            const ce = cur?.ease ?? 'linear';
-                            patch.bezier = { ...(ce === 'custom' ? PRESET_BEZIERS.linear : PRESET_BEZIERS[ce]) };
-                          }
-                          return { ...l, keyframes: updateKeyframe(l.keyframes, selectedDiamond.prop, kk.id, patch) };
-                        });
-                      }}
-                      className="w-full bg-black/40 border border-white/10 rounded-none px-2 py-1 text-xs"
-                    >
-                      {EASE_OPTIONS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
-                    </select></label>
-                  ) : (
-                    <div className="text-[10px] text-gray-500 self-end pb-1">Hold (ganti seketika)</div>
-                  )}
-                </div>
-                {kkKind !== 'discrete' && (
-                  <BezierEditor
-                    value={effectiveBezier(kk)}
-                    editable={(kk.ease ?? 'linear') === 'custom'}
-                    onChange={(b) => patchLayer(kl.id, (l) => ({ ...l, keyframes: updateKeyframe(l.keyframes, selectedDiamond.prop, kk.id, { bezier: b }) }))}
-                    onGestureStart={pushHistory}
-                  />
-                )}
-                {/* Editor nilai keyframe sesuai kind (number / pair / color / discrete) */}
-                {kkKind === 'number' && (
-                  <label className="block"><span className="text-[10px] text-gray-500">Nilai{propMeta(selectedDiamond.prop).unit ? ` (${propMeta(selectedDiamond.prop).unit})` : ''}</span>
-                    <NumInput
-                      value={typeof kk.v === 'number' ? kk.v : 0}
-                      onCommit={(n) => setKKVal(n)}
-                      className="w-full bg-black/40 border border-white/10 rounded-none px-2 py-1 text-xs"
-                    /></label>
-                )}
-                {kkKind === 'pair' && (
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {([0, 1] as const).map((i) => {
-                      const cur = Array.isArray(kk.v) ? kk.v : [0, 0];
-                      const sub = selectedDiamond.prop === 'size' ? (i === 0 ? 'W' : 'H') : i === 0 ? 'X' : 'Y';
-                      return (
-                        <label key={i} className="block"><span className="text-[10px] text-gray-500">{sub} (px)</span>
-                          <NumInput
-                            value={Math.round(cur[i])}
-                            onCommit={(n) => setKKVal(i === 0 ? [n, cur[1]] : [cur[0], n])}
-                            className="w-full bg-black/40 border border-white/10 rounded-none px-2 py-1 text-xs"
-                          /></label>
-                      );
-                    })}
-                  </div>
-                )}
-                {kkKind === 'color' && (() => {
-                  const cur = typeof kk.v === 'string' ? kk.v : '#ffffff';
-                  return parseColor(cur) ? (
-                    <label className="block"><span className="text-[10px] text-gray-500">Warna</span>
-                      <input type="color" value={cur} onChange={(e) => setKKVal(e.target.value)} className="w-full h-8 bg-black/40 border border-white/10 rounded-none" /></label>
-                  ) : (
-                    <label className="block"><span className="text-[10px] text-gray-500">Warna (teks)</span>
-                      <input value={cur} onChange={(e) => setKKVal(e.target.value)} className="w-full bg-black/40 border border-white/10 rounded-none px-2 py-1 text-xs" /></label>
-                  );
-                })()}
-                {kkKind === 'discrete' && (
-                  <label className="block"><span className="text-[10px] text-gray-500">Nilai (ganti seketika)</span>
-                    <input value={typeof kk.v === 'string' ? kk.v : ''} onChange={(e) => setKKVal(e.target.value)} className="w-full bg-black/40 border border-white/10 rounded-none px-2 py-1 text-xs" /></label>
-                )}
-                <button
-                  onClick={() => removeKeyframeKeepSelection(kl.id, selectedDiamond.prop, kk.id)}
-                  className="text-[11px] font-black text-gray-300 hover:text-white"
+            {/* Keyframe terpilih (ala AE): atur waktu + ease keluar menuju key berikutnya */}
+            {selectedDiamond && (() => {
+              const kl = doc.layers.find((l) => l.id === selectedDiamond.layerId);
+              const kk = kl?.keyframes?.[selectedDiamond.prop]?.find((k) => k.id === selectedDiamond.keyId);
+              if (!kl || !kk) return null;
+              const propLabel = propMeta(selectedDiamond.prop).label;
+              const kkKind = propMeta(selectedDiamond.prop).kind;
+              const setKKVal = (v: KeyframeValue) => patchLayer(kl.id, (l) => ({ ...l, keyframes: updateKeyframe(l.keyframes, selectedDiamond.prop, kk.id, { v }) }));
+              return (
+                <InspSection
+                  title={`Keyframe • ${propLabel}`}
+                  open={isInspOpen('keyframe')}
+                  onToggle={() => toggleInsp('keyframe')}
+                  right={<span className="text-[8px] font-mono text-gray-500 truncate max-w-[110px]">{kl.name}</span>}
                 >
-                  Hapus keyframe ini
-                </button>
-              </section>
-            );
-          })()}
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <div className="block min-w-0">
+                      <PropLabel label="Detik" />
+                      <NumInput
+                        min={0}
+                        step={0.1}
+                        value={kk.t}
+                        onCommit={(n) => patchLayer(kl.id, (l) => {
+                          const moved = moveKeyframe(l.keyframes, selectedDiamond.prop, kk.id, n);
+                          return { ...l, keyframes: mergeKeysAt(moved, selectedDiamond.prop, kk.id) };
+                        })}
+                        className={INSP_INPUT}
+                      />
+                    </div>
+                    {kkKind !== 'discrete' ? (
+                      <div className="block min-w-0">
+                        <PropLabel label="Ease keluar" />
+                        <select
+                          value={kk.ease ?? 'linear'}
+                          onChange={(e) => {
+                            const v = e.target.value as LayerEase;
+                            patchLayer(kl.id, (l) => {
+                              const cur = l.keyframes?.[selectedDiamond.prop]?.find((k) => k.id === kk.id);
+                              const patch: Partial<{ ease: LayerEase; bezier: { x1: number; y1: number; x2: number; y2: number } }> = { ease: v };
+                              // Pindah ke Custom: inisialisasi handle dari kurva saat ini biar tidak lompat.
+                              if (v === 'custom' && !cur?.bezier) {
+                                const ce = cur?.ease ?? 'linear';
+                                patch.bezier = { ...(ce === 'custom' ? PRESET_BEZIERS.linear : PRESET_BEZIERS[ce]) };
+                              }
+                              return { ...l, keyframes: updateKeyframe(l.keyframes, selectedDiamond.prop, kk.id, patch) };
+                            });
+                          }}
+                          className={INSP_SELECT}
+                        >
+                          {EASE_OPTIONS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+                        </select>
+                      </div>
+                    ) : (
+                      <div className="text-[10px] text-gray-500 self-end pb-1.5">Hold (ganti seketika)</div>
+                    )}
+                  </div>
+                  {kkKind !== 'discrete' && (
+                    <BezierEditor
+                      value={effectiveBezier(kk)}
+                      editable={(kk.ease ?? 'linear') === 'custom'}
+                      onChange={(b) => patchLayer(kl.id, (l) => ({ ...l, keyframes: updateKeyframe(l.keyframes, selectedDiamond.prop, kk.id, { bezier: b }) }))}
+                      onGestureStart={pushHistory}
+                    />
+                  )}
+                  {/* Editor nilai keyframe sesuai kind (number / pair / color / discrete) */}
+                  {kkKind === 'number' && (
+                    <div className="block">
+                      <PropLabel label={`Nilai${propMeta(selectedDiamond.prop).unit ? ` (${propMeta(selectedDiamond.prop).unit})` : ''}`} />
+                      <NumInput
+                        value={typeof kk.v === 'number' ? kk.v : 0}
+                        onCommit={(n) => setKKVal(n)}
+                        className={INSP_INPUT}
+                      />
+                    </div>
+                  )}
+                  {kkKind === 'pair' && (
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {([0, 1] as const).map((i) => {
+                        const cur = Array.isArray(kk.v) ? kk.v : [0, 0];
+                        const sub = selectedDiamond.prop === 'size' ? (i === 0 ? 'W' : 'H') : i === 0 ? 'X' : 'Y';
+                        return (
+                          <div key={i} className="block min-w-0">
+                            <PropLabel label={`${sub} (px)`} />
+                            <NumInput
+                              value={Math.round(cur[i])}
+                              onCommit={(n) => setKKVal(i === 0 ? [n, cur[1]] : [cur[0], n])}
+                              className={INSP_INPUT}
+                            />
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                  {kkKind === 'color' && (() => {
+                    const cur = typeof kk.v === 'string' ? kk.v : '#ffffff';
+                    return parseColor(cur) ? (
+                      <div className="block">
+                        <PropLabel label="Warna" />
+                        <input
+                          type="color"
+                          value={cur}
+                          onChange={(e) => setKKVal(e.target.value)}
+                          className="w-full h-[26px] bg-black/40 border border-white/10 rounded-md p-0.5 cursor-pointer"
+                        />
+                      </div>
+                    ) : (
+                      <div className="block">
+                        <PropLabel label="Warna (teks)" />
+                        <input value={cur} onChange={(e) => setKKVal(e.target.value)} className={INSP_INPUT} />
+                      </div>
+                    );
+                  })()}
+                  {kkKind === 'discrete' && (
+                    <div className="block">
+                      <PropLabel label="Nilai (ganti seketika)" />
+                      <input value={typeof kk.v === 'string' ? kk.v : ''} onChange={(e) => setKKVal(e.target.value)} className={INSP_INPUT} />
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => removeKeyframeKeepSelection(kl.id, selectedDiamond.prop, kk.id)}
+                    className="w-full text-[10px] font-black uppercase tracking-wider text-gray-400 hover:text-red-400 border border-white/10 hover:border-red-400/40 rounded-md px-2 py-1.5 transition-colors"
+                  >
+                    Hapus keyframe ini
+                  </button>
+                </InspSection>
+              );
+            })()}
 
-          {/* Graph editor ala AE untuk layer terpilih (value + speed, bisa di-drag) */}
-          {selected && (
-            <section className="space-y-2">
-              <div className="text-[10px] font-black uppercase tracking-widest text-gray-400">Graph - {selected.name}</div>
-              <SpeedGraph
-                layer={selected}
-                windowSecs={windowSecs}
-                scrub={scrub}
-                canvasW={canvasW}
-                canvasH={canvasH}
-                onGraphEdit={handleGraphEdit}
-                onMarkerSelect={handleDiamondJump}
-                onKeyframeCommit={handleKeyframeCommit}
-                onGestureStart={pushHistory}
-              />
-            </section>
-          )}
+            {/* Graph editor ala AE untuk layer terpilih (value + speed, bisa di-drag) */}
+            {selected && (
+              <InspSection
+                title={`Graph • ${selected.name}`}
+                open={isInspOpen('graph')}
+                onToggle={() => toggleInsp('graph')}
+              >
+                <SpeedGraph
+                  layer={selected}
+                  windowSecs={windowSecs}
+                  scrub={scrub}
+                  canvasW={canvasW}
+                  canvasH={canvasH}
+                  onGraphEdit={handleGraphEdit}
+                  onMarkerSelect={handleDiamondJump}
+                  onKeyframeCommit={handleKeyframeCommit}
+                  onGestureStart={pushHistory}
+                />
+              </InspSection>
+            )}
 
-          <section className="space-y-1.5">
-            <div className="text-[10px] font-black uppercase tracking-widest text-gray-400">Data live (preview)</div>
-            {Object.entries(dataVars).map(([k, v]) => (
-              <label key={k} className="block">
-                <span className="text-[10px] text-gray-500">{`{{${k}}}`}</span>
-                <input value={v} onChange={(e) => setDataVars((s) => ({ ...s, [k]: e.target.value }))} className="w-full bg-black/40 border border-white/10 rounded-lg px-2 py-1 text-xs" />
-              </label>
-            ))}
-          </section>
+            <InspSection
+              title="Data live (preview)"
+              open={isInspOpen('data')}
+              onToggle={() => toggleInsp('data')}
+              right={<span className="text-[8px] font-mono text-gray-500">{Object.keys(dataVars).length} var</span>}
+            >
+              <div className="space-y-1.5">
+                {Object.entries(dataVars).map(([k, v]) => (
+                  <div key={k} className="block">
+                    <span className="text-[9px] font-mono text-gray-500">{`{{${k}}}`}</span>
+                    <input
+                      value={v}
+                      onChange={(e) => setDataVars((s) => ({ ...s, [k]: e.target.value }))}
+                      className={INSP_INPUT}
+                    />
+                  </div>
+                ))}
+              </div>
+            </InspSection>
+          </div>
         </aside>
       </div>
       <ConfirmModal

@@ -13,13 +13,51 @@ export const STINGER_THEMES = [
     value: 'emote',
     label: 'Emote Cascade',
     hint: 'Emote / avatar penonton memenuhi layar dari arah yang dipilih.',
+    usesImages: true,
   },
   {
     value: 'spotlight',
     label: 'Orbit Spotlight',
     hint: 'Orbit penuh layar; avatar meluncur masuk/keluar bergantian kiri–kanan mengelilingi teks "TERIMA KASIH" (memakai font tema).',
+    usesImages: true,
+  },
+  {
+    value: 'wipe',
+    label: 'Swipe Bars',
+    hint: 'Preset simpel: tiga bar diagonal biru menyapu layar dari kiri ke kanan lalu keluar. Tidak memakai gambar.',
+    usesImages: false,
+  },
+  {
+    value: 'iris',
+    label: 'Iris Wipe',
+    hint: 'Preset simpel: lingkaran biru menutup layar dari tengah lalu membuka kembali. Tidak memakai gambar.',
+    usesImages: false,
+  },
+  {
+    value: 'curtain',
+    label: 'Split Curtain',
+    hint: 'Preset simpel: dua panel biru menutup dari atas & bawah lalu membuka seperti tirai. Tidak memakai gambar.',
+    usesImages: false,
+  },
+  {
+    value: 'flash',
+    label: 'Flash Pulse',
+    hint: 'Preset simpel: kilatan putih-biru cepat dengan cincin berdenyut. Tidak memakai gambar.',
+    usesImages: false,
   },
 ] as const;
+
+export type StingerTheme = (typeof STINGER_THEMES)[number]['value'];
+
+/** Tema berbasis gambar (emote/avatar) butuh pool gambar; tema preset geometris tidak. */
+export function stingerThemeUsesImages(theme: string): boolean {
+  return STINGER_THEMES.find((t) => t.value === theme)?.usesImages ?? true;
+}
+
+/** Tema yang menggambar teks caption memakai font tema. */
+export function stingerThemeUsesFont(theme: string): boolean {
+  return theme === 'spotlight' || theme === 'iris' || theme === 'curtain' || theme === 'flash';
+}
 
 export const STINGER_FONTS = WIDGET_FONTS;
 export const STINGER_DEFAULT_FONT = 'Outfit';

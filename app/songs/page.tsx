@@ -156,7 +156,26 @@ function SongsInner() {
 
   const socketRef = useRef<Socket | null>(null);
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const searchWatchdog = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastSearchedRef = useRef("");
+  const searchQueryRef = useRef("");
+  const SEARCH_TIMEOUT_MS = 9000;
+
+  const clearSearchWatchdog = () => {
+    if (searchWatchdog.current) {
+      clearTimeout(searchWatchdog.current);
+      searchWatchdog.current = null;
+    }
+  };
+  const armSearchWatchdog = (forQuery: string) => {
+    clearSearchWatchdog();
+    searchWatchdog.current = setTimeout(() => {
+      searchWatchdog.current = null;
+      if (searchQueryRef.current.trim() !== forQuery) return;
+      setSearching(false);
+      setSearchWarning("Pencarian terlalu lama - coba lagi atau pakai link langsung.");
+    }, SEARCH_TIMEOUT_MS);
+  };
 
   // Resolve user + private key (URL key > storage > profiles.private_key).
   useEffect(() => {
@@ -219,8 +238,15 @@ function SongsInner() {
       source?: string;
       warning?: string;
     }) => {
+      const rq = String(res?.q || "").trim();
+      // Abaikan hasil query lama yang datang setelah user mengetik query baru.
+      if (rq && rq !== searchQueryRef.current.trim()) return;
+      if (searchWatchdog.current) {
+        clearTimeout(searchWatchdog.current);
+        searchWatchdog.current = null;
+      }
       setSearching(false);
-      if (res?.q) lastSearchedRef.current = String(res.q).trim();
+      if (rq) lastSearchedRef.current = rq;
       setSearchResults(Array.isArray(res?.results) ? res.results : []);
       setSearchSource(String(res?.source || ""));
       setSearchWarning(typeof res?.warning === "string" ? res.warning : null);
@@ -243,6 +269,7 @@ function SongsInner() {
       socket.off("song-update", onSongUpdate);
       if (historyTimer) clearTimeout(historyTimer);
       if (searchTimer.current) clearTimeout(searchTimer.current);
+      if (searchWatchdog.current) clearTimeout(searchWatchdog.current);
       socket.disconnect();
       socketRef.current = null;
     };
@@ -250,27 +277,35 @@ function SongsInner() {
 
   const handleSearchChange = (value: string) => {
     setSearchQuery(value);
+    searchQueryRef.current = value;
     if (searchTimer.current) clearTimeout(searchTimer.current);
+    clearSearchWatchdog();
     const cleaned = value.trim();
+    setSearchWarning(null);
 
     if (!cleaned) {
       lastSearchedRef.current = "";
       setSearchResults([]);
-      setSearchWarning(null);
+      setSearchSource("");
       setSearching(false);
       return;
     }
 
-    if (cleaned === lastSearchedRef.current) {
-      setSearching(true);
-      return;
-    }
-
+    // Selalu jadwalkan pencarian baru. Sebelumnya jika teks sama dengan query
+    // terakhir, spinner dinyalakan tanpa pernah mengirim request (macet).
     setSearching(true);
     searchTimer.current = setTimeout(() => {
-      if (!cleaned || cleaned === lastSearchedRef.current) return;
+      const currentQuery = searchQueryRef.current.trim();
+      if (!currentQuery || currentQuery !== cleaned) return;
+      const sock = socketRef.current;
+      if (!sock) {
+        setSearching(false);
+        setSearchWarning("Belum terhubung ke backend - coba lagi.");
+        return;
+      }
       lastSearchedRef.current = cleaned;
-      socketRef.current?.emit("song-search", { q: cleaned, maxResults: 8 });
+      sock.emit("song-search", { q: cleaned, maxResults: 8 });
+      armSearchWatchdog(cleaned);
     }, SEARCH_DEBOUNCE_MS);
   };
 
@@ -762,7 +797,11 @@ function SongsInner() {
                   ))
                 ) : (
                   <div className="h-[92px] grid place-items-center rounded-xl border border-dashed border-white/10 bg-white/[0.02] text-[10px] text-gray-600 italic">
-                    {searching ? "Mencari lagu…" : "Hasil pencarian muncul di sini."}
+                    {searching
+                      ? "Mencari lagu…"
+                      : searchQuery.trim()
+                        ? "Tidak ketemu — coba kata kunci lain."
+                        : "Hasil pencarian muncul di sini."}
                   </div>
                 )}
               </div>

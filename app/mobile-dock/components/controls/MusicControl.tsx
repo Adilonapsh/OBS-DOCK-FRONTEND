@@ -108,7 +108,25 @@ export default function MusicControl({ room, roomId, onSaveRoom }: MusicControlP
   const [seekDrag, setSeekDrag] = useState<number | null>(null);
 
   const socketRef = useRef<Socket | null>(null);
+  const searchQueryRef = useRef('');
+  const searchWatchdog = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const SEARCH_TIMEOUT_MS = 9000;
   const effectiveRoom = room.trim() || '';
+
+  const clearSearchWatchdog = () => {
+    if (searchWatchdog.current) {
+      clearTimeout(searchWatchdog.current);
+      searchWatchdog.current = null;
+    }
+  };
+  const armSearchWatchdog = () => {
+    clearSearchWatchdog();
+    searchWatchdog.current = setTimeout(() => {
+      searchWatchdog.current = null;
+      setSearching(false);
+      setSearchError('Pencarian terlalu lama — coba lagi atau paste link langsung.');
+    }, SEARCH_TIMEOUT_MS);
+  };
 
   const currentSongId = song && song.queue.length > 0
     ? song.queue[Math.min(song.currentIndex, song.queue.length - 1)].id
@@ -137,7 +155,11 @@ export default function MusicControl({ room, roomId, onSaveRoom }: MusicControlP
       setSong(st);
       setLocalPos(st.position || 0);
     };
-    const onSearchResult = (res: { results?: YtSearchItem[]; source?: string; warning?: string }) => {
+    const onSearchResult = (res: { q?: string; results?: YtSearchItem[]; source?: string; warning?: string }) => {
+      const q = String(res?.q || '').trim();
+      // Abaikan hasil query lama yang datang belakangan.
+      if (q && q !== searchQueryRef.current.trim()) return;
+      clearSearchWatchdog();
       setSearching(false);
       setResults(Array.isArray(res?.results) ? res.results : []);
       setSearchSource(String(res?.source || ''));
@@ -165,6 +187,7 @@ export default function MusicControl({ room, roomId, onSaveRoom }: MusicControlP
       s.off('disconnect', onDisconnect);
       s.disconnect();
       if (socketRef.current === s) socketRef.current = null;
+      clearSearchWatchdog();
       setConnected(false);
     };
   }, [effectiveRoom]);
@@ -206,10 +229,12 @@ export default function MusicControl({ room, roomId, onSaveRoom }: MusicControlP
       setSearchError('Belum terhubung — cek koneksi backend.');
       return;
     }
+    searchQueryRef.current = q.slice(0, 100);
     setSearching(true);
     setSearchError(null);
     setSearchWarning(null);
-    s.emit('song-search', { q: q.slice(0, 100), maxResults: 6 });
+    s.emit('song-search', { q: searchQueryRef.current, maxResults: 6 });
+    armSearchWatchdog();
   };
 
   const saveRoom = async () => {

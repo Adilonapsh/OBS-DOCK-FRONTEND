@@ -64,8 +64,14 @@ export default function MusicControl({
   const [searchSource, setSearchSource] = useState('');
   const [searchWarning, setSearchWarning] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
+  // Query yang hasilnya sudah diterima (untuk pesan "tidak ketemu").
+  const [searchedQuery, setSearchedQuery] = useState('');
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Watchdog klien: bila backend tidak pernah membalas (mis. socket putus),
+  // state searching tidak boleh terkunci selamanya.
+  const searchWatchdog = useRef<ReturnType<typeof setTimeout> | null>(null);
   const SEARCH_DEBOUNCE_MS = 600;
+  const SEARCH_TIMEOUT_MS = 9000;
   const directUrl = isDirectMediaUrl(query);
   // Filter daftar Liked Songs (judul / channel / catatan).
   const [likedQuery, setLikedQuery] = useState('');
@@ -134,6 +140,26 @@ export default function MusicControl({
     removeEntry: removeHistoryEntry,
     clearHistory,
   } = useSongHistory(room);
+  const clearSearchWatchdog = () => {
+    if (searchWatchdog.current) {
+      clearTimeout(searchWatchdog.current);
+      searchWatchdog.current = null;
+    }
+  };
+  const armSearchWatchdog = () => {
+    clearSearchWatchdog();
+    searchWatchdog.current = setTimeout(() => {
+      searchWatchdog.current = null;
+      const currentQuery = queryRef.current.trim();
+      if (!currentQuery || isDirectMediaUrl(currentQuery)) return;
+      setSearching(false);
+      setSearchResults([]);
+      setSearchSource('');
+      setSearchWarning('Pencarian terlalu lama - coba lagi atau pakai link langsung.');
+      setSearchedQuery(currentQuery);
+    }, SEARCH_TIMEOUT_MS);
+  };
+
   useEffect(() => {
     const s = io(getSocketUrl(), { transports: ['websocket', 'polling'] });
     socketRef.current = s;
@@ -144,13 +170,16 @@ export default function MusicControl({
     s.on('song-update', onUpdate);
     const onSearchResult = (res: { q?: string; results?: Array<{ videoId: string; title: string; channel: string; thumbnail: string; url: string; artist?: string; album?: string; durationMs?: number }>; source?: string; warning?: string }) => {
       const q = String(res?.q || '').trim();
+      const currentQ = queryRef.current.trim();
       // Abaikan hasil pencarian lama bila isi input sudah berubah (mis. user
       // sudah mengganti teks dengan URL yang langsung ditambahkan).
-      if (q && q !== queryRef.current.trim()) return;
+      if (q && q !== currentQ) return;
+      clearSearchWatchdog();
       setSearching(false);
       setSearchResults(Array.isArray(res?.results) ? res.results : []);
       setSearchSource(String(res?.source || ''));
       setSearchWarning(typeof res?.warning === 'string' ? res.warning : null);
+      setSearchedQuery(currentQ);
     };
     s.on('song-search-result', onSearchResult);
     s.on('connect', () => {
@@ -166,6 +195,7 @@ export default function MusicControl({
       s.off('song-update', onUpdate);
       s.off('song-search-result', onSearchResult);
       if (searchTimer.current) clearTimeout(searchTimer.current);
+      if (searchWatchdog.current) clearTimeout(searchWatchdog.current);
       s.disconnect();
       socketRef.current = null;
     };
@@ -230,12 +260,14 @@ export default function MusicControl({
       clearTimeout(searchTimer.current);
       searchTimer.current = null;
     }
+    clearSearchWatchdog();
     queryRef.current = '';
     setQuery('');
     setSearchResults([]);
     setSearchSource('');
     setSearchWarning(null);
     setSearching(false);
+    setSearchedQuery('');
   };
 
   const dockWho = () => {
@@ -256,14 +288,18 @@ export default function MusicControl({
       clearTimeout(searchTimer.current);
       searchTimer.current = null;
     }
+    clearSearchWatchdog();
     const cleaned = v.trim();
+    setSearchedQuery('');
+    setSearchWarning(null);
     if (!cleaned || isDirectMediaUrl(cleaned)) {
       setSearchResults([]);
       setSearchSource('');
-      setSearchWarning(null);
       setSearching(false);
       return;
     }
+    setSearchResults([]);
+    setSearchSource('');
     setSearching(true);
     searchTimer.current = setTimeout(() => {
       searchTimer.current = null;
@@ -273,9 +309,11 @@ export default function MusicControl({
       const s = getSocket();
       if (!s) {
         setSearching(false);
+        setSearchWarning('Belum terhubung ke backend - coba lagi.');
         return;
       }
       s.emit('song-search', { q: currentQuery, maxResults: 6 });
+      armSearchWatchdog();
     }, SEARCH_DEBOUNCE_MS);
   };
 
@@ -286,10 +324,18 @@ export default function MusicControl({
       clearTimeout(searchTimer.current);
       searchTimer.current = null;
     }
+    clearSearchWatchdog();
     const s = getSocket();
-    if (!s) return;
+    if (!s) {
+      setSearching(false);
+      setSearchWarning('Belum terhubung ke backend - coba lagi.');
+      return;
+    }
     setSearching(true);
+    setSearchedQuery('');
+    setSearchWarning(null);
     s.emit('song-search', { q: cleaned, maxResults: 6 });
+    armSearchWatchdog();
   };
 
   const handlePickResult = (r: { videoId: string; title: string; channel: string; thumbnail: string; url: string; durationMs?: number }) => {
@@ -555,6 +601,11 @@ export default function MusicControl({
           )}
           {searchWarning && (
             <div className="text-[9px] font-bold text-yellow-300/90">{searchWarning}</div>
+          )}
+          {!searching && !directUrl && !!query.trim() && searchedQuery === query.trim() && searchResults.length === 0 && !searchWarning && (
+            <div className="rounded-xl border border-white/10 bg-white/[0.02] px-2.5 py-2 text-[9px] text-gray-400">
+              Tidak ketemu - coba kata kunci lain atau paste link langsung.
+            </div>
           )}
           {!searching && searchSource && searchResults.length > 0 && (
             <div className="flex items-center justify-between text-[8px] font-black uppercase tracking-wider text-gray-500 px-1">

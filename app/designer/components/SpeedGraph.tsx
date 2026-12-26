@@ -27,36 +27,36 @@ function dimsFor(layer: DesignerLayer, canvasW: number, canvasH: number): Dim[] 
   const out: Dim[] = [];
   const armed = (p: KeyProp) => isArmed(layer, p);
   if (armed('position')) {
-    out.push({ id: 'posX', label: 'X', prop: 'position', comp: 0, min: 0, max: canvasW, unit: 'px', color: '#ffffff' });
-    out.push({ id: 'posY', label: 'Y', prop: 'position', comp: 1, min: 0, max: canvasH, unit: 'px', color: '#ffffff' });
+    out.push({ id: 'posX', label: 'X', prop: 'position', comp: 0, min: 0, max: canvasW, unit: 'px', color: '#3b9fe0' });
+    out.push({ id: 'posY', label: 'Y', prop: 'position', comp: 1, min: 0, max: canvasH, unit: 'px', color: '#3b9fe0' });
   }
   if (armed('size') && !isAutoTextLayer(layer)) {
-    out.push({ id: 'sizeW', label: 'W', prop: 'size', comp: 0, min: 0, max: canvasW, unit: 'px', color: '#ffffff' });
-    out.push({ id: 'sizeH', label: 'H', prop: 'size', comp: 1, min: 0, max: canvasH, unit: 'px', color: '#ffffff' });
+    out.push({ id: 'sizeW', label: 'W', prop: 'size', comp: 0, min: 0, max: canvasW, unit: 'px', color: '#3b9fe0' });
+    out.push({ id: 'sizeH', label: 'H', prop: 'size', comp: 1, min: 0, max: canvasH, unit: 'px', color: '#3b9fe0' });
   }
   if (armed('opacity')) {
-    out.push({ id: 'opacity', label: 'Opacity', prop: 'opacity', comp: null, min: 0, max: 100, unit: '%', color: '#ffffff' });
+    out.push({ id: 'opacity', label: 'Opacity', prop: 'opacity', comp: null, min: 0, max: 100, unit: '%', color: '#3b9fe0' });
   }
   if (armed('rotation')) {
-    out.push({ id: 'rotation', label: 'Rotation', prop: 'rotation', comp: null, min: -360, max: 360, unit: '°', color: '#ffffff' });
+    out.push({ id: 'rotation', label: 'Rotation', prop: 'rotation', comp: null, min: -360, max: 360, unit: '°', color: '#3b9fe0' });
   }
   if (armed('fontSize')) {
-    out.push({ id: 'fontSize', label: 'Font Size', prop: 'fontSize', comp: null, min: 0, max: 200, unit: 'px', color: '#ffffff' });
+    out.push({ id: 'fontSize', label: 'Font Size', prop: 'fontSize', comp: null, min: 0, max: 200, unit: 'px', color: '#3b9fe0' });
   }
   if (armed('fontWeight')) {
-    out.push({ id: 'fontWeight', label: 'Weight', prop: 'fontWeight', comp: null, min: 100, max: 900, unit: '', color: '#ffffff' });
+    out.push({ id: 'fontWeight', label: 'Weight', prop: 'fontWeight', comp: null, min: 100, max: 900, unit: '', color: '#3b9fe0' });
   }
   if (armed('strokeWidth')) {
-    out.push({ id: 'strokeWidth', label: 'Stroke', prop: 'strokeWidth', comp: null, min: 0, max: 40, unit: 'px', color: '#ffffff' });
+    out.push({ id: 'strokeWidth', label: 'Stroke', prop: 'strokeWidth', comp: null, min: 0, max: 40, unit: 'px', color: '#3b9fe0' });
   }
   if (armed('borderWidth')) {
-    out.push({ id: 'borderWidth', label: 'Border', prop: 'borderWidth', comp: null, min: 0, max: 40, unit: 'px', color: '#ffffff' });
+    out.push({ id: 'borderWidth', label: 'Border', prop: 'borderWidth', comp: null, min: 0, max: 40, unit: 'px', color: '#3b9fe0' });
   }
   if (armed('radius')) {
-    out.push({ id: 'radius', label: 'Radius', prop: 'radius', comp: null, min: 0, max: 300, unit: 'px', color: '#ffffff' });
+    out.push({ id: 'radius', label: 'Radius', prop: 'radius', comp: null, min: 0, max: 300, unit: 'px', color: '#3b9fe0' });
   }
   if (armed('speed')) {
-    out.push({ id: 'speed', label: 'Speed', prop: 'speed', comp: null, min: 0, max: 120, unit: 's', color: '#ffffff' });
+    out.push({ id: 'speed', label: 'Speed', prop: 'speed', comp: null, min: 0, max: 120, unit: 's', color: '#3b9fe0' });
   }
   return out;
 }
@@ -190,7 +190,7 @@ export default function SpeedGraph({
 
   if (!dim) {
     return (
-      <div className="text-[11px] text-gray-500 bg-white/5 rounded-none p-2.5">
+      <div className="text-[10px] text-gray-500 bg-black/40 border border-white/10 rounded-md p-2.5 leading-relaxed">
         Nyalakan stopwatch properti di timeline dulu untuk mengedit grafik.
       </div>
     );
@@ -235,32 +235,38 @@ export default function SpeedGraph({
     window.addEventListener('mouseup', onUp);
   };
 
+  const chipOn = 'bg-[#3b9fe0]/20 text-[#8ecbf5] border-[#3b9fe0]/40';
+  const chipOff = 'bg-black/40 text-gray-400 border-white/10 hover:text-white hover:border-white/25';
+
   return (
     <div className="space-y-1.5">
       <div className="flex items-center gap-1 flex-wrap">
         <button
- onClick={() => setView('value')}
- className={`text-[10px] font-black px-2 py-1 rounded-none ${view === 'value' ? 'btn-primary ' : 'btn-secondary '}`}
- >
+          type="button"
+          onClick={() => setView('value')}
+          className={`text-[10px] font-black px-2 py-1 rounded-md border transition-colors ${view === 'value' ? chipOn : chipOff}`}
+        >
           Value
         </button>
         <button
- onClick={() => setView('speed')}
- className={`text-[10px] font-black px-2 py-1 rounded-none ${view === 'speed' ? 'btn-primary ' : 'btn-secondary '}`}
- >
+          type="button"
+          onClick={() => setView('speed')}
+          className={`text-[10px] font-black px-2 py-1 rounded-md border transition-colors ${view === 'speed' ? chipOn : chipOff}`}
+        >
           Speed
         </button>
         <span className="w-px h-4 bg-white/10 mx-0.5" />
         {dims.map((d) => (
           <button
- key={d.id}
- onClick={() => setDimId(d.id)}
- className={`text-[10px] font-black px-2 py-1 rounded-none ${d.id === dim.id ? 'bg-white/15 ' : 'btn-secondary '}`}
- >
+            key={d.id}
+            type="button"
+            onClick={() => setDimId(d.id)}
+            className={`text-[10px] font-black px-2 py-1 rounded-md border transition-colors ${d.id === dim.id ? chipOn : chipOff}`}
+          >
             {d.label}
           </button>
         ))}
-        <span className="ml-auto text-[10px] font-mono text-gray-500">
+        <span className="ml-auto text-[9px] font-mono tabular-nums text-gray-500">
           {view === 'speed' ? `maks ${max.toFixed(1)} ${unit}` : `${dim.min}…${dim.max} ${unit}`}
         </span>
       </div>
@@ -268,13 +274,14 @@ export default function SpeedGraph({
         ref={svgRef}
         viewBox="0 0 100 64"
         preserveAspectRatio="none"
-        className="w-full h-24 bg-black/40 rounded-none border border-white/5 select-none"
+        className="w-full h-24 bg-black/40 rounded-md border border-white/10 select-none"
       >
-        <line x1="0" x2="100" y1="58" y2="58" stroke="rgba(255,255,255,0.12)" strokeWidth="0.5" />
-        <line x1="0" x2="100" y1="32" y2="32" stroke="rgba(255,255,255,0.06)" strokeWidth="0.5" />
+        <line className="sg-gridline" x1="0" x2="100" y1="58" y2="58" stroke="rgba(255,255,255,0.14)" strokeWidth="0.5" />
+        <line className="sg-gridline" x1="0" x2="100" y1="32" y2="32" stroke="rgba(255,255,255,0.07)" strokeWidth="0.5" />
         {keys.map((k) => (
           <line
             key={`g${k.id}`}
+            className="sg-keyline"
             x1={(k.t / windowSecs) * 100}
             x2={(k.t / windowSecs) * 100}
             y1="0"
@@ -292,7 +299,7 @@ export default function SpeedGraph({
               <path
                 d={`M ${kx},${ky - 2.4} L ${kx + 1.6},${ky} L ${kx},${ky + 2.4} L ${kx - 1.6},${ky} Z`}
                 fill={dim.color}
-                stroke="rgba(0,0,0,0.6)"
+                stroke="rgba(0,0,0,0.55)"
                 strokeWidth="0.4"
               />
               <rect x={kx - 4} y={ky - 5} width={8} height={10} fill="transparent" />
@@ -300,18 +307,19 @@ export default function SpeedGraph({
           );
         })}
         <line
+          className="sg-playhead"
           x1={(scrub / windowSecs) * 100}
           x2={(scrub / windowSecs) * 100}
           y1="0"
           y2="64"
-          stroke="#ffffff"
+          stroke="#8ecbf5"
           strokeWidth="1"
         />
       </svg>
-      <div className="text-[10px] text-gray-500">
+      <div className="text-[9px] text-gray-500 leading-relaxed">
         {view === 'value'
-          ? `Value - ${dim.label}. Drag titik: geser = waktu, vertikal = nilai.`
-          : `Speed - ${dim.label}. Curam = cepat, landai = lambat (ikuti ease tiap keyframe).`}
+          ? `Value — ${dim.label}. Drag titik: geser = waktu, vertikal = nilai.`
+          : `Speed — ${dim.label}. Curam = cepat, landai = lambat (ikuti ease tiap keyframe).`}
       </div>
     </div>
   );
