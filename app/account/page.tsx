@@ -13,6 +13,7 @@ import Sidebar from "../components/Sidebar";
 import ThemeToggle from "../components/ThemeToggle";
 import ConfirmModal from "../components/ConfirmModal";
 import RoleBadge from "../components/auth/RoleBadge";
+import KelunocamSettingsCard from "../components/KelunocamSettingsCard";
 
 const TIMEZONES = [
     "Asia/Jakarta", "Asia/Makassar", "Asia/Jayapura",
@@ -342,6 +343,8 @@ export default function AccountPage() {
                         </div>
                     </div>
                 )}
+                            <KelunocamSettingsCard userId={user?.id} />
+
                             <div className="bg-[#161616] border border-white/10 rounded-2xl overflow-hidden">
                                 <div className="px-5 py-4 border-b border-white/5 flex items-center justify-between bg-blue-600/10">
                                     <h3 className="text-white font-black uppercase text-[11px] tracking-widest">Akun</h3>
