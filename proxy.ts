@@ -163,8 +163,16 @@ export async function proxy(request: NextRequest) {
     const fallback = getFallbackRoute(role)
     const safeNext = next && next.startsWith('/') && !next.startsWith('//') ? next : fallback
     const url = request.nextUrl.clone()
-    url.pathname = safeNext
-    url.search = ''
+    // `next` bisa membawa query string (mis. /kelunocam/login?state=...).
+    // Pisahkan path dan search supaya tidak ter-encode menjadi bagian pathname.
+    try {
+      const target = new URL(safeNext, request.nextUrl.origin)
+      url.pathname = target.pathname
+      url.search = target.search
+    } catch {
+      url.pathname = fallback
+      url.search = ''
+    }
     return NextResponse.redirect(url)
   }
 
@@ -190,6 +198,7 @@ export const config = {
     '/widgets/:path*',
     '/songs/:path*',
     '/designer/:path*',
+    '/kelunocam/:path*',
     '/login',
     '/register',
     '/forgot-password',

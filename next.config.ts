@@ -35,6 +35,10 @@ const nextConfig: NextConfig = {
     const backend = (process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:3000").replace(/\/$/, "");
     return [
       {
+        source: "/api/kelunocam/:path*",
+        destination: `${backend}/api/kelunocam/:path*`,
+      },
+      {
         source: "/api/valo/:path*",
         destination: `${backend}/api/valo/:path*`,
       },
