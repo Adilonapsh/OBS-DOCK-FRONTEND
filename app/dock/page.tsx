@@ -1035,6 +1035,9 @@ export default function Home() {
     const sbConfigDirtyRef = useRef(false);
     const sbReconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const sbAutoSigRef = useRef("");
+    // Buffer event Streamer.bot saat socket backend sedang putus sebentar,
+    // lalu dikirim ulang begitu pollSocket tersambung (biar chat tidak hilang).
+    const sbBridgeQueueRef = useRef<Array<{ evt: "sb-chat" | "sb-event" | "sb-viewers"; payload: Record<string, unknown> }>>([]);
 
     const obsSocketRef = useRef<WebSocket | null>(null);
     const obsManualDisconnectRef = useRef(false);
@@ -1105,7 +1108,9 @@ export default function Home() {
     // Simpan beberapa pesan terakhir (bukan 1 slot) dengan window lebih panjang
     // dari jeda auto-reconnect, agar chat replay tidak muncul lagi.
     const recentChatRef = useRef<Map<string, number>>(new Map());
-    const CHAT_DEDUP_MS = 30000;
+    // 4 dtk cukup untuk menahan echo/event ganda; 30 dtk sebelumnya ikut
+    // membuang chat asli yang teksnya sama (mis. "wkwk" / emoji) dari user yang sama.
+    const CHAT_DEDUP_MS = 4000;
     const CHAT_DEDUP_MAX = 200;
     const getSocketUrl = () => {
         const fromEnv = process.env.NEXT_PUBLIC_BACKEND_URL?.trim();
@@ -1519,6 +1524,12 @@ export default function Home() {
             setServerConnected(true);
             const room = getRoom();
             s.emit('join-room', room);
+            // Flush event Streamer.bot yang sempat diantre saat backend/socket putus.
+            try {
+                const queued = sbBridgeQueueRef.current;
+                sbBridgeQueueRef.current = [];
+                for (const item of queued) s.emit(item.evt, item.payload);
+            } catch { }
             // Kalau OBS sudah terkoneksi, daftarkan ulang sebagai host relay
             // setelah Socket.IO reconnect / server restart.
             if (obsSocketRef.current?.readyState === WebSocket.OPEN) {
@@ -2246,6 +2257,12 @@ export default function Home() {
         } catch { }
         try {
             if (tkSocketRef.current?.connected) { tkSocketRef.current.emit(evt, payload); return true; }
+        } catch { }
+        // Tidak ada socket siap (mis. backend restart sesaat): antre agar tidak hilang.
+        try {
+            const q = sbBridgeQueueRef.current;
+            q.push({ evt, payload });
+            if (q.length > 100) q.splice(0, q.length - 100);
         } catch { }
         return false;
     };
@@ -4272,7 +4289,7 @@ export default function Home() {
             // Tunggu Hello sebentar; jika versi lama tidak mengirim Hello, fallback init.
             sbInitFallback = setTimeout(() => {
                 if (socket.readyState === WebSocket.OPEN) sendSbInit();
-            }, 1200);
+            }, 1500);
         };
 
         socket.onmessage = (event) => {
@@ -4285,6 +4302,12 @@ export default function Home() {
                 if (payload.request === "Hello" || (payload.authentication?.salt && payload.authentication?.challenge)) {
                     const auth = payload.authentication;
                     if (auth?.salt && auth?.challenge) {
+                        // Beri waktu Authenticate selesai sebelum fallback Subscribe;
+                        // jika tidak, Subscribe bisa dikirim sebelum auth (flaky).
+                        if (sbInitFallback) clearTimeout(sbInitFallback);
+                        sbInitFallback = setTimeout(() => {
+                            if (!sbInitSent && socket.readyState === WebSocket.OPEN) sendSbInit();
+                        }, 3000);
                         void (async () => {
                             try {
                                 const secret = await sha256Base64(`${sbConfig.password ?? ""}${auth.salt}`);
@@ -4390,7 +4413,7 @@ export default function Home() {
                 if (payload.event) {
                     const platform = payload.event.source?.toLowerCase?.() ?? "";
                     const type = payload.event.type;
-                    const data = payload.data ?? {};
+                    const data = payload.data ?? payload.event.data ?? {};
 
                     const pushYoutubeViewers = (v: number) => {
                         const n = Math.max(0, Number(v) || 0);
@@ -4549,15 +4572,18 @@ export default function Home() {
                     if (["ChatMessage", "Message"].includes(type)) {
                         // Twitch ChatMessage: { user: {login,name,role,badges,color,subscribed,...}, text: "..." }
                         // YouTube Message:   { message: "string", user: {name,login,profileImageUrl,isOwner,isModerator,isSponsor,isVerified} }
-                        const rawMsg: any = (data as any).message;
+                        const rawMsg: any = (data as any).message ?? (data as any).text ?? (data as any).comment;
                         const message = typeof rawMsg === "string" ? rawMsg
-                            : (rawMsg?.text || (data as any).text || (data as any).comment || "");
-                        const sbUser: any = (data as any).user || {};
+                            : (rawMsg?.text || rawMsg?.message || (data as any).text || (data as any).comment || "");
+                        const sbUser: any = (data as any).user || (rawMsg && typeof rawMsg === "object" ? rawMsg.user : null) || {};
                         const user = rawMsg?.username || sbUser?.name || sbUser?.login || (data as any).userName || "User";
                         const userId = sbUser?.id || sbUser?.login || user;
                         const avatar = sbUser?.profileImageUrl || sbUser?.avatar || null;
                         const pf = (platform === "youtube" || platform === "kick" ? platform : "twitch") as ChatMessage["platform"];
-                        if (!message) return;
+                        if (!message) {
+                            console.warn("[SB] Chat event tanpa teks (format tidak dikenal):", { platform, type, data });
+                            return;
+                        }
                         // Role/mod/sub + warna akun dari payload Streamer.bot
                         let badges: ChatBadge[] | undefined;
                         let color: string | undefined;
