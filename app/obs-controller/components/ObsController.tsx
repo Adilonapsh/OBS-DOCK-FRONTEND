@@ -170,7 +170,7 @@ function readRoomKey(): string {
 }
 
 function shortKey(key: string): string {
-    if (!key) return "—";
+    if (!key) return "-";
     if (key.length <= 14) return key;
     return `${key.slice(0, 6)}…${key.slice(-4)}`;
 }
@@ -1426,7 +1426,7 @@ export default function ObsController() {
                                 Program
                             </span>
                             <span className="truncate text-[9px] font-bold uppercase tracking-widest text-gray-500">
-                                {state.programScene || "—"}
+                                {state.programScene || "-"}
                             </span>
                         </div>
                         <div className="flex items-center gap-2">
@@ -1450,8 +1450,8 @@ export default function ObsController() {
                             >
                                 {previewOn ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
                                 <span className="text-[9px] font-black uppercase tracking-widest">{previewOn ? "On" : "Off"}</span>
-                                <span className={`relative h-4 w-7 rounded-full transition-colors ${previewOn ? "bg-cyan-500" : "bg-white/15"}`}>
-                                    <span className={`absolute top-0.5 h-3 w-3 rounded-full bg-white transition-transform ${previewOn ? "translate-x-3.5" : "translate-x-0.5"}`} />
+                                <span className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full border transition-colors ${previewOn ? "border-cyan-400 bg-cyan-500" : "border-white/10 bg-white/20"}`}>
+                                    <span className={`pointer-events-none absolute left-0.5 top-0.5 h-3 w-3 rounded-full bg-white shadow-sm transition-transform ${previewOn ? "translate-x-3" : "translate-x-0"}`} />
                                 </span>
                             </button>
                         </div>
@@ -1526,7 +1526,7 @@ export default function ObsController() {
                             <p className="text-[9px] font-black uppercase tracking-widest text-gray-400">Studio Mode</p>
                             <p className="text-[10px] font-bold text-gray-500">
                                 {state.studioMode
-                                    ? `Preview: ${state.previewScene || "—"} · Program: ${state.programScene || "—"}`
+                                    ? `Preview: ${state.previewScene || "-"} · Program: ${state.programScene || "-"}`
                                     : "Nonaktif · klik scene untuk langsung ke program"}
                             </p>
                         </div>
@@ -1622,7 +1622,7 @@ export default function ObsController() {
                                     {normalizedSourceQuery ? `${filteredSources.length}/${state.sources.length}` : state.sources.length}
                                 </span>
                                 <span className="min-w-0 truncate rounded-full bg-white/5 px-1.5 py-0.5 text-[8px] font-black text-gray-500">
-                                    {activeScene || "—"}
+                                    {activeScene || "-"}
                                 </span>
                             </div>
                             <div className="flex shrink-0 items-center gap-1.5">

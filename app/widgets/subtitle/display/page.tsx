@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
+import { io, type Socket } from 'socket.io-client';
 import { getStringParam, getIntParam, getBoolParam } from '../../_shared/utils/url';
+import { getSocketUrl } from '../../_shared/utils/socket';
 import { getPositionStyle } from '../../_shared/constants/positions';
 import { loadGoogleFont } from '../../_shared/utils/font';
 import { subtitleThemeComponents } from '../themes/registry';
@@ -88,6 +90,28 @@ function SubtitleInner() {
   const brutalistUppercase = getBoolParam(params, 'brutalistUppercase', true);
   const autostart = getBoolParam(params, 'autostart', SUBTITLE_DEFAULTS.autostart);
   const pos = getStringParam(params, 'pos', SUBTITLE_DEFAULTS.pos);
+
+  // Room untuk trigger Automation (halaman /automation): cukup kirim transkrip
+  // final. Tanpa key (mis. preview) tidak ada koneksi socket.
+  const subtitleRoomKey = getStringParam(params, 'key', '') || getStringParam(params, 'privateKey', '');
+  const subtitleSocketRef = useRef<Socket | null>(null);
+
+  useEffect(() => {
+    if (!subtitleRoomKey) return;
+    const socket = io(getSocketUrl(), {
+      transports: ['websocket', 'polling'],
+      reconnection: true,
+      reconnectionDelayMax: 5000,
+    });
+    subtitleSocketRef.current = socket;
+    const join = () => socket.emit('join-room', subtitleRoomKey);
+    socket.on('connect', join);
+    return () => {
+      socket.off('connect', join);
+      socket.disconnect();
+      if (subtitleSocketRef.current === socket) subtitleSocketRef.current = null;
+    };
+  }, [subtitleRoomKey]);
 
   const preset = SUBTITLE_THEME_PRESETS[bubble] || SUBTITLE_THEME_PRESETS.standard;
   const textColor = textColorParam || preset.text;
@@ -273,6 +297,15 @@ function SubtitleInner() {
         if (chunk) {
           setFinalChunk(chunk);
           setFinalChunkId((v) => v + 1);
+          // Kirim hanya hasil final (bukan interim) ke engine Automation.
+          // Hanya transkrip baru, bukan buffer akumulasi, supaya setiap ucapan
+          // dievaluasi sekali dan tidak memicu ulang perintah lama.
+          if (subtitleRoomKey) {
+            subtitleSocketRef.current?.emit('subtitle-transcript', {
+              privateKey: subtitleRoomKey,
+              text: chunk,
+            });
+          }
         }
       }
 
@@ -317,7 +350,7 @@ function SubtitleInner() {
 
     recognitionRef.current = recog;
     return recog;
-  }, [lang, markTalking, resetClearTimer, startMicMonitor, stopMicMonitor, displayType]);
+  }, [lang, markTalking, resetClearTimer, startMicMonitor, stopMicMonitor, displayType, subtitleRoomKey]);
 
   const startListening = useCallback(() => {
     setError('');

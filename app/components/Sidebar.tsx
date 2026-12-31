@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import type { User } from "@supabase/supabase-js";
-import { LayoutDashboard, Monitor, UserCog, LogOut, X, Wifi, Video, Grid2x2, Plug, Wallet2, Shield, ScrollText, Music, LifeBuoy, Smartphone } from "lucide-react";
+import { LayoutDashboard, Monitor, UserCog, LogOut, X, Wifi, Video, Grid2x2, Plug, Wallet2, Shield, ScrollText, Music, LifeBuoy, Smartphone, Zap } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import { logoutToLogin } from "@/utils/logout";
 import { PERMISSIONS, type Permission } from "@/lib/auth";
@@ -152,6 +152,18 @@ const NAV: Record<string, NavItem[]> = {
     { href: "/account", label: "Account", icon: UserCog },
     { href: "/connection", label: "Connection", icon: Wifi },
   ],
+  automation: [
+    { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+    { href: "/dock", label: "Dock", icon: Monitor },
+    { href: "/monitor", label: "Monitor", icon: Video },
+    { href: "/widgets", label: "Widgets", icon: Grid2x2 },
+    { href: "/songs", label: "Songs", icon: Music },
+    { href: "/donations", label: "Donasi", icon: Wallet2 },
+    { href: "/integrations", label: "Streamer.bot", icon: Plug },
+    { href: "/account", label: "Account", icon: UserCog },
+    { href: "/connection", label: "Connection", icon: Wifi },
+    { href: "/automation", label: "Automation", icon: Zap, active: true },
+  ],
 };
 
 // Permission minimum untuk tiap menu. Menu tanpa entri = selalu tampil.
@@ -161,6 +173,7 @@ const NAV_PERMISSIONS: Record<string, Permission> = {
   "/monitor": PERMISSIONS.WORKSPACE_VIEW,
   "/widgets": PERMISSIONS.WIDGET_READ,
   "/songs": PERMISSIONS.DOCK_CONTROL,
+  "/automation": PERMISSIONS.DOCK_CONTROL,
   "/donations": PERMISSIONS.DONATION_READ,
   "/integrations": PERMISSIONS.INTEGRATION_MANAGE,
   "/account": PERMISSIONS.ACCOUNT_MANAGE,
@@ -174,7 +187,7 @@ export default function Sidebar({
   onClose,
   user,
 }: {
-  active?: "dashboard" | "dock" | "account" | "config" | "connection" | "monitor" | "overlay" | "widgets" | "songs" | "integrations" | "designer" | "donations" | "admin" | "admin-audit" | "admin-support" | "admin-kelunocam" | "support";
+  active?: "dashboard" | "dock" | "account" | "config" | "connection" | "monitor" | "overlay" | "widgets" | "songs" | "integrations" | "designer" | "donations" | "automation" | "admin" | "admin-audit" | "admin-support" | "admin-kelunocam" | "support";
   open: boolean;
   onClose: () => void;
   user?: Pick<User, "id" | "email" | "user_metadata"> | null;
@@ -185,7 +198,11 @@ export default function Sidebar({
     | undefined;
   const { can, isAdmin, role, loading } = usePermissions();
   const isAdminSection = active === "admin" || active === "admin-audit" || active === "admin-support" || active === "admin-kelunocam";
-  const items = (NAV[active] || NAV.dashboard)
+  const baseNav: NavItem[] = NAV[active] || NAV.dashboard;
+  const automationItem: NavItem = { href: "/automation", label: "Automation", icon: Zap };
+  const items = (baseNav.some((i) => i.href === "/automation")
+    ? baseNav
+    : [...baseNav, automationItem])
     .map((item) => ({ ...item, active: isAdminSection || active === "support" ? false : item.active }))
     .filter((item) => {
       const required = NAV_PERMISSIONS[item.href];
@@ -195,14 +212,14 @@ export default function Sidebar({
   const [openTickets, setOpenTickets] = useState(0);
 
   // Grouping: Tools (Dock/Monitor/Widgets/Songs), Setup (Connection), Integrasi (Streamer.bot)
-  const toolsHrefs = new Set(["/dock", "/monitor", "/widgets", "/songs"]);
+  const toolsHrefs = new Set(["/dock", "/monitor", "/widgets", "/songs", "/automation"]);
   const setupHrefs = new Set(["/connection"]);
   const integrationHrefs = new Set(["/integrations"]);
   const mainItems = items.filter((i) => !toolsHrefs.has(i.href) && !setupHrefs.has(i.href) && !integrationHrefs.has(i.href) && i.href !== "/account");
   const toolsItems = items
     .filter((i) => toolsHrefs.has(i.href))
     .sort((a, b) => {
-      const order = ["/dock", "/monitor", "/widgets", "/songs"];
+      const order = ["/dock", "/monitor", "/widgets", "/songs", "/automation"];
       return order.indexOf(a.href) - order.indexOf(b.href);
     });
   const setupItems = items

@@ -448,8 +448,9 @@ html.light .bg-\[\#161616\] {
 }
 
 html.light .bg-black,
-html.light .bg-black\/30,
 html.light .bg-black\/20,
+html.light .bg-black\/25,
+html.light .bg-black\/30,
 html.light .bg-black\/40,
 html.light .bg-black\/50,
 html.light .bg-black\/60 {
@@ -714,6 +715,57 @@ html.light .hover\:border-white\/15:hover {
 /* colored text keep contrast - darken */
 html.light .text-cyan-400 {
   color: #0891b2 !important;
+}
+
+html.light .text-cyan-300,
+html.light .text-cyan-200 {
+  color: #0e7490 !important;
+}
+
+html.light .text-sky-400,
+html.light .text-sky-300 {
+  color: #0369a1 !important;
+}
+
+/* teks kecerahan tinggi (100-300) yang dipakai banner / badge di dark mode
+   jadi terlalu pucat di latar putih - turunkan kecerahannya. */
+html.light .text-amber-100,
+html.light .text-amber-200,
+html.light .text-amber-300 {
+  color: #92400e !important;
+}
+
+html.light .text-amber-400\/80 {
+  color: #b45309 !important;
+}
+
+html.light .text-orange-200,
+html.light .text-orange-300 {
+  color: #9a3412 !important;
+}
+
+html.light .text-emerald-100,
+html.light .text-emerald-200 {
+  color: #065f46 !important;
+}
+
+html.light .text-red-100,
+html.light .text-red-200 {
+  color: #b91c1c !important;
+}
+
+html.light .text-purple-200,
+html.light .text-purple-300 {
+  color: #6b21a8 !important;
+}
+
+html.light .text-rose-200,
+html.light .text-rose-300 {
+  color: #be123c !important;
+}
+
+html.light .text-slate-200 {
+  color: #334155 !important;
 }
 
 html.light .text-blue-400 {

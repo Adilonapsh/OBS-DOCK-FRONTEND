@@ -32,6 +32,7 @@ import ConfirmModal from "../components/ConfirmModal";
 import { useTheme } from "../components/ThemeProvider";
 import { getTopicById, TRIVIA_GAME_ID, type GameStatus } from "../widgets/games/shared";
 import { SPEAK_SETTINGS_STORAGE_KEY } from "../widgets/speak/config";
+import { describeAction, type AutomationAction, type AutomationStep } from "../lib/automation";
 
 const GAME_PHASE_LABEL: Record<string, string> = {
     topics: "Pilih topik",
@@ -58,6 +59,22 @@ function readStoredDockKey(includeUrl = false): string {
         if (includeUrl) return new URLSearchParams(window.location.search).get("key") || "";
     } catch { }
     return "";
+}
+
+// Supabase mengirim `auto_connect` (snake_case), state React memakai `autoConnect`.
+// Sebelumnya beberapa jalur (?key=, bypass, verifikasi manual) memakai snake_case
+// langsung ke state sehingga auto-connect tidak pernah aktif setelah config dari DB tiba.
+function readAutoConnect(raw: any, fallback = false): boolean {
+    const v = raw?.autoConnect ?? raw?.auto_connect;
+    return typeof v === "boolean" ? v : fallback;
+}
+
+async function sha256Base64(input: string): Promise<string> {
+    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(input));
+    const bytes = new Uint8Array(buf);
+    let bin = "";
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin);
 }
 
 function readSpeakVoiceId(): string {
@@ -570,10 +587,10 @@ export default function Home() {
                                     setObsConfig((prev: any) => {
                                         if (obsConfigDirtyRef.current && isEncrypted(raw) && !dec) return prev;
                                         const finalPass = dec || (!isEncrypted(raw) ? raw : prev.password || "");
-                                        return { ...prev, address: all.obs_config.address, port: all.obs_config.port, password: finalPass, auto_connect: all.obs_config.auto_connect };
+                                        return { ...prev, address: all.obs_config.address, port: all.obs_config.port, password: finalPass, autoConnect: readAutoConnect(all.obs_config, prev.autoConnect) };
                                     });
                                 }
-                                if (all.tiktok_config) setTiktokConfig((prev: any) => ({ ...prev, ...all.tiktok_config }));
+                                if (all.tiktok_config) setTiktokConfig((prev: any) => ({ ...prev, username: all.tiktok_config.username || "", autoConnect: readAutoConnect(all.tiktok_config, prev.autoConnect) }));
                                 if (all.streamerbot_config) {
                                     const rawSb = all.streamerbot_config.password || "";
                                     let decSb = "";
@@ -581,7 +598,7 @@ export default function Home() {
                                     setSbConfig((prev: any) => {
                                         if (sbConfigDirtyRef.current && isEncrypted(rawSb) && !decSb) return prev;
                                         const finalPass = decSb || (!isEncrypted(rawSb) ? rawSb : prev.password || "");
-                                        return { ...prev, address: all.streamerbot_config.address, port: all.streamerbot_config.port, endpoint: all.streamerbot_config.endpoint, password: finalPass, auto_connect: all.streamerbot_config.auto_connect };
+                                        return { ...prev, address: all.streamerbot_config.address, port: all.streamerbot_config.port, endpoint: all.streamerbot_config.endpoint, password: finalPass, autoConnect: readAutoConnect(all.streamerbot_config, prev.autoConnect) };
                                     });
                                 }
                                 if (all.dashboard_layout) setSectionVisible((prev: any) => ({ ...prev, ...all.dashboard_layout }));
@@ -617,10 +634,10 @@ export default function Home() {
                                     setObsConfig((prev: any) => {
                                         if (obsConfigDirtyRef.current && isEncrypted(raw) && !dec) return prev;
                                         const finalPass = dec || (!isEncrypted(raw) ? raw : prev.password || "");
-                                        return { ...prev, address: all.obs_config.address, port: all.obs_config.port, password: finalPass, auto_connect: all.obs_config.auto_connect };
+                                        return { ...prev, address: all.obs_config.address, port: all.obs_config.port, password: finalPass, autoConnect: readAutoConnect(all.obs_config, prev.autoConnect) };
                                     });
                                 }
-                                if (all.tiktok_config) setTiktokConfig((prev: any) => ({ ...prev, ...all.tiktok_config }));
+                                if (all.tiktok_config) setTiktokConfig((prev: any) => ({ ...prev, username: all.tiktok_config.username || "", autoConnect: readAutoConnect(all.tiktok_config, prev.autoConnect) }));
                                 if (all.streamerbot_config) {
                                     const rawSb = all.streamerbot_config.password || "";
                                     let decSb = "";
@@ -628,7 +645,7 @@ export default function Home() {
                                     setSbConfig((prev: any) => {
                                         if (sbConfigDirtyRef.current && isEncrypted(rawSb) && !decSb) return prev;
                                         const finalPass = decSb || (!isEncrypted(rawSb) ? rawSb : prev.password || "");
-                                        return { ...prev, address: all.streamerbot_config.address, port: all.streamerbot_config.port, endpoint: all.streamerbot_config.endpoint, password: finalPass, auto_connect: all.streamerbot_config.auto_connect };
+                                        return { ...prev, address: all.streamerbot_config.address, port: all.streamerbot_config.port, endpoint: all.streamerbot_config.endpoint, password: finalPass, autoConnect: readAutoConnect(all.streamerbot_config, prev.autoConnect) };
                                     });
                                 }
                                 if (all.dashboard_layout) setSectionVisible((prev: any) => ({ ...prev, ...all.dashboard_layout }));
@@ -786,19 +803,21 @@ export default function Home() {
                         const raw = (all.obs_config as any).password || "";
                         let dec = raw && isEncrypted(raw) ? await decrypt(raw, input).catch(() => "") : raw;
                         setObsConfig((prev: any) => {
-                            if (isEncrypted(raw) && !dec) return { ...prev, address: (all.obs_config as any).address, port: (all.obs_config as any).port, auto_connect: (all.obs_config as any).auto_connect };
+                            const autoConnect = readAutoConnect(all.obs_config, prev.autoConnect);
+                            if (isEncrypted(raw) && !dec) return { ...prev, address: (all.obs_config as any).address, port: (all.obs_config as any).port, autoConnect };
                             const finalPass = dec || (!isEncrypted(raw) ? raw : prev.password || "");
-                            return { ...prev, address: (all.obs_config as any).address, port: (all.obs_config as any).port, password: finalPass, auto_connect: (all.obs_config as any).auto_connect };
+                            return { ...prev, address: (all.obs_config as any).address, port: (all.obs_config as any).port, password: finalPass, autoConnect };
                         });
                     }
-                    if (all.tiktok_config) setTiktokConfig((prev: any) => ({ ...prev, ...all.tiktok_config }));
+                    if (all.tiktok_config) setTiktokConfig((prev: any) => ({ ...prev, username: all.tiktok_config.username || "", autoConnect: readAutoConnect(all.tiktok_config, prev.autoConnect) }));
                     if (all.streamerbot_config) {
                         const rawSb = (all.streamerbot_config as any).password || "";
                         let decSb = rawSb && isEncrypted(rawSb) ? await decrypt(rawSb, input).catch(() => "") : rawSb;
                         setSbConfig((prev: any) => {
-                            if (isEncrypted(rawSb) && !decSb) return { ...prev, address: (all.streamerbot_config as any).address, port: (all.streamerbot_config as any).port, endpoint: (all.streamerbot_config as any).endpoint, auto_connect: (all.streamerbot_config as any).auto_connect };
+                            const autoConnect = readAutoConnect(all.streamerbot_config, prev.autoConnect);
+                            if (isEncrypted(rawSb) && !decSb) return { ...prev, address: (all.streamerbot_config as any).address, port: (all.streamerbot_config as any).port, endpoint: (all.streamerbot_config as any).endpoint, autoConnect };
                             const finalPassSb = decSb || (!isEncrypted(rawSb) ? rawSb : prev.password || "");
-                            return { ...prev, address: (all.streamerbot_config as any).address, port: (all.streamerbot_config as any).port, endpoint: (all.streamerbot_config as any).endpoint, password: finalPassSb, auto_connect: (all.streamerbot_config as any).auto_connect };
+                            return { ...prev, address: (all.streamerbot_config as any).address, port: (all.streamerbot_config as any).port, endpoint: (all.streamerbot_config as any).endpoint, password: finalPassSb, autoConnect };
                         });
                     }
                     if (all.dashboard_layout) setSectionVisible((prev: any) => ({ ...prev, ...all.dashboard_layout }));
@@ -1015,7 +1034,7 @@ export default function Home() {
     const sbManualDisconnectRef = useRef(false);
     const sbConfigDirtyRef = useRef(false);
     const sbReconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const hasInitialSbConnectRef = useRef(false);
+    const sbAutoSigRef = useRef("");
 
     const obsSocketRef = useRef<WebSocket | null>(null);
     const obsManualDisconnectRef = useRef(false);
@@ -1027,13 +1046,29 @@ export default function Home() {
     // Kapan terakhir durasi live dikirim ke overlay. Kirim hanya saat status
     // live berubah + resync jarang, bukan tiap poll (hemat bandwidth).
     const lastStreamTimeEmitRef = useRef<{ at: number; active: boolean; seconds: number }>({ at: 0, active: false, seconds: 0 });
-    const hasInitialObsConnectRef = useRef(false);
+    const obsAutoSigRef = useRef("");
+    const tkAutoSigRef = useRef("");
     // Relay OBS untuk halaman /obs-controller: request dari controller lewat
     // backend diteruskan ke OBS WebSocket di dock ini.
     const obsRelayPendingRef = useRef<Map<string, { requesterId: string; requestId: string; timeout: ReturnType<typeof setTimeout> }>>(new Map());
+    // Automation host (halaman /automation): request OBS/SB + daftar sumber untuk dropdown.
+    const automationObsPendingRef = useRef<Map<string, { resolve: (r: { ok: boolean; data?: any; error?: string }) => void; timeout: ReturnType<typeof setTimeout> }>>(new Map());
+    const automationSbPendingRef = useRef<Map<string, { resolve: (r: { ok: boolean; error?: string }) => void; timeout: ReturnType<typeof setTimeout> }>>(new Map());
+    const automationScenesRef = useRef<string[]>([]);
+    const automationSourcesRef = useRef<Array<{ scene: string; name: string }>>([]);
+    const automationFiltersRef = useRef<Array<{ source: string; name: string }>>([]);
+    const automationAudioInputsRef = useRef<string[]>([]);
+    const automationCapsGenRef = useRef(0);
+    const automationSceneQueueRef = useRef<string[]>([]);
+    const automationItemsPendingRef = useRef(0);
+    const automationFiltersGenRef = useRef(-1);
+    const automationFilterQueueRef = useRef<string[]>([]);
+    const automationFiltersPendingRef = useRef(0);
+    const automationSbActionsRef = useRef<Array<{ id: string; name: string }>>([]);
+    const automationHeartbeatRef = useRef<ReturnType<typeof setInterval> | null>(null);
+    const automationQueueRef = useRef<Promise<void>>(Promise.resolve());
 
     const tkSocketRef = useRef<Socket | null>(null);
-    const hasInitialTkConnectRef = useRef(false);
     const tkManualDisconnectRef = useRef(false);
     const tkStreamEndedRef = useRef(false);
     const tkRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1112,6 +1147,348 @@ export default function Home() {
         });
     }, [valorantPartyCode, valorantShowPartyCode, privateKey]);
 
+    // ===== Automation host: eksekusi action dari halaman /automation =====
+    // Semua helper hanya memakai ref, jadi aman dipanggil dari listener socket
+    // yang didaftarkan sekali (effect di bawah).
+    const sendAutomationHostCaps = () => {
+        const s = pollSocketRef.current;
+        const room = getRelayRoom();
+        if (!s || !s.connected || !room) return;
+        s.emit('automation-host-caps', {
+            privateKey: room,
+            obsConnected: obsSocketRef.current?.readyState === WebSocket.OPEN,
+            sbConnected: sbSocketRef.current?.readyState === WebSocket.OPEN,
+            scenes: automationScenesRef.current,
+            sources: automationSourcesRef.current,
+            filters: automationFiltersRef.current,
+            audioInputs: automationAudioInputsRef.current,
+            sbActions: automationSbActionsRef.current,
+        });
+    };
+
+    // Ambil daftar filter untuk semua source yang sudah diketahui (maks 40 source).
+    const requestAutomationFilters = (gen: number, force = false) => {
+        if (gen !== automationCapsGenRef.current) return;
+        if (!force && automationFiltersGenRef.current === gen) return;
+        if (automationItemsPendingRef.current > 0) return;
+        automationFiltersGenRef.current = gen;
+        if (force) automationFiltersRef.current = [];
+        const seen = new Set<string>();
+        const uniqueSources: string[] = [];
+        for (const item of automationSourcesRef.current) {
+            if (!item.name || seen.has(item.name)) continue;
+            seen.add(item.name);
+            uniqueSources.push(item.name);
+        }
+        for (const name of automationAudioInputsRef.current) {
+            if (!name || seen.has(name)) continue;
+            seen.add(name);
+            uniqueSources.push(name);
+        }
+        const queue = uniqueSources.slice(0, 40);
+        automationFilterQueueRef.current = queue;
+        automationFiltersPendingRef.current = queue.length;
+        const w = obsSocketRef.current;
+        if (!w || w.readyState !== WebSocket.OPEN) {
+            sendAutomationHostCaps();
+            return;
+        }
+        for (let i = 0; i < queue.length; i += 1) {
+            try {
+                w.send(JSON.stringify({ op: 6, d: { requestType: "GetSourceFilterList", requestData: { sourceName: queue[i] }, requestId: `automation_filters_${gen}_${i}` } }));
+            } catch { }
+        }
+        if (queue.length === 0) sendAutomationHostCaps();
+    };
+
+    const refreshAutomationSources = () => {
+        try {
+            if (obsSocketRef.current?.readyState === WebSocket.OPEN) {
+                obsSocketRef.current.send(JSON.stringify({ op: 6, d: { requestType: "GetSceneList", requestId: "automation_scenes" } }));
+                obsSocketRef.current.send(JSON.stringify({ op: 6, d: { requestType: "GetInputList", requestId: "automation_inputs" } }));
+            }
+            if (sbSocketRef.current?.readyState === WebSocket.OPEN) {
+                sbSocketRef.current.send(JSON.stringify({ request: "GetActions", id: "automation-actions" }));
+            }
+        } catch { }
+        sendAutomationHostCaps();
+    };
+
+    const registerAutomationHost = (sock: Socket) => {
+        if (!sock.connected) return;
+        const room = getRelayRoom();
+        if (!room) return;
+        sock.emit('automation-host-register', {
+            privateKey: room,
+            obsConnected: obsSocketRef.current?.readyState === WebSocket.OPEN,
+            sbConnected: sbSocketRef.current?.readyState === WebSocket.OPEN,
+            scenes: automationScenesRef.current,
+            sources: automationSourcesRef.current,
+            filters: automationFiltersRef.current,
+            audioInputs: automationAudioInputsRef.current,
+            sbActions: automationSbActionsRef.current,
+        });
+        if (automationHeartbeatRef.current) clearInterval(automationHeartbeatRef.current);
+        automationHeartbeatRef.current = setInterval(() => {
+            const s = pollSocketRef.current;
+            const r = getRelayRoom();
+            if (!s || !s.connected || !r) return;
+            s.emit('automation-host-heartbeat', {
+                privateKey: r,
+                obsConnected: obsSocketRef.current?.readyState === WebSocket.OPEN,
+                sbConnected: sbSocketRef.current?.readyState === WebSocket.OPEN,
+            });
+        }, 10000);
+        refreshAutomationSources();
+    };
+
+    const automationObsRequest = (requestType: string, requestData?: Record<string, unknown>) =>
+        new Promise<{ ok: boolean; data?: any; error?: string }>((resolve) => {
+            const w = obsSocketRef.current;
+            if (!w || w.readyState !== WebSocket.OPEN) {
+                resolve({ ok: false, error: 'OBS tidak terhubung di Dock.' });
+                return;
+            }
+            const requestId = `auto_obs_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+            const timeout = setTimeout(() => {
+                automationObsPendingRef.current.delete(requestId);
+                resolve({ ok: false, error: 'OBS tidak merespons (timeout).' });
+            }, 8000);
+            automationObsPendingRef.current.set(requestId, { resolve, timeout });
+            try {
+                w.send(JSON.stringify({ op: 6, d: { requestType, requestData: requestData || {}, requestId } }));
+            } catch (e: any) {
+                clearTimeout(timeout);
+                automationObsPendingRef.current.delete(requestId);
+                resolve({ ok: false, error: e?.message || String(e) });
+            }
+        });
+
+    const automationSbDoAction = (actionId: string, actionName: string) =>
+        new Promise<{ ok: boolean; error?: string }>((resolve) => {
+            const w = sbSocketRef.current;
+            if (!w || w.readyState !== WebSocket.OPEN) {
+                resolve({ ok: false, error: 'Streamer.bot tidak terhubung di Dock.' });
+                return;
+            }
+            if (!actionId && !actionName) {
+                resolve({ ok: false, error: 'Action Streamer.bot belum dipilih.' });
+                return;
+            }
+            const id = `auto_sb_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+            const timeout = setTimeout(() => {
+                automationSbPendingRef.current.delete(id);
+                resolve({ ok: false, error: 'Streamer.bot tidak merespons (timeout).' });
+            }, 6000);
+            automationSbPendingRef.current.set(id, { resolve, timeout });
+            const action: Record<string, string> = actionId ? { id: actionId } : { name: actionName };
+            try {
+                w.send(JSON.stringify({ request: 'DoAction', id, action }));
+            } catch (e: any) {
+                clearTimeout(timeout);
+                automationSbPendingRef.current.delete(id);
+                resolve({ ok: false, error: e?.message || String(e) });
+            }
+        });
+
+    const automationHttpRequest = async (a: AutomationAction): Promise<{ ok: boolean; message: string }> => {
+        const url = String(a.url || '').trim();
+        if (!url) return { ok: false, message: 'URL belum diisi.' };
+        if (!/^https?:\/\//i.test(url)) return { ok: false, message: 'URL harus http:// atau https://' };
+        const method = String(a.method || 'GET').toUpperCase();
+        const headers: Record<string, string> = {};
+        for (const line of String(a.headers || '').split(/\r?\n/)) {
+            const trimmed = line.trim();
+            if (!trimmed) continue;
+            const idx = trimmed.indexOf(':');
+            if (idx <= 0) continue;
+            headers[trimmed.slice(0, idx).trim()] = trimmed.slice(idx + 1).trim();
+        }
+        const controller = new AbortController();
+        const timeoutMs = Math.max(500, Math.min(30000, Number(a.timeoutMs) || 10000));
+        const timer = setTimeout(() => controller.abort(), timeoutMs);
+        try {
+            const hasBody = !['GET', 'HEAD'].includes(method) && typeof a.body === 'string' && a.body.length > 0;
+            const res = await fetch(url, { method, headers, body: hasBody ? a.body : undefined, signal: controller.signal, mode: 'cors' });
+            return { ok: res.ok, message: res.ok ? `HTTP ${res.status}` : `HTTP ${res.status} ${res.statusText || ''}`.trim() };
+        } catch (e: any) {
+            const msg = e?.name === 'AbortError' ? `Timeout ${timeoutMs} ms` : String(e?.message || e || 'fetch gagal');
+            return { ok: false, message: `${msg} (cek URL / CORS dari browser Dock)` };
+        } finally {
+            clearTimeout(timer);
+        }
+    };
+
+    const runAutomationAction = async (a: AutomationAction): Promise<AutomationStep> => {
+        const started = Date.now();
+        const base: AutomationStep = {
+            nodeId: a.id,
+            type: a.type,
+            label: a.label || describeAction(a),
+            ok: true,
+        };
+        if (a.enabled === false) {
+            return { ...base, ok: true, skipped: true, message: 'Nonaktif', ms: 0 };
+        }
+        try {
+            if (a.type === 'multi') {
+                const children = await runAutomationList(a.children || []);
+                const firstFail = findFailedStep(children);
+                return {
+                    ...base,
+                    label: a.label || 'Multi Action',
+                    ok: !firstFail,
+                    message: firstFail ? (firstFail.message || `${firstFail.label} gagal`) : undefined,
+                    ms: Date.now() - started,
+                    children,
+                };
+            }
+            if (a.type === 'delay') {
+                const ms = Math.max(0, Math.min(600000, Math.round(Number(a.ms) || 0)));
+                await new Promise((r) => setTimeout(r, ms));
+                return { ...base, label: a.label || `Delay ${ms} ms`, ok: true, message: `${ms} ms`, ms: Date.now() - started };
+            }
+            if (a.type === 'obs') {
+                const preset = a.obsPreset || 'scene';
+                // --- Show / hide / toggle Source (scene item) ---
+                if (preset === 'showSource' || preset === 'hideSource' || preset === 'toggleSource') {
+                    const sceneName = String(a.sceneName || '').trim();
+                    const sourceName = String(a.sourceName || '').trim();
+                    if (!sceneName) return { ...base, ok: false, message: 'Scene OBS belum dipilih.', ms: Date.now() - started };
+                    if (!sourceName) return { ...base, ok: false, message: 'Source OBS belum dipilih.', ms: Date.now() - started };
+                    const idRes = await automationObsRequest('GetSceneItemId', { sceneName, sourceName });
+                    if (!idRes.ok) {
+                        return { ...base, ok: false, message: `Source "${sourceName}" tidak ditemukan di scene "${sceneName}".`, ms: Date.now() - started };
+                    }
+                    const sceneItemId = idRes.data?.sceneItemId;
+                    if (typeof sceneItemId !== 'number') {
+                        return { ...base, ok: false, message: 'Scene item ID source tidak ditemukan.', ms: Date.now() - started };
+                    }
+                    let enabled = preset === 'showSource';
+                    if (preset === 'toggleSource') {
+                        const enRes = await automationObsRequest('GetSceneItemEnabled', { sceneName, sceneItemId });
+                        if (!enRes.ok) return { ...base, ok: false, message: enRes.error || 'Gagal membaca status source.', ms: Date.now() - started };
+                        enabled = !enRes.data?.sceneItemEnabled;
+                    }
+                    const setRes = await automationObsRequest('SetSceneItemEnabled', { sceneName, sceneItemId, sceneItemEnabled: enabled });
+                    return {
+                        ...base,
+                        ok: setRes.ok,
+                        message: setRes.ok
+                            ? (enabled ? `Source "${sourceName}" ditampilkan` : `Source "${sourceName}" disembunyikan`)
+                            : (setRes.error || 'Gagal mengubah visibilitas source.'),
+                        ms: Date.now() - started,
+                    };
+                }
+                // --- Show / hide / toggle Filter ---
+                if (preset === 'showFilter' || preset === 'hideFilter' || preset === 'toggleFilter') {
+                    const sourceName = String(a.sourceName || '').trim();
+                    const filterName = String(a.filterName || '').trim();
+                    if (!sourceName) return { ...base, ok: false, message: 'Source OBS belum dipilih.', ms: Date.now() - started };
+                    if (!filterName) return { ...base, ok: false, message: 'Filter OBS belum dipilih.', ms: Date.now() - started };
+                    let enabled = preset === 'showFilter';
+                    if (preset === 'toggleFilter') {
+                        const stRes = await automationObsRequest('GetSourceFilter', { sourceName, filterName });
+                        if (!stRes.ok) {
+                            return { ...base, ok: false, message: `Filter "${filterName}" tidak ditemukan di source "${sourceName}".`, ms: Date.now() - started };
+                        }
+                        enabled = !stRes.data?.filterEnabled;
+                    }
+                    const setRes = await automationObsRequest('SetSourceFilterEnabled', { sourceName, filterName, filterEnabled: enabled });
+                    return {
+                        ...base,
+                        ok: setRes.ok,
+                        message: setRes.ok
+                            ? (enabled ? `Filter "${filterName}" diaktifkan` : `Filter "${filterName}" dinonaktifkan`)
+                            : (setRes.error || 'Gagal mengubah status filter.'),
+                        ms: Date.now() - started,
+                    };
+                }
+                let requestType = 'SetCurrentProgramScene';
+                let requestData: Record<string, unknown> = {};
+                if (preset === 'scene' || preset === 'previewScene') {
+                    const sceneName = String(a.sceneName || '').trim();
+                    if (!sceneName) return { ...base, ok: false, message: 'Scene OBS belum dipilih.', ms: Date.now() - started };
+                    requestType = preset === 'scene' ? 'SetCurrentProgramScene' : 'SetCurrentPreviewScene';
+                    requestData = { sceneName };
+                } else if (preset === 'toggleMute') {
+                    const inputName = String(a.inputName || '').trim();
+                    if (!inputName) return { ...base, ok: false, message: 'Nama input audio belum diisi.', ms: Date.now() - started };
+                    requestType = 'ToggleInputMute';
+                    requestData = { inputName };
+                } else if (preset === 'startStream') {
+                    requestType = 'StartStream';
+                } else if (preset === 'stopStream') {
+                    requestType = 'StopStream';
+                } else if (preset === 'startRecord') {
+                    requestType = 'StartRecord';
+                } else if (preset === 'stopRecord') {
+                    requestType = 'StopRecord';
+                }
+                const res = await automationObsRequest(requestType, requestData);
+                return { ...base, ok: res.ok, message: res.ok ? (res.error || 'OK') : (res.error || 'OBS request gagal'), ms: Date.now() - started };
+            }
+            if (a.type === 'streamerbot') {
+                const res = await automationSbDoAction(String(a.sbActionId || '').trim(), String(a.sbActionName || '').trim());
+                return { ...base, ok: res.ok, message: res.ok ? 'Action dijalankan' : (res.error || 'Streamer.bot gagal'), ms: Date.now() - started };
+            }
+            if (a.type === 'http') {
+                const res = await automationHttpRequest(a);
+                return { ...base, ok: res.ok, message: res.message, ms: Date.now() - started };
+            }
+            return { ...base, ok: false, message: `Tipe action tidak dikenal: ${a.type}`, ms: Date.now() - started };
+        } catch (e: any) {
+            return { ...base, ok: false, message: e?.message || String(e), ms: Date.now() - started };
+        }
+    };
+
+    async function runAutomationList(actions: AutomationAction[]): Promise<AutomationStep[]> {
+        const results: AutomationStep[] = [];
+        for (const a of actions) {
+            const step = await runAutomationAction(a);
+            results.push(step);
+            if (!step.ok && !a.continueOnError) break;
+        }
+        return results;
+    }
+
+    function findFailedStep(steps: AutomationStep[]): AutomationStep | null {
+        for (const s of steps) {
+            if (s.ok) continue;
+            if (s.children && s.children.length > 0) {
+                const child = findFailedStep(s.children);
+                if (child) return child;
+            }
+            return s;
+        }
+        return null;
+    }
+
+    const executeAutomationRun = async (payload: any) => {
+        const runId = String(payload?.runId || '');
+        const room = String(payload?.privateKey || getRelayRoom() || '');
+        const actions: AutomationAction[] = Array.isArray(payload?.actions) ? payload.actions : [];
+        let steps: AutomationStep[] = [];
+        let ok = true;
+        let error: string | undefined;
+        try {
+            steps = await runAutomationList(actions);
+            const failed = findFailedStep(steps);
+            ok = !failed;
+            if (failed) error = failed.message || `${failed.label || failed.type} gagal`;
+        } catch (e: any) {
+            ok = false;
+            error = e?.message || String(e);
+        }
+        pollSocketRef.current?.emit('automation-run-result', { privateKey: room, runId, ok, steps, error });
+    };
+
+    const queueAutomationRun = (payload: any) => {
+        automationQueueRef.current = automationQueueRef.current
+            .then(() => executeAutomationRun(payload))
+            .catch(() => { });
+    };
+
     useEffect(() => {
         const s = io(getSocketUrl(), {
             transports: ['websocket', 'polling'] as const,
@@ -1149,6 +1526,8 @@ export default function Home() {
                 obsRelayRoomRef.current = relayRoom;
                 s.emit('obs-host-register', { privateKey: relayRoom });
             }
+            // Daftar sebagai Automation Host (eksekutor action untuk /automation).
+            registerAutomationHost(s);
             s.emit('poll-get', { privateKey: room });
             s.emit('task-get', { privateKey: room });
             s.emit('timer-get', { privateKey: room });
@@ -1183,6 +1562,15 @@ export default function Home() {
             const relayRoom = getRelayRoom();
             obsRelayRoomRef.current = relayRoom;
             s.emit('obs-host-register', { privateKey: relayRoom });
+        });
+
+        // Automation: jalankan pohon action dari backend lalu kirim hasil tiap langkah.
+        s.on('automation-run', (payload: any) => {
+            queueAutomationRun(payload);
+        });
+        // Minta Dock ambil ulang daftar scene OBS / action Streamer.bot terbaru.
+        s.on('automation-refresh', () => {
+            refreshAutomationSources();
         });
 
         // Relay /obs-controller → OBS WebSocket di dock ini.
@@ -1487,6 +1875,31 @@ export default function Home() {
                 prevSongRef.current = { len, index: idx, currentId, endedSeq };
             } catch { }
         });
+        // Chat yang di-bridge lewat backend (Streamer.bot dari dock/tab lain, atau
+        // relay TikTok) diterima juga di socket utama ini. Sebelumnya dock hanya
+        // mendengarkan `tiktok-chat` di tkSocket (socket TikTok) sehingga saat
+        // live YouTube saja (tanpa koneksi TikTok) chat YouTube tidak pernah
+        // tampil di dock walau sudah masuk ke backend. Dedup handleIncomingMessage
+        // mencegah tampil ganda saat tkSocket juga aktif.
+        s.on('tiktok-chat', (data: any) => {
+            try {
+                const comment = String(data?.comment ?? data?.message ?? '');
+                if (!comment) return;
+                const rawPlatform = String(data?.platform || '').toLowerCase();
+                const pf = (rawPlatform === 'twitch' || rawPlatform === 'youtube' || rawPlatform === 'kick' || rawPlatform === 'tiktok'
+                    ? rawPlatform
+                    : (data?.fromStreamerBot ? 'twitch' : 'tiktok')) as ChatMessage["platform"];
+                const nick = String(data?.nickname || data?.uniqueId || 'User');
+                const emotes = Array.isArray(data?.emotes)
+                    ? (data.emotes as any[])
+                        .map((e) => ({ name: String(e?.name ?? e?.Name ?? ''), imageUrl: String(e?.imageUrl ?? e?.ImageUrl ?? '') }))
+                        .filter((e) => e.name && e.imageUrl)
+                    : [];
+                const badges = Array.isArray(data?.badges) ? (data.badges as any[]).map((b) => String(b)) as ChatBadge[] : undefined;
+                const color = typeof data?.color === 'string' && data.color ? data.color : undefined;
+                handleIncomingMessage(nick, comment, pf, data?.profilePictureUrl || data?.avatar || undefined, emotes, { badges, color });
+            } catch { }
+        });
         // Donasi webhook -> tampil di dock (gift & chat & log), siap untuk timer/song/goal
         s.on('donation', (d: any) => {
             try {
@@ -1571,6 +1984,10 @@ export default function Home() {
             clearInterval(watchdog);
             clearInterval(heartbeat);
             clearInterval(hostHeartbeat);
+            if (automationHeartbeatRef.current) {
+                clearInterval(automationHeartbeatRef.current);
+                automationHeartbeatRef.current = null;
+            }
             if (pingTimeout) clearTimeout(pingTimeout);
             window.removeEventListener('online', tryResume);
             window.removeEventListener('focus', tryResume);
@@ -1595,6 +2012,7 @@ export default function Home() {
                 obsRelayRoomRef.current = relayRoom;
                 pollSocketRef.current.emit('obs-host-register', { privateKey: relayRoom });
             }
+            registerAutomationHost(pollSocketRef.current);
             pollSocketRef.current.emit('poll-get', { privateKey: room });
             pollSocketRef.current.emit('task-get', { privateKey: room });
             pollSocketRef.current.emit('timer-get', { privateKey: room });
@@ -2379,6 +2797,7 @@ export default function Home() {
         }
 
         const effectivePrivateKey = privateKey || (typeof window !== "undefined" ? (readStoredDockKey(true)) : null) || privateKey;
+        tkAutoSigRef.current = username.toLowerCase();
         const payload = { username, privateKey: effectivePrivateKey };
         // Ingat akun yang diminta - handler socket (connect/connected/connecting) pakai ini,
         // bukan payload closure, agar ganti username tidak pakai akun lama yang basi.
@@ -3126,7 +3545,6 @@ export default function Home() {
     useEffect(() => {
         if (typeof window === "undefined") return;
         localStorage.setItem("tiktok-config", JSON.stringify(tiktokConfig));
-        hasInitialTkConnectRef.current = false;
     }, [tiktokConfig]);
 
     useEffect(() => {
@@ -3320,6 +3738,7 @@ export default function Home() {
             }
         }
 
+        obsAutoSigRef.current = `${obsConfig.address}|${obsConfig.port}|${obsConfig.password}`;
         const socket = new WebSocket(`ws://${obsConfig.address}:${obsConfig.port}`);
         obsSocketRef.current = socket;
 
@@ -3355,6 +3774,9 @@ export default function Home() {
                     const relayRoom = privateKey || readStoredDockKey() || '';
                     obsRelayRoomRef.current = relayRoom;
                     pollSocketRef.current?.emit("obs-host-register", { privateKey: relayRoom });
+                    // Automation: ambil daftar scene + kabari backend bahwa OBS online.
+                    socket.send(JSON.stringify({ op: 6, d: { requestType: "GetSceneList", requestId: "automation_scenes" } }));
+                    sendAutomationHostCaps();
                     socket.send(JSON.stringify({ op: 6, d: { requestType: "GetVideoSettings", requestId: "get_fps" } }));
                     socket.send(JSON.stringify({ op: 6, d: { requestType: "GetStudioModeEnabled", requestId: "get_studio_mode" } }));
                     socket.send(JSON.stringify({ op: 6, d: { requestType: "GetVirtualCamStatus", requestId: "get_virtual_cam" } }));
@@ -3381,6 +3803,13 @@ export default function Home() {
                         privateKey: privateKey || readStoredDockKey() || '',
                         event: data.d,
                     });
+
+                    // Daftar scene berubah (tambah/hapus/rename) - perbarui dropdown Automation.
+                    if (eventType === "SceneListChanged") {
+                        try {
+                            socket.send(JSON.stringify({ op: 6, d: { requestType: "GetSceneList", requestId: "automation_scenes" } }));
+                        } catch { }
+                    }
 
                     if (eventType === "StreamStateChanged") {
                         const isLive = !!eventData.outputActive;
@@ -3436,6 +3865,101 @@ export default function Home() {
                             response: ok ? responseData : undefined,
                             error: ok ? undefined : (data.d?.requestStatus?.comment || "OBS request gagal"),
                         });
+                    }
+
+                    // Request Automation host: selesaikan promise runAutomationAction.
+                    const autoObsPending = requestId ? automationObsPendingRef.current.get(requestId) : undefined;
+                    if (autoObsPending) {
+                        clearTimeout(autoObsPending.timeout);
+                        automationObsPendingRef.current.delete(requestId);
+                        const ok = data.d?.requestStatus?.code === 100;
+                        autoObsPending.resolve({
+                            ok,
+                            data: responseData,
+                            error: ok ? undefined : (data.d?.requestStatus?.comment || "OBS request gagal"),
+                        });
+                    }
+
+                    // ===== Automation: daftar scene, source per scene, filter, input audio =====
+                    if (requestId === "automation_scenes" && Array.isArray(responseData.scenes)) {
+                        const scenes: string[] = responseData.scenes
+                            .map((sc: any) => String(sc?.sceneName || ""))
+                            .filter((name: string) => !!name)
+                            .slice(0, 200);
+                        automationScenesRef.current = scenes;
+                        const gen = ++automationCapsGenRef.current;
+                        automationSourcesRef.current = [];
+                        automationFiltersRef.current = [];
+                        automationFiltersGenRef.current = -1;
+                        automationFilterQueueRef.current = [];
+                        automationFiltersPendingRef.current = 0;
+                        sendAutomationHostCaps();
+                        const queue = scenes.slice(0, 20);
+                        automationSceneQueueRef.current = queue;
+                        automationItemsPendingRef.current = queue.length;
+                        const w = obsSocketRef.current;
+                        if (w && w.readyState === WebSocket.OPEN) {
+                            queue.forEach((sceneName, idx) => {
+                                try {
+                                    w.send(JSON.stringify({ op: 6, d: { requestType: "GetSceneItemList", requestData: { sceneName }, requestId: `automation_items_${gen}_${idx}` } }));
+                                } catch { }
+                            });
+                        }
+                        if (queue.length === 0) requestAutomationFilters(gen);
+                    } else if (requestId === "automation_inputs" && Array.isArray(responseData.inputs)) {
+                        const seen = new Set<string>();
+                        const names: string[] = [];
+                        for (const inp of responseData.inputs) {
+                            const name = String(inp?.inputName || "").trim();
+                            if (!name || seen.has(name)) continue;
+                            seen.add(name);
+                            names.push(name);
+                            if (names.length >= 200) break;
+                        }
+                        automationAudioInputsRef.current = names;
+                        sendAutomationHostCaps();
+                        const gen = automationCapsGenRef.current;
+                        // Input audio bisa punya filter juga; kalau filter sudah sempat diambil tanpa input, ambil ulang.
+                        if (automationFiltersGenRef.current === gen && automationItemsPendingRef.current === 0) {
+                            requestAutomationFilters(gen, true);
+                        } else {
+                            requestAutomationFilters(gen);
+                        }
+                    } else if (typeof requestId === "string" && /^automation_items_\d+_\d+$/.test(requestId)) {
+                        const m = requestId.match(/^automation_items_(\d+)_(\d+)$/);
+                        const gen = m ? Number(m[1]) : -1;
+                        const idx = m ? Number(m[2]) : -1;
+                        if (gen === automationCapsGenRef.current) {
+                            const sceneName = automationSceneQueueRef.current[idx] || "";
+                            const items = Array.isArray(responseData.sceneItems) ? responseData.sceneItems : [];
+                            for (const it of items) {
+                                const name = String(it?.sourceName || "").trim();
+                                if (!name || !sceneName || name === sceneName) continue;
+                                if (automationSourcesRef.current.some((s) => s.scene === sceneName && s.name === name)) continue;
+                                if (automationSourcesRef.current.length >= 800) break;
+                                automationSourcesRef.current.push({ scene: sceneName, name });
+                            }
+                            automationItemsPendingRef.current = Math.max(0, automationItemsPendingRef.current - 1);
+                            sendAutomationHostCaps();
+                            if (automationItemsPendingRef.current === 0) requestAutomationFilters(gen);
+                        }
+                    } else if (typeof requestId === "string" && /^automation_filters_\d+_\d+$/.test(requestId)) {
+                        const m = requestId.match(/^automation_filters_(\d+)_(\d+)$/);
+                        const gen = m ? Number(m[1]) : -1;
+                        const idx = m ? Number(m[2]) : -1;
+                        if (gen === automationCapsGenRef.current) {
+                            const sourceName = automationFilterQueueRef.current[idx] || "";
+                            const filters = Array.isArray(responseData.filters) ? responseData.filters : [];
+                            for (const f of filters) {
+                                const name = String(f?.filterName || "").trim();
+                                if (!name || !sourceName) continue;
+                                if (automationFiltersRef.current.some((x) => x.source === sourceName && x.name === name)) continue;
+                                if (automationFiltersRef.current.length >= 1200) break;
+                                automationFiltersRef.current.push({ source: sourceName, name });
+                            }
+                            automationFiltersPendingRef.current = Math.max(0, automationFiltersPendingRef.current - 1);
+                            if (automationFiltersPendingRef.current === 0) sendAutomationHostCaps();
+                        }
                     }
 
                     if (requestId === "get_fps" && responseData.fpsNumerator && responseData.fpsDenominator) {
@@ -3629,6 +4153,8 @@ export default function Home() {
                 obsRelayRoomRef.current = "";
             }
             rejectObsRelayPending("Koneksi OBS di dock host terputus.");
+            // Tandai OBS offline untuk halaman /automation.
+            try { sendAutomationHostCaps(); } catch { }
             if (obsPollIntervalRef.current) {
                 clearInterval(obsPollIntervalRef.current);
                 obsPollIntervalRef.current = null;
@@ -3686,10 +4212,20 @@ export default function Home() {
         }
 
         const endpoint = sbConfig.endpoint || "streamerbot";
+        sbAutoSigRef.current = `${sbConfig.address}|${sbConfig.port}|${sbConfig.endpoint}|${sbConfig.password}`;
         const socket = new WebSocket(`ws://${sbConfig.address}:${sbConfig.port}/${endpoint}`);
         sbSocketRef.current = socket;
+        let sbInitSent = false;
+        let sbInitFallback: ReturnType<typeof setTimeout> | null = null;
 
-        socket.onopen = () => {
+        const sendSbInit = () => {
+            if (sbInitSent) return;
+            sbInitSent = true;
+            if (sbInitFallback) {
+                clearTimeout(sbInitFallback);
+                sbInitFallback = null;
+            }
+            if (socket.readyState !== WebSocket.OPEN) return;
             setStatus(prev => ({ ...prev, sbotStatus: "CONNECTED" }));
             socket.send(JSON.stringify({
                 request: "Subscribe",
@@ -3706,6 +4242,11 @@ export default function Home() {
                 socket.send(JSON.stringify({ request: "GetBroadcaster", id: "dock-broadcaster" }));
                 socket.send(JSON.stringify({ request: "GetActiveViewers", id: "dock-viewers" }));
             } catch { }
+            // Automation: ambil daftar Action Streamer.bot untuk dropdown + update status host.
+            try {
+                socket.send(JSON.stringify({ request: "GetActions", id: "automation-actions" }));
+            } catch { }
+            sendAutomationHostCaps();
             // Kirim aksi donasi yang sempat tertahan saat Streamer.bot belum tersambung.
             try {
                 const now = Date.now();
@@ -3725,11 +4266,87 @@ export default function Home() {
             } catch { }
         };
 
+        socket.onopen = () => {
+            setStatus(prev => ({ ...prev, sbotStatus: "CONNECTING" }));
+            // Streamer.bot >= 0.2.5 mengirim Hello + info auth setelah open.
+            // Tunggu Hello sebentar; jika versi lama tidak mengirim Hello, fallback init.
+            sbInitFallback = setTimeout(() => {
+                if (socket.readyState === WebSocket.OPEN) sendSbInit();
+            }, 1200);
+        };
+
         socket.onmessage = (event) => {
             try {
                 const payload = JSON.parse(event.data);
 
-                if (payload.id === "dock" && payload.status === "ok") {
+                // --- Hello + Authenticate (Streamer.bot >= 0.2.5) ---
+                // Subscribe sebenarnya tidak wajib auth (hanya SendMessage), tetapi
+                // dokumen auth tetap dijalankan bila server memintanya agar konsisten.
+                if (payload.request === "Hello" || (payload.authentication?.salt && payload.authentication?.challenge)) {
+                    const auth = payload.authentication;
+                    if (auth?.salt && auth?.challenge) {
+                        void (async () => {
+                            try {
+                                const secret = await sha256Base64(`${sbConfig.password ?? ""}${auth.salt}`);
+                                const authentication = await sha256Base64(`${secret}${auth.challenge}`);
+                                if (socket.readyState === WebSocket.OPEN) {
+                                    socket.send(JSON.stringify({
+                                        request: "Authenticate",
+                                        id: "dock-auth",
+                                        authentication,
+                                    }));
+                                }
+                            } catch (e) {
+                                console.warn("SB auth compute failed:", e);
+                                sendSbInit();
+                            }
+                        })();
+                    } else {
+                        sendSbInit();
+                    }
+                    return;
+                }
+                if (payload.id === "dock-auth") {
+                    const ok = String(payload.status || "").toLowerCase() === "ok";
+                    if (!ok) {
+                        console.warn("[SB] Authenticate gagal:", payload);
+                        addSystemLog("⚠️ [SB] Autentikasi gagal — cek password WebSocket Streamer.bot", "error");
+                    }
+                    sendSbInit();
+                    return;
+                }
+
+                // --- Automation: balasan DoAction & daftar Action Streamer.bot ---
+                const autoSbId = payload?.id ? String(payload.id) : "";
+                if (autoSbId && automationSbPendingRef.current.has(autoSbId)) {
+                    const pending = automationSbPendingRef.current.get(autoSbId);
+                    if (pending) {
+                        clearTimeout(pending.timeout);
+                        automationSbPendingRef.current.delete(autoSbId);
+                        const ok = String(payload.status || "").toLowerCase() === "ok";
+                        pending.resolve({
+                            ok,
+                            error: ok ? undefined : String(payload.message || payload.error || "Streamer.bot menolak aksi."),
+                        });
+                    }
+                    return;
+                }
+                if (autoSbId === "automation-actions") {
+                    if (payload.status === "ok" && Array.isArray(payload.actions)) {
+                        automationSbActionsRef.current = payload.actions
+                            .map((a: any) => ({ id: String(a?.id || ""), name: String(a?.name || "") }))
+                            .filter((a: { name: string }) => !!a.name)
+                            .slice(0, 500);
+                        sendAutomationHostCaps();
+                    }
+                    return;
+                }
+
+                if (payload.id === "dock") {
+                    if (String(payload.status || "").toLowerCase() !== "ok") {
+                        console.warn("[SB] Subscribe gagal:", payload);
+                        addSystemLog(`⚠️ [SB] Subscribe event gagal: ${payload.message || payload.error || payload.status || "unknown"}`, "error");
+                    }
                     return;
                 }
 
@@ -4037,6 +4654,7 @@ export default function Home() {
                 setStatus(prev => ({ ...prev, sbotStatus: "DISCONNECTED" }));
                 setYoutubeLive(false);
                 setTwitchLive(false);
+                try { sendAutomationHostCaps(); } catch { }
                 return;
             }
 
@@ -4044,16 +4662,13 @@ export default function Home() {
             // Tanpa koneksi Streamer.bot, status live tidak bisa dianggap valid.
             setYoutubeLive(false);
             setTwitchLive(false);
+            try { sendAutomationHostCaps(); } catch { }
             sbReconnectTimerRef.current = setTimeout(() => reconnectSB(), 3000);
         };
     }
 
+    // Cleanup semua koneksi saat halaman ditutup / unmount.
     useEffect(() => {
-        if (sbConfig.autoConnect && !hasInitialSbConnectRef.current) {
-            hasInitialSbConnectRef.current = true;
-            reconnectSB();
-        }
-
         return () => {
             if (sbReconnectTimerRef.current) {
                 clearTimeout(sbReconnectTimerRef.current);
@@ -4061,16 +4676,6 @@ export default function Home() {
             if (sbSocketRef.current) {
                 sbSocketRef.current.close();
             }
-        };
-    }, []);
-
-    useEffect(() => {
-        if (obsConfig.autoConnect && !hasInitialObsConnectRef.current) {
-            hasInitialObsConnectRef.current = true;
-            reconnectOBS();
-        }
-
-        return () => {
             if (obsReconnectTimerRef.current) {
                 clearTimeout(obsReconnectTimerRef.current);
             }
@@ -4081,16 +4686,6 @@ export default function Home() {
             if (obsSocketRef.current) {
                 obsSocketRef.current.close();
             }
-        };
-    }, []);
-
-    useEffect(() => {
-        if (tiktokConfig.username && tiktokConfig.autoConnect && !hasInitialTkConnectRef.current) {
-            hasInitialTkConnectRef.current = true;
-            setTimeout(() => connectTikTok(), 500);
-        }
-
-        return () => {
             if (tkHighlightTimerRef.current) {
                 clearTimeout(tkHighlightTimerRef.current);
                 tkHighlightTimerRef.current = null;
@@ -4102,8 +4697,61 @@ export default function Home() {
             if (tkSocketRef.current) {
                 tkSocketRef.current.close();
             }
+            // Reset signature agar StrictMode remount / buka ulang tetap auto-connect.
+            sbAutoSigRef.current = "";
+            obsAutoSigRef.current = "";
+            tkAutoSigRef.current = "";
         };
     }, []);
+
+    // Auto-connect Streamer.bot: jalan saat private key terverifikasi dan config
+    // siap (localStorage maupun hasil fetch DB yang datang setelah mount).
+    // Sebelumnya deps [] + flag initial membuat auto-connect tidak pernah terjadi
+    // bila config DB/autoConnect baru tiba setelah render pertama.
+    useEffect(() => {
+        if (!privateKeyVerified || !sbConfig.autoConnect) return;
+        if (sbManualDisconnectRef.current || sbConfigDirtyRef.current) return;
+        const sig = `${sbConfig.address}|${sbConfig.port}|${sbConfig.endpoint}|${sbConfig.password}`;
+        const sbAlive = () => !!sbSocketRef.current && (sbSocketRef.current.readyState === WebSocket.OPEN || sbSocketRef.current.readyState === WebSocket.CONNECTING);
+        if (sbAutoSigRef.current === sig && sbAlive()) return;
+        const timer = setTimeout(() => {
+            if (!privateKeyVerified || !sbConfig.autoConnect) return;
+            if (sbManualDisconnectRef.current || sbConfigDirtyRef.current) return;
+            if (sbAutoSigRef.current === sig && sbAlive()) return;
+            reconnectSB();
+        }, 300);
+        return () => clearTimeout(timer);
+    }, [privateKeyVerified, sbConfig.autoConnect, sbConfig.address, sbConfig.port, sbConfig.endpoint, sbConfig.password]);
+
+    useEffect(() => {
+        if (!obsConfig.autoConnect) return;
+        if (obsManualDisconnectRef.current || obsConfigDirtyRef.current) return;
+        const sig = `${obsConfig.address}|${obsConfig.port}|${obsConfig.password}`;
+        const obsAlive = () => !!obsSocketRef.current && (obsSocketRef.current.readyState === WebSocket.OPEN || obsSocketRef.current.readyState === WebSocket.CONNECTING);
+        if (obsAutoSigRef.current === sig && obsAlive()) return;
+        const timer = setTimeout(() => {
+            if (!obsConfig.autoConnect) return;
+            if (obsManualDisconnectRef.current || obsConfigDirtyRef.current) return;
+            if (obsAutoSigRef.current === sig && obsAlive()) return;
+            reconnectOBS();
+        }, 300);
+        return () => clearTimeout(timer);
+    }, [obsConfig.autoConnect, obsConfig.address, obsConfig.port, obsConfig.password]);
+
+    useEffect(() => {
+        const username = tiktokConfig.username.trim();
+        if (!privateKeyVerified || !username || !tiktokConfig.autoConnect) return;
+        if (tkManualDisconnectRef.current) return;
+        const sig = username.toLowerCase();
+        const tkAlive = () => !!tkSocketRef.current?.connected;
+        if (tkAutoSigRef.current === sig && tkAlive()) return;
+        const timer = setTimeout(() => {
+            if (tkManualDisconnectRef.current) return;
+            if (tkAutoSigRef.current === sig && tkAlive()) return;
+            connectTikTok();
+        }, 500);
+        return () => clearTimeout(timer);
+    }, [privateKeyVerified, tiktokConfig.autoConnect, tiktokConfig.username]);
 
 
     return (
@@ -4436,7 +5084,7 @@ export default function Home() {
                                     <button
                                         onClick={() => setAutoPinChat(v => !v)}
                                         className={`shrink-0 relative p-1.5 rounded transition-colors ${autoPinChat ? "text-yellow-300 bg-yellow-500/15 hover:bg-yellow-500/25" : "text-gray-500 hover:text-white hover:bg-white/10"}`}
-                                        title={autoPinChat ? `Auto Pin Chat: ON (rotasi ${autoPinInterval >= 60 ? `${Math.round(autoPinInterval / 60)} mnt` : `${autoPinInterval} dtk`}) — klik untuk mematikan` : "Auto Pin Chat: OFF — klik untuk mengaktifkan"}
+                                        title={autoPinChat ? `Auto Pin Chat: ON (rotasi ${autoPinInterval >= 60 ? `${Math.round(autoPinInterval / 60)} mnt` : `${autoPinInterval} dtk`}), klik untuk mematikan` : "Auto Pin Chat: OFF, klik untuk mengaktifkan"}
                                         aria-label="Toggle auto pin chat"
                                         aria-pressed={autoPinChat}
                                     >
@@ -5077,7 +5725,12 @@ export default function Home() {
                                             type="checkbox"
                                             checked={obsConfig.autoConnect}
                                             onChange={(e) => {
-                                                obsConfigDirtyRef.current = true;
+                                                if (e.target.checked) {
+                                                    obsManualDisconnectRef.current = false;
+                                                    obsConfigDirtyRef.current = false;
+                                                } else {
+                                                    obsConfigDirtyRef.current = true;
+                                                }
                                                 if (obsReconnectTimerRef.current) {
                                                     clearTimeout(obsReconnectTimerRef.current);
                                                     obsReconnectTimerRef.current = null;
@@ -5210,7 +5863,13 @@ export default function Home() {
                                         <input
                                             type="checkbox"
                                             checked={sbConfig.autoConnect}
-                                            onChange={(e) => setSbConfig({ ...sbConfig, autoConnect: e.target.checked })}
+                                            onChange={(e) => {
+                                                if (e.target.checked) {
+                                                    sbManualDisconnectRef.current = false;
+                                                    sbConfigDirtyRef.current = false;
+                                                }
+                                                setSbConfig({ ...sbConfig, autoConnect: e.target.checked });
+                                            }}
                                             className="w-3 h-3 cursor-pointer"
                                         />
                                     </div>
@@ -5251,7 +5910,10 @@ export default function Home() {
                                         <input
                                             type="checkbox"
                                             checked={tiktokConfig.autoConnect}
-                                            onChange={(e) => setTiktokConfig({ ...tiktokConfig, autoConnect: e.target.checked })}
+                                            onChange={(e) => {
+                                                if (e.target.checked) tkManualDisconnectRef.current = false;
+                                                setTiktokConfig({ ...tiktokConfig, autoConnect: e.target.checked });
+                                            }}
                                             className="w-3 h-3 cursor-pointer"
                                         />
                                     </div>
@@ -5732,7 +6394,7 @@ export default function Home() {
                                                         <>
                                                             <div className="flex items-center justify-between gap-2">
                                                                 <span className="text-white font-black text-[12px] uppercase truncate">{gamePhase}</span>
-                                                                <span className="shrink-0 px-2 py-1 rounded-md bg-white/10 text-[9px] font-black text-gray-300">{gameTopic?.label || gameStatus.topic || '—'}</span>
+                                                                <span className="shrink-0 px-2 py-1 rounded-md bg-white/10 text-[9px] font-black text-gray-300">{gameTopic?.label || gameStatus.topic || '-'}</span>
                                                             </div>
                                                             <div className="grid grid-cols-3 gap-1.5 text-center">
                                                                 <div className="bg-white/5 rounded-lg py-2">
