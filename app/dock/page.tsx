@@ -3660,11 +3660,18 @@ export default function Home() {
             }
         }
         setStatus(prev => ({ ...prev, sbotStatus: "DISCONNECTED" }));
+        // Putus dari Streamer.bot = status live tidak lagi terkonfirmasi.
+        setYoutubeLive(false);
+        setTwitchLive(false);
     }
 
     const reconnectSB = () => {
         sbManualDisconnectRef.current = false;
         sbConfigDirtyRef.current = false;
+        // Status live harus dikonfirmasi ulang dari event setelah (re)connect;
+        // jangan bawa badge LIVE lama saat Streamer.bot reconnect.
+        setYoutubeLive(false);
+        setTwitchLive(false);
         if (sbReconnectTimerRef.current) {
             clearTimeout(sbReconnectTimerRef.current);
             sbReconnectTimerRef.current = null;
@@ -3731,6 +3738,7 @@ export default function Home() {
                     const connected: string[] = Array.isArray(payload.connected) ? payload.connected.map((s: any) => String(s).toLowerCase()) : [];
                     const hasYt = connected.includes("youtube") || !!payload.platforms?.youtube;
                     setSbYoutubeConnected(hasYt);
+                    if (!hasYt) setYoutubeLive(false);
                     if (!hasYt) addSystemLog("⚠️ [SB] Akun YouTube belum terhubung di Streamer.bot (Settings → Platforms → YouTube)", "error");
                     else addSystemLog("✅ [SB] YouTube terhubung - chart menunggu event StatisticsUpdated", "success");
                     return;
@@ -3744,14 +3752,15 @@ export default function Home() {
                     if (ytCount > 0) {
                         trackSessionViewers("youtube", ytCount);
                         setYoutubeViewerCountSB(ytCount);
-                        setYoutubeLive(true);
+                        // JANGAN set youtubeLive dari daftar Active Viewers: daftar ini
+                        // bisa berisi penonton dari sesi/stream sebelumnya, sehingga badge
+                        // YouTube nyangkut "LIVE" padahal stream sudah berakhir.
                         setYoutubeChartData(prev => { const next = [...prev, { value: ytCount }]; return next.length > 20 ? next.slice(-20) : next; });
                         setYoutubeLastUpdate(new Date().toLocaleTimeString());
                     }
                     if (twCount > 0) {
                         trackSessionViewers("twitch", twCount);
                         setTwitchViewerCountSB(twCount);
-                        setTwitchLive(true);
                         setTwitchChartData(prev => { const next = [...prev, { value: twCount }]; return next.length > 20 ? next.slice(-20) : next; });
                     }
                     if (kickCount > 0) {
@@ -3771,21 +3780,48 @@ export default function Home() {
                         trackSessionViewers("youtube", n);
                         setYoutubeViewerCountSB(n);
                         setYoutubeChartData(prev => { const next = [...prev, { value: n }]; return next.length > 20 ? next.slice(-20) : next; });
-                        setYoutubeLive(true);
                         setYoutubeLastUpdate(new Date().toLocaleTimeString());
                         emitSbBridge("sb-viewers", { privateKey: getTimerRoom(), platform: "youtube", viewers: n });
                     };
 
+                    // Status broadcast YouTube (jika ada di payload): "live" / "upcoming" / "completed".
+                    // Payload event YouTube Streamer.bot membungkus data di `broadcast` (schema
+                    // BroadcastStarted/Updated/Added/Ended), sedangkan StatisticsUpdated juga
+                    // punya field statistik flat di root.
+                    const ytStatus = String((data as any)?.broadcast?.status ?? (data as any)?.status ?? "").toLowerCase();
+                    const ytBroadcastEnded = ["completed", "ended", "offline"].includes(ytStatus);
+
                     if (["StreamOnline", "BroadcastStarted", "BroadcastUpdated", "BroadcastAdded", "BroadcastMonitoringStarted", "StatisticsUpdated", "PresentViewers"].includes(type)) {
-                        setStatus(prev => ({
-                            ...prev,
-                            sbotStatus: "CONNECTED",
-                            streamStatus: "LIVE",
-                        }));
-                        // platform live flags untuk card YouTube/Twitch
-                        if (platform === "youtube" && ["BroadcastStarted", "BroadcastUpdated", "BroadcastAdded", "BroadcastMonitoringStarted", "StatisticsUpdated", "PresentViewers"].includes(type)) {
+                        // Platform live flags untuk card YouTube/Twitch.
+                        // Hanya event yang benar-benar menandakan siaran berlangsung
+                        // (bukan BroadcastAdded/Updated/MonitoringStarted untuk jadwal/upcoming).
+                        const ytLiveEvent =
+                            type === "BroadcastStarted" ||
+                            type === "StatisticsUpdated" ||
+                            type === "PresentViewers" ||
+                            (["BroadcastUpdated", "BroadcastAdded", "BroadcastMonitoringStarted"].includes(type) && ytStatus === "live");
+                        const platformLiveEvent =
+                            platform === "youtube"
+                                ? ytLiveEvent && !ytBroadcastEnded
+                                : platform === "twitch" || platform === "kick"
+                                    ? ["StreamOnline", "PresentViewers"].includes(type)
+                                    : type === "StreamOnline";
+                        if (platformLiveEvent) {
+                            setStatus(prev => ({
+                                ...prev,
+                                sbotStatus: "CONNECTED",
+                                streamStatus: "LIVE",
+                            }));
+                        } else if (platform && ["youtube", "twitch", "kick"].includes(platform)) {
+                            setStatus(prev => ({ ...prev, sbotStatus: "CONNECTED" }));
+                        }
+                        if (platform === "youtube" && ytLiveEvent && !ytBroadcastEnded) {
                             setYoutubeLive(true);
                             setSbYoutubeConnected(true);
+                        }
+                        if (platform === "youtube" && ytBroadcastEnded) {
+                            setYoutubeLive(false);
+                            setYoutubeViewerCountSB(0);
                         }
                         if (platform === "twitch" && ["StreamOnline", "PresentViewers"].includes(type)) {
                             setTwitchLive(true);
@@ -3875,7 +3911,10 @@ export default function Home() {
                             sbotStatus: "CONNECTED",
                             streamStatus: "STOPPED",
                         }));
-                        if (platform === "youtube" && (type === "BroadcastEnded" || type === "BroadcastMonitoringEnded")) {
+                        // BroadcastEnded / BroadcastMonitoringEnded adalah event YouTube
+                        // (kadang source tidak terbaca "youtube"), jadi matikan LIVE tanpa
+                        // bergantung pada nilai platform.
+                        if (type === "BroadcastEnded" || type === "BroadcastMonitoringEnded" || (platform === "youtube" && type === "StreamOffline")) {
                             setYoutubeLive(false);
                             setYoutubeViewerCountSB(0);
                             setYoutubeChartData(prev => { const next = [...prev, { value: 0 }]; return next.length > 20 ? next.slice(-20) : next; });
@@ -3996,10 +4035,15 @@ export default function Home() {
             if (sbManualDisconnectRef.current || sbConfigDirtyRef.current) {
                 sbManualDisconnectRef.current = false;
                 setStatus(prev => ({ ...prev, sbotStatus: "DISCONNECTED" }));
+                setYoutubeLive(false);
+                setTwitchLive(false);
                 return;
             }
 
             setStatus(prev => ({ ...prev, sbotStatus: "DISCONNECTED" }));
+            // Tanpa koneksi Streamer.bot, status live tidak bisa dianggap valid.
+            setYoutubeLive(false);
+            setTwitchLive(false);
             sbReconnectTimerRef.current = setTimeout(() => reconnectSB(), 3000);
         };
     }
