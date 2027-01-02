@@ -168,7 +168,7 @@ export const DEMO_CHATS: ChatItem[] = [
   { id: 'd5', nickname: 'BudiSantuy', comment: 'Tiktok live dari HP? kok jernih bener', profilePictureUrl: 'https://ui-avatars.com/api/?name=Budi&background=06b6d4&color=fff', platform: 'tiktok', timestamp: Date.now() - 1500 },
 ];
 
-export function buildChatUrl(base: string, s: ChatSettings): string {
+export function buildChatUrl(base: string, s: ChatSettings, opts?: { ct?: string }): string {
   const p = new URLSearchParams();
   p.set('theme', s.theme);
   p.set('font', s.font);
@@ -280,5 +280,7 @@ export function buildChatUrl(base: string, s: ChatSettings): string {
   p.set('showTipeeeStreamDonations', s.showTipeeeStreamDonations ? '1' : '0');
   p.set('showFourthwallAlerts', s.showFourthwallAlerts ? '1' : '0');
   p.set('skipFourthwallFreeOrders', s.skipFourthwallFreeOrders ? '1' : '0');
+  // Payload tema custom (hanya tema aktif) ikut URL; lihat custom/codec.ts.
+  if (s.theme === 'custom' && opts?.ct) p.set('ct', opts.ct);
   return `${base}?${p.toString()}`;
 }

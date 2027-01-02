@@ -2,14 +2,14 @@ import { WIDGET_FONTS } from '../_shared/constants/fonts';
 import { BRUTALIST_DEFAULTS, appendBrutalistParams } from '../_shared/constants/brutalist';
 
 export const QR_THEMES = [
-  { value: 'standard', label: 'Standard - Card' },
+  { value: 'boxed', label: 'Boxed - Header' },
+  { value: 'brutalist', label: 'Brutalist' },
   { value: 'bubble', label: 'Bubble - Putih' },
   { value: 'clean', label: 'Clean - Garis Aksen' },
-  { value: 'boxed', label: 'Boxed - Header' },
-  { value: 'minimal', label: 'Minimal - QR Saja' },
   { value: 'cute', label: 'Cute - Pastel' },
+  { value: 'minimal', label: 'Minimal - QR Saja' },
   { value: 'plain', label: 'Plain - Transparan' },
-  { value: 'brutalist', label: 'Brutalist' },
+  { value: 'standard', label: 'Standard - Card' },
 ] as const;
 
 export const QR_LEVELS = [

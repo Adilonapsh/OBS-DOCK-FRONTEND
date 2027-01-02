@@ -3,13 +3,13 @@ import { BRUTALIST_DEFAULTS, appendBrutalistParams } from '../_shared/constants/
 import type { EventItem } from './themes/types';
 
 export const EVENT_THEMES = [
-  { value: 'standard', label: 'Standard - Card' },
-  { value: 'minimal', label: 'Minimal - Pill' },
+  { value: 'alert', label: 'Alert - Twitch Wipe' },
+  { value: 'brutalist', label: 'Brutalist' },
   { value: 'cute', label: 'Cute - Lavender Pastel' },
+  { value: 'minimal', label: 'Minimal - Pill' },
   { value: 'perchar', label: 'Per-Char - Bubble + Huruf Mengetik' },
   { value: 'plain', label: 'Plain' },
-  { value: 'brutalist', label: 'Brutalist' },
-  { value: 'alert', label: 'Alert - Twitch Wipe' },
+  { value: 'standard', label: 'Standard - Card' },
 ] as const;
 
 export const EVENT_FONTS = WIDGET_FONTS;

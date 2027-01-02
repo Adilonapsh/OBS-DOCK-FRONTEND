@@ -5,6 +5,8 @@ import { Palette, MessageSquare, Image as ImageIcon, Clock, Monitor, Copy, Align
 import { CHAT_THEMES, CHAT_FONTS, CHAT_ANIMS, CHAT_HORIZONTAL_ANIMS, CHAT_HIDE_ANIMS, type ChatSettings } from '../config';
 import { PositionPicker } from '../../_shared/components/PositionPicker';
 import { BrutalistSettingsSection } from '../../_shared/components/BrutalistSettingsSection';
+import { CustomThemeManager } from '../custom/CustomThemeManager';
+import type { CustomThemesController } from '../custom/useCustomThemes';
 
 export function ChatSettingsForm({
   state,
@@ -12,12 +14,26 @@ export function ChatSettingsForm({
   reset,
   privateKey,
   onCopy,
+  customThemes,
+  customUrlLength,
+  customEncoding,
+  customUrlReady,
+  customPreviewSrc,
+  customPreviewHref,
+  customObsHref,
 }: {
   state: ChatSettings;
   update: (k: keyof ChatSettings, v: unknown) => void;
   reset: () => void;
   privateKey: string;
   onCopy: () => void;
+  customThemes: CustomThemesController;
+  customUrlLength: number;
+  customEncoding: boolean;
+  customUrlReady: boolean;
+  customPreviewSrc: string;
+  customPreviewHref: string;
+  customObsHref: string;
 }) {
   return (
     <>
@@ -55,6 +71,19 @@ export function ChatSettingsForm({
           )}
         </div>
       </div>
+
+      {/* Tema Custom (HTML/CSS/JS) */}
+      {state.theme === 'custom' && (
+        <CustomThemeManager
+          library={customThemes}
+          urlLength={customUrlLength}
+          encoding={customEncoding}
+          urlReady={customUrlReady}
+          previewSrc={customPreviewSrc}
+          previewHref={customPreviewHref}
+          obsHref={customObsHref}
+        />
+      )}
 
       {/* Plain Border Opsi */}
       {state.theme === 'plain' && (

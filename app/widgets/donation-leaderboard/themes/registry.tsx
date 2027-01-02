@@ -11,9 +11,9 @@ export const donationLeaderboardThemeComponents: Record<string, ComponentType<Do
 };
 
 export const DONATION_LEADERBOARD_THEME_OPTIONS = [
-  { value: 'standard', label: 'Standard - List Card' },
-  { value: 'minimal', label: 'Minimal - Bar' },
   { value: 'brutalist', label: 'Brutalist' },
+  { value: 'minimal', label: 'Minimal - Bar' },
+  { value: 'standard', label: 'Standard - List Card' },
 ] as const;
 
 export const DONATION_LEADERBOARD_THEME_DEFAULT = 'standard';

@@ -20,9 +20,9 @@ export const PINNED_BORDER_FX = [
 ] as const;
 
 export const PINNED_KB_THEMES = [
+  { value: 'cyber', label: 'Cyber' },
   { value: 'dark', label: 'Dark' },
   { value: 'light', label: 'E-White' },
-  { value: 'cyber', label: 'Cyber' },
 ] as const;
 
 export const PINNED_KB_CAPS = [

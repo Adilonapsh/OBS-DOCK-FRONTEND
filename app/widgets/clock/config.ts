@@ -1,8 +1,8 @@
 import { BRUTALIST_DEFAULTS, appendBrutalistParams } from '../_shared/constants/brutalist';
 
 export const CLOCK_THEMES = [
-  { value: 'standard', label: 'Standard - Clean' },
   { value: 'brutalist', label: 'Brutalist' },
+  { value: 'standard', label: 'Standard - Clean' },
 ] as const;
 
 export const CLOCK_DEFAULTS = {

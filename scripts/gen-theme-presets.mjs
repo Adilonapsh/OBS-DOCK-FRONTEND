@@ -27,6 +27,12 @@ function parseCategory(src) {
   return m ? m[1] : "core";
 }
 
+// baca field `name: "..."` untuk urutan tampilan alfabetis A-Z
+function parseName(src) {
+  const m = src.match(/name\s*:\s*["']([^"']+)["']/);
+  return m ? m[1] : "";
+}
+
 const files = readdirSync(dir)
   .filter((f) => f.endsWith(".ts") && f !== "index.ts")
   .sort();
@@ -39,9 +45,18 @@ for (const f of files) {
     continue;
   }
   const mod = `./${basename(f, ".ts")}`;
-  const category = parseCategory(readFileSync(join(dir, f), "utf8"));
-  entries.push({ key, mod, file: f, category });
+  const src = readFileSync(join(dir, f), "utf8");
+  const category = parseCategory(src);
+  const name = parseName(src);
+  entries.push({ key, mod, file: f, category, name });
 }
+
+// Urutkan preset berdasarkan nama tampilan (A-Z, case-insensitive).
+entries.sort(
+  (a, b) =>
+    a.name.localeCompare(b.name, "en", { sensitivity: "base", numeric: true }) ||
+    a.key.localeCompare(b.key),
+);
 
 // deteksi key ganda (mis. my-theme.ts vs myTheme.ts)
 const seen = new Map();
@@ -83,4 +98,4 @@ const lines = [
 ];
 
 writeFileSync(out, lines.join("\n"));
-console.log(`[gen:themes] OK - ${entries.length} preset: ${entries.map((e) => e.key).join(", ")}`);
+console.log(`[gen:themes] OK - ${entries.length} preset (urut nama): ${entries.map((e) => e.name || e.key).join(", ")}`);

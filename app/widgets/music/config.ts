@@ -1,21 +1,21 @@
 import { WIDGET_FONTS } from '../_shared/constants/fonts';
 
 export const MUSIC_THEMES = [
-  { value: 'standard', label: 'Standard - Now Playing' },
-  { value: 'minimal', label: 'Minimal - Judul Saja' },
+  { value: 'brutalist', label: 'Brutalist' },
+  { value: 'card', label: 'Card' },
   { value: 'classic', label: 'Classic' },
-  { value: 'matte', label: 'Matte' },
-  { value: 'mattedark', label: 'Matte Dark' },
+  { value: 'color-palette', label: 'Color Palette' },
   { value: 'compact', label: 'Compact' },
   { value: 'compactinverted', label: 'Compact Inverted' },
+  { value: 'matte', label: 'Matte' },
+  { value: 'mattedark', label: 'Matte Dark' },
+  { value: 'minimal', label: 'Minimal - Judul Saja' },
+  { value: 'retro8bit', label: 'Retro 8-Bit' },
   { value: 'simple', label: 'Simple' },
-  { value: 'card', label: 'Card' },
+  { value: 'standard', label: 'Standard - Now Playing' },
   { value: 'vinyl', label: 'Vinyl' },
   { value: 'vinyl-disc', label: 'Vinyl Disc' },
-  { value: 'color-palette', label: 'Color Palette' },
-  { value: 'brutalist', label: 'Brutalist' },
   { value: 'wave', label: 'Wave' },
-  { value: 'retro8bit', label: 'Retro 8-Bit' },
 ] as const;
 
 export const MUSIC_FONTS = WIDGET_FONTS;

@@ -31,8 +31,8 @@ const datePresets = [
 ];
 
 const clockThemes = [
-  { value: 'standard', label: 'Standard - Clean' },
   { value: 'brutalist', label: 'Brutalist' },
+  { value: 'standard', label: 'Standard - Clean' },
 ];
 
 const defaults = {

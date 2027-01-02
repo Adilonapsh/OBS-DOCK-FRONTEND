@@ -3,12 +3,12 @@ import { BRUTALIST_DEFAULTS, appendBrutalistParams } from '../_shared/constants/
 import type { FollowItem } from './themes/types';
 
 export const FOLLOW_THEMES = [
-  { value: 'standard', label: 'Standard' },
-  { value: 'minimal', label: 'Minimal' },
-  { value: 'cute', label: 'Cute' },
-  { value: 'plain', label: 'Plain' },
-  { value: 'brutalist', label: 'Brutalist' },
   { value: 'alert', label: 'Alert - Twitch Wipe' },
+  { value: 'brutalist', label: 'Brutalist' },
+  { value: 'cute', label: 'Cute' },
+  { value: 'minimal', label: 'Minimal' },
+  { value: 'plain', label: 'Plain' },
+  { value: 'standard', label: 'Standard' },
 ] as const;
 
 export const FOLLOW_FONTS = WIDGET_FONTS;

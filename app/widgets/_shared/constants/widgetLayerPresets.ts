@@ -39,7 +39,14 @@ const themes = (list: [string, string][]): WidgetField => ({
   key: 'theme',
   label: 'Tema',
   type: 'select',
-  options: list.map(([value, label]) => o(value, label)),
+  // Semua daftar tema diurutkan alfabetis A-Z berdasarkan label tampilan.
+  options: [...list]
+    .sort(
+      (a, b) =>
+        a[1].localeCompare(b[1], 'en', { sensitivity: 'base', numeric: true }) ||
+        a[0].localeCompare(b[0]),
+    )
+    .map(([value, label]) => o(value, label)),
 });
 
 const pos = (): WidgetField => ({

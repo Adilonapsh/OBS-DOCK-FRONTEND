@@ -13,16 +13,16 @@ import { PositionPicker } from '../_shared/components/PositionPicker';
 
 const fontsList = [...WIDGET_FONTS];
 const pollThemes = [
+  { value:'anime', label:'Anime' },
   { value:'bar', label:'Bar Horizontal' },
+  { value:'brutalist', label: 'Brutalist' },
   { value:'card', label:'Cards' },
   { value:'donut', label:'Donut' },
-  { value:'minimal', label:'Minimal' },
-  { value:'anime', label:'Anime' },
-  { value:'flower', label:'Flower Timer' },
   { value:'editorial', label:'Editorial' },
-  { value:'plain', label:'Plain' },
-  { value:'brutalist', label: 'Brutalist' },
   { value:'esports', label:'Esports - Audience Poll' },
+  { value:'flower', label:'Flower Timer' },
+  { value:'minimal', label:'Minimal' },
+  { value:'plain', label:'Plain' },
 ];
 
 const defaults = {

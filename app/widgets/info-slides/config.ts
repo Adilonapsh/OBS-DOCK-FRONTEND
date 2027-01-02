@@ -2,13 +2,13 @@ import { WIDGET_FONTS } from '../_shared/constants/fonts';
 import { BRUTALIST_DEFAULTS, appendBrutalistParams } from '../_shared/constants/brutalist';
 
 export const INFO_SLIDES_THEMES = [
-  { value: 'clean', label: 'Clean - Minimal Transparan' },
   { value: 'boxed', label: 'Boxed - Card Sponsor' },
-  { value: 'glass', label: 'Glass - Blur Premium' },
-  { value: 'timer-glass', label: 'Timer Glass - Ala Timer (Recommended)' },
-  { value: 'plain', label: 'Plain' },
   { value: 'brutalist', label: 'Brutalist' },
+  { value: 'clean', label: 'Clean - Minimal Transparan' },
   { value: 'esports', label: 'Esports - Gold Panel' },
+  { value: 'glass', label: 'Glass - Blur Premium' },
+  { value: 'plain', label: 'Plain' },
+  { value: 'timer-glass', label: 'Timer Glass - Ala Timer (Recommended)' },
 ] as const;
 
 export const INFO_SLIDES_ANIMS = [

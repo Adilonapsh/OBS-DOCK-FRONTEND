@@ -3,12 +3,12 @@ import { TASK_FLATLINE_DEFAULTS, appendTaskFlatlineParams } from '../_shared/con
 import type { TaskItem } from './themes/types';
 
 export const TASK_THEMES = [
+  { value: 'brutalist', label: 'Brutalist' },
+  { value: 'flatline', label: 'Flatline - Pill' },
   { value: 'focus', label: 'Focus' },
   { value: 'glass', label: 'Glass' },
   { value: 'minimal', label: 'Minimal' },
   { value: 'plain', label: 'Plain' },
-  { value: 'brutalist', label: 'Brutalist' },
-  { value: 'flatline', label: 'Flatline - Pill' },
 ] as const;
 
 export const TASK_FONTS = WIDGET_FONTS;

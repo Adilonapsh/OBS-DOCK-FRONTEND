@@ -4,13 +4,13 @@ import { FLATLINE_DEFAULTS, appendFlatlineParams } from '../_shared/constants/fl
 import { buildWidgetUrl } from '../_shared/utils/url';
 
 export const TIMER_THEMES = [
+  { value: 'brutalist', label: 'Brutalist' },
+  { value: 'flatline', label: 'Flatline - Sticker' },
   { value: 'focus', label: 'Focus' },
-  { value: 'subathon', label: 'Subathon' },
   { value: 'glass', label: 'Glass' },
   { value: 'minimal', label: 'Minimal' },
   { value: 'plain', label: 'Plain' },
-  { value: 'brutalist', label: 'Brutalist' },
-  { value: 'flatline', label: 'Flatline - Sticker' },
+  { value: 'subathon', label: 'Subathon' },
 ] as const;
 
 export const TIMER_FONTS = WIDGET_FONTS;

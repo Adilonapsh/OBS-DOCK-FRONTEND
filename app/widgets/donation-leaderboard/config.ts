@@ -2,9 +2,9 @@ import { WIDGET_FONTS } from '../_shared/constants/fonts';
 import { BRUTALIST_DEFAULTS, appendBrutalistParams } from '../_shared/constants/brutalist';
 
 export const DONATION_LEADERBOARD_THEMES = [
-  { value: 'standard', label: 'Standard - List Card' },
-  { value: 'minimal', label: 'Minimal - Bar' },
   { value: 'brutalist', label: 'Brutalist' },
+  { value: 'minimal', label: 'Minimal - Bar' },
+  { value: 'standard', label: 'Standard - List Card' },
 ] as const;
 
 export const DONATION_LEADERBOARD_PERIODS = [

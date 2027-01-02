@@ -16,15 +16,9 @@ export const STINGER_THEMES = [
     usesImages: true,
   },
   {
-    value: 'spotlight',
-    label: 'Orbit Spotlight',
-    hint: 'Orbit penuh layar; avatar meluncur masuk/keluar bergantian kiri–kanan mengelilingi teks "TERIMA KASIH" (memakai font tema).',
-    usesImages: true,
-  },
-  {
-    value: 'wipe',
-    label: 'Swipe Bars',
-    hint: 'Preset simpel: tiga bar diagonal biru menyapu layar dari kiri ke kanan lalu keluar. Tidak memakai gambar.',
+    value: 'flash',
+    label: 'Flash Pulse',
+    hint: 'Preset simpel: kilatan putih-biru cepat dengan cincin berdenyut. Tidak memakai gambar.',
     usesImages: false,
   },
   {
@@ -34,15 +28,21 @@ export const STINGER_THEMES = [
     usesImages: false,
   },
   {
+    value: 'spotlight',
+    label: 'Orbit Spotlight',
+    hint: 'Orbit penuh layar; avatar meluncur masuk/keluar bergantian kiri-kanan mengelilingi teks "TERIMA KASIH" (memakai font tema).',
+    usesImages: true,
+  },
+  {
     value: 'curtain',
     label: 'Split Curtain',
     hint: 'Preset simpel: dua panel biru menutup dari atas & bawah lalu membuka seperti tirai. Tidak memakai gambar.',
     usesImages: false,
   },
   {
-    value: 'flash',
-    label: 'Flash Pulse',
-    hint: 'Preset simpel: kilatan putih-biru cepat dengan cincin berdenyut. Tidak memakai gambar.',
+    value: 'wipe',
+    label: 'Swipe Bars',
+    hint: 'Preset simpel: tiga bar diagonal biru menyapu layar dari kiri ke kanan lalu keluar. Tidak memakai gambar.',
     usesImages: false,
   },
 ] as const;
@@ -176,7 +176,7 @@ export const STINGER_DEFAULTS: StingerSettings = {
   trigger: 'gift-manual',
   imageSource: 'auto',
   uploads: '[]',
-  theme: STINGER_THEMES[0].value,
+  theme: 'emote',
   font: STINGER_DEFAULT_FONT,
 };
 

@@ -2,11 +2,11 @@ import { WIDGET_FONTS } from '../_shared/constants/fonts';
 import { BRUTALIST_DEFAULTS, appendBrutalistParams } from '../_shared/constants/brutalist';
 
 export const VIEW_COUNTER_THEMES = [
-  { value: 'standard', label: 'Standard - Card' },
-  { value: 'minimal', label: 'Minimal - Angka Saja' },
-  { value: 'cute', label: 'Cute - Lavender Pastel' },
-  { value: 'music', label: 'Music - Viewers + Queue' },
   { value: 'brutalist', label: 'Brutalist' },
+  { value: 'cute', label: 'Cute - Lavender Pastel' },
+  { value: 'minimal', label: 'Minimal - Angka Saja' },
+  { value: 'music', label: 'Music - Viewers + Queue' },
+  { value: 'standard', label: 'Standard - Card' },
 ] as const;
 
 export const VIEW_COUNTER_FONTS = WIDGET_FONTS;

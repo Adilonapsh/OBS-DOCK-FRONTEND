@@ -12,23 +12,23 @@ import { PositionPicker } from '../_shared/components/PositionPicker';
 import { VinylDiscSettingsSection } from '../_shared/components/VinylDiscSettingsSection';
 
 const themes = [
-  { value: 'standard', label: 'Standard' },
-  { value: 'matte', label: 'Matte (Light)' },
-  { value: 'matte-dark', label: 'Matte (Dark)' },
+  { value: 'album-art', label: 'Album Art' },
+  { value: 'brutalist', label: 'Brutalist' },
+  { value: 'card', label: 'Card' },
+  { value: 'classic', label: 'Classic' },
+  { value: 'color-palette', label: 'Color Palette' },
   { value: 'compact', label: 'Compact' },
   { value: 'compact-inverted', label: 'Compact (Inverted)' },
-  { value: 'simple', label: 'Simple' },
-  { value: 'classic', label: 'Classic' },
-  { value: 'card', label: 'Card' },
-  { value: 'album-art', label: 'Album Art' },
   { value: 'large-album-art', label: 'Large Album Art' },
+  { value: 'matte-dark', label: 'Matte (Dark)' },
+  { value: 'matte', label: 'Matte (Light)' },
+  { value: 'plain', label: 'Plain' },
+  { value: 'retro8bit', label: 'Retro 8-Bit' },
+  { value: 'simple', label: 'Simple' },
+  { value: 'standard', label: 'Standard' },
   { value: 'vinyl', label: 'Vinyl' },
   { value: 'vinyl-disc', label: 'Vinyl Disc' },
-  { value: 'color-palette', label: 'Color Palette' },
-  { value: 'plain', label: 'Plain' },
-  { value: 'brutalist', label: 'Brutalist' },
   { value: 'wave', label: 'Wave' },
-  { value: 'retro8bit', label: 'Retro 8-Bit' },
 ];
 const fontsList = [...WIDGET_FONTS];
 const showAnimations = ['fade-in','slide-in-from-top','slide-in-from-bottom','slide-in-from-left','slide-in-from-right'];

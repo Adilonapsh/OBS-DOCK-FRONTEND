@@ -1,4 +1,5 @@
 import type { ChatAlign } from './alignUtils';
+import type { CustomChatTheme } from '../custom/types';
 
 export type ChatRole = 'broadcaster' | 'mod' | 'vip' | 'sub' | 'owner' | 'member' | 'verified';
 
@@ -84,4 +85,6 @@ export type ChatThemeProps = {
   brutalistTail?: boolean;
   brutalistItalic?: boolean;
   brutalistUppercase?: boolean;
+  /** Kode tema untuk tema Custom - HTML/CSS/JS (dari parameter URL `ct`). */
+  customTheme?: CustomChatTheme;
 };

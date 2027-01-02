@@ -18,10 +18,10 @@ export const goalThemeComponents: Record<string, ComponentType<GoalThemeProps>> 
 };
 
 export const GOAL_THEME_OPTIONS = [
-  { value: 'standard', label: 'Standard - Card' },
-  { value: 'minimal', label: 'Minimal - Bar' },
-  { value: 'plain', label: 'Plain - Teks Polos' },
   { value: 'brutalist', label: 'Brutalist' },
-  { value: 'neonbar', label: 'Neon Bar - Video Progress' },
   { value: 'gamehud', label: 'GTA 6 - Icon & Bar' },
+  { value: 'minimal', label: 'Minimal - Bar' },
+  { value: 'neonbar', label: 'Neon Bar - Video Progress' },
+  { value: 'plain', label: 'Plain - Teks Polos' },
+  { value: 'standard', label: 'Standard - Card' },
 ] as const;

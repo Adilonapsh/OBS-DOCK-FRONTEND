@@ -3,38 +3,38 @@
 
 import type { ComponentType } from "react";
 import type { SubtitleThemeProps } from "./types";
+import HeadlineTheme from "./Headline";
 import BrutalistTheme from "./Brutalist";
 import DanmakuTheme from "./Danmaku";
-import HeadlineTheme from "./Headline";
 import JournalTheme from "./Journal";
-import MarqueeTheme from "./Marquee";
 import NeonTheme from "./Neon";
-import PuffyTheme from "./Puffy";
 import SlantTheme from "./Slant";
+import PuffyTheme from "./Puffy";
 import StandardTheme from "./Standard";
+import MarqueeTheme from "./Marquee";
 
 export const subtitleThemeComponents: Record<string, ComponentType<SubtitleThemeProps>> = {
+  "headline": HeadlineTheme,
   "brutalist": BrutalistTheme,
   "danmaku": DanmakuTheme,
-  "headline": HeadlineTheme,
   "journal": JournalTheme,
-  "marquee": MarqueeTheme,
   "neon": NeonTheme,
-  "puffy": PuffyTheme,
   "slant": SlantTheme,
+  "puffy": PuffyTheme,
   "standard": StandardTheme,
+  "marquee": MarqueeTheme,
 };
 
 export const SUBTITLE_THEME_OPTIONS = [
+  { value: "headline", label: "Bold Headline - Berita" },
   { value: "brutalist", label: "Brutalist - Blok Kontras" },
   { value: "danmaku", label: "Fullscreen Random Ticker" },
-  { value: "headline", label: "Bold Headline - Berita" },
   { value: "journal", label: "Journal Sketch - Tulisan Tangan" },
-  { value: "marquee", label: "Ticker Train (Marquee)" },
   { value: "neon", label: "Neon - Glow Glass" },
-  { value: "puffy", label: "Puffy Vlog - Hand Lettering" },
   { value: "slant", label: "Promo Slant - Pita Miring" },
+  { value: "puffy", label: "Puffy Vlog - Hand Lettering" },
   { value: "standard", label: "Standard - Studio Emerald" },
+  { value: "marquee", label: "Ticker Train (Marquee)" },
 ] as const;
 
 export const SUBTITLE_THEME_DEFAULT = "standard";

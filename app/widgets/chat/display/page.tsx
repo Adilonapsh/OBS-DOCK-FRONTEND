@@ -22,6 +22,8 @@ import {
 } from '../themes/chatFilters';
 import { useDummyChatSimulation } from '../themes/dummySim';
 import { normalizeChatAlign } from '../themes/alignUtils';
+import { decodeCustomTheme } from '../custom/codec';
+import type { CustomChatTheme } from '../custom/types';
 
 function getFloatParam(params: URLSearchParams, key: string, fallback: number): number {
   const v = params.get(key);
@@ -47,6 +49,8 @@ function ChatInner() {
   const simulate = getBoolParam(params, 'simulate', false) || getBoolParam(params, 'preview', false);
 
   const theme = getStringParam(params, 'theme', 'standard');
+  // Payload tema custom (hanya tema aktif) - decode async di browser.
+  const ctParam = params.get('ct') || '';
   const font = getStringParam(params, 'font', 'Outfit');
   const accent = getStringParam(params, 'accent', '#8b5cf6');
   // alias nutty: background/opacity
@@ -129,6 +133,9 @@ function ChatInner() {
   const charDurationS = Math.max(0.05, Math.min(3, parseFloat(params.get('charDurationS') || '') || 0.35));
 
   const [chats, setChats] = useState<ChatItem[]>([]);
+  const [customTheme, setCustomTheme] = useState<CustomChatTheme | null>(null);
+  // Tunggu decode `ct` selesai agar iframe custom tidak kedip ke template default.
+  const [ctLoading, setCtLoading] = useState(theme === 'custom' && !!ctParam);
   const [exitingIds, setExitingIds] = useState<Set<string>>(new Set());
   const [connected, setConnected] = useState(simulate);
   const [bttvMap, setBttvMap] = useState<BttvMap>({});
@@ -152,6 +159,30 @@ function ChatInner() {
   const liveExiting = simulate ? sim.exitingIds : exitingIds;
 
   useEffect(() => loadGoogleFont(font, '400;700;900', 'chat-font'), [font]);
+
+  useEffect(() => {
+    if (theme !== 'custom' || !ctParam) {
+      setCustomTheme(null);
+      setCtLoading(false);
+      return;
+    }
+    let alive = true;
+    setCustomTheme(null);
+    setCtLoading(true);
+    decodeCustomTheme(ctParam)
+      .then((decoded) => {
+        if (!alive) return;
+        setCustomTheme(decoded);
+        setCtLoading(false);
+      })
+      .catch(() => {
+        if (!alive) return;
+        // Payload rusak/kosong: tema Custom memakai template default.
+        setCustomTheme(null);
+        setCtLoading(false);
+      });
+    return () => { alive = false; };
+  }, [theme, ctParam]);
 
   // Emote global BetterTTV (sekali per sesi, cache modul). Gagal = chat tetap teks polos.
   useEffect(() => {
@@ -298,9 +329,12 @@ function ChatInner() {
     brutalistTail,
     brutalistItalic,
     brutalistUppercase,
+    ...(customTheme ? { customTheme } : {}),
   };
 
   const renderTheme = () => {
+    // Tema custom yang membawa `ct` ditahan sebentar sampai decode selesai.
+    if (theme === 'custom' && ctLoading) return null;
     // auto-register: theme baru di themes/*.tsx langsung kepakai tanpa tambah case
     const Theme = chatThemeComponents[theme] ?? StandardTheme;
     return <Theme {...themeProps} />;

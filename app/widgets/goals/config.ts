@@ -9,13 +9,13 @@ export const GOAL_TYPES = [
 ] as const;
 
 export const GOALS_THEMES = [
-  { value: 'standard', label: 'Standard - Card' },
-  { value: 'minimal', label: 'Minimal - Bar' },
-  { value: 'plain', label: 'Plain' },
-  { value: 'passion', label: 'Passion - Like Goal Studio' },
   { value: 'brutalist', label: 'Brutalist' },
-  { value: 'neonbar', label: 'Neon Bar - Video Progress' },
   { value: 'gamehud', label: 'GTA 6 - Icon & Bar' },
+  { value: 'minimal', label: 'Minimal - Bar' },
+  { value: 'neonbar', label: 'Neon Bar - Video Progress' },
+  { value: 'passion', label: 'Passion - Like Goal Studio' },
+  { value: 'plain', label: 'Plain' },
+  { value: 'standard', label: 'Standard - Card' },
 ] as const;
 
 export const HUD_DEFAULTS = {

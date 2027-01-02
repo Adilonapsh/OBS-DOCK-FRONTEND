@@ -7,6 +7,7 @@ import BoxedTheme from "./Boxed";
 import BrutalistTheme from "./Brutalist";
 import BubbleTheme from "./Bubble";
 import CleanTheme from "./Clean";
+import CustomTheme from "./Custom";
 import CuteTheme from "./Cute";
 import PerCharTheme from "./PerChar";
 import PlainTheme from "./Plain";
@@ -17,6 +18,7 @@ export const chatThemeComponents: Record<string, ComponentType<ChatThemeProps>> 
   "brutalist": BrutalistTheme,
   "bubble": BubbleTheme,
   "clean": CleanTheme,
+  "custom": CustomTheme,
   "cute": CuteTheme,
   "perchar": PerCharTheme,
   "plain": PlainTheme,
@@ -28,6 +30,7 @@ export const CHAT_THEME_OPTIONS = [
   { value: "brutalist", label: "Brutalist" },
   { value: "bubble", label: "Bubble - Putih WA-style" },
   { value: "clean", label: "Clean - Baris Minimalis" },
+  { value: "custom", label: "Custom - HTML/CSS/JS" },
   { value: "cute", label: "Cute - Lavender Pastel" },
   { value: "perchar", label: "Per-Char - Bubble + Huruf Mengetik" },
   { value: "plain", label: "Plain" },

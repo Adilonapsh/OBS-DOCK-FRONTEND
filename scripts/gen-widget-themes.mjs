@@ -5,6 +5,7 @@
 //   export const themeMeta = { value: 'neon', label: 'Neon - Deskripsi' } as const;
 //   export default function ApaSaja(props: XxxThemeProps) { ... }
 // File tanpa themeMeta (helper/utils) otomatis di-skip.
+// Opsi tema selalu diurutkan alfabetis A-Z berdasarkan label (bukan value/id).
 // Hasil: themes/registry.tsx di-generate ulang - JANGAN edit manual.
 
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -68,7 +69,12 @@ for (const e of entries) {
   seen.set(e.value, e.file);
 }
 
-entries.sort((a, b) => a.value.localeCompare(b.value));
+// Urutkan daftar tema berdasarkan nama/label tampilan (A-Z, case-insensitive).
+entries.sort(
+  (a, b) =>
+    a.label.localeCompare(b.label, "en", { sensitivity: "base", numeric: true }) ||
+    a.value.localeCompare(b.value),
+);
 const fallback = entries.find((e) => e.value === "standard") || entries[0];
 
 const lines = [

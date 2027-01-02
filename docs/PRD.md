@@ -1,7 +1,7 @@
 # PRD - Keluno (TikTok + Streamer.bot → OBS Browser Source)
 
 > **Product Requirements Document untuk Agent AI - sumber kebenaran tunggal.**
-> Versi: `1.4` | Tanggal: `2026-09-08` | Stack: `Next.js 16 + Socket.IO + TikTok Live Connector + Streamer.bot WS + Supabase`
+> Versi: `1.5` | Tanggal: `2027-01-02` | Stack: `Next.js 16 + Socket.IO + TikTok Live Connector + Streamer.bot WS + Supabase`
 > Owner: `keluno` | File: `docs/PRD.md` (agent wajib baca sebelum coding)
 
 ---
@@ -105,6 +105,12 @@
 - `FR-8.2` Komponen `PositionPicker` 3x3 grid `app/widgets/_shared/components/PositionPicker.tsx` - dipakai semua widget (timer sudah pakai, chat/poll/media bisa reuse). Value `pos` disimpan di `?pos=` dan `localStorage`, termasuk `t,l,b,r` single-axis.
 - `FR-8.3` Live preview & OBS pakai **1 file** - `app/widgets/timer/display/page.tsx` handle `?obs=1` (transparent) dan `?simulate=1` (preview dummy tick tanpa socket). Settings page `app/widgets/timer/page.tsx` embed iframe `.../display?theme=...&pos=...&simulate=1` dengan `key={simulateUrl}` biar reload saat setting berubah - langsung mensimulasikan `t,l,b,r,center,tl/tr/bl/br` tanpa duplikasi logic `TimerPreview`.
 - `FR-8.4` Preview container menampilkan faint 9-grid overlay dan badge `SIMULATE • theme • pos` biar align terlihat sebelum masuk OBS.
+
+### FR-9 Urutan Daftar Tema
+- `FR-9.1` Semua daftar pilihan tema di UI wajib diurutkan alfabetis A-Z berdasarkan nama/label tampilan (case-insensitive, angka di depan), bukan berdasarkan `value`/id atau urutan file. Berlaku untuk dropdown tema semua widget, preset overlay di editor, layer preset Custom Overlay (`WIDGET_LAYER_PRESETS`), serta daftar perpustakaan tema custom Chat.
+- `FR-9.2` Registry tema yang di-generate wajib mengurutkan opsi berdasarkan label: `scripts/gen-widget-themes.mjs` mengurutkan `*_THEME_OPTIONS` berdasarkan `themeMeta.label`, dan `scripts/gen-theme-presets.mjs` mengurutkan `themePresets` berdasarkan `name`.
+- `FR-9.3` Daftar tema manual di `config.ts`, array tema inline di halaman settings (`clock`, `lyrics`, `media-player`, `poll`), registry manual, dan helper `themes()` di `app/widgets/_shared/constants/widgetLayerPresets.ts` mengikuti aturan urutan yang sama.
+- `FR-9.4` Pengurutan tidak boleh mengubah default tema. Nilai default tetap ditetapkan eksplisit (mis. `standard`, `focus`, `bar`, `emote`) dan tidak bergantung pada elemen pertama daftar.
 
 ---
 
