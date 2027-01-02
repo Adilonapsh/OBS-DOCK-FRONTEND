@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import type { User } from "@supabase/supabase-js";
-import { LayoutDashboard, Monitor, UserCog, LogOut, X, Wifi, Video, Grid2x2, Plug, Wallet2, Shield, ScrollText, Music, LifeBuoy, Smartphone, Zap } from "lucide-react";
+import { LayoutDashboard, Monitor, UserCog, LogOut, X, Wifi, Video, Grid2x2, Plug, Wallet2, Shield, ScrollText, Music, LifeBuoy, Smartphone, Zap, BookOpen } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import { logoutToLogin } from "@/utils/logout";
 import { PERMISSIONS, type Permission } from "@/lib/auth";
@@ -187,7 +187,7 @@ export default function Sidebar({
   onClose,
   user,
 }: {
-  active?: "dashboard" | "dock" | "account" | "config" | "connection" | "monitor" | "overlay" | "widgets" | "songs" | "integrations" | "designer" | "donations" | "automation" | "admin" | "admin-audit" | "admin-support" | "admin-kelunocam" | "support";
+  active?: "dashboard" | "dock" | "account" | "config" | "connection" | "monitor" | "overlay" | "widgets" | "songs" | "integrations" | "designer" | "donations" | "automation" | "admin" | "admin-audit" | "admin-support" | "admin-kelunocam" | "support" | "how-to-use";
   open: boolean;
   onClose: () => void;
   user?: Pick<User, "id" | "email" | "user_metadata"> | null;
@@ -442,6 +442,15 @@ export default function Sidebar({
           )}
 
           <div className="pt-3 mt-3 border-t border-white/5 space-y-1">
+            <Link
+              href="/how-to-use"
+              onClick={onClose}
+              className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-wide transition-colors ${
+                active === "how-to-use" ? "btn-primary text-white" : "text-gray-400 hover:text-white hover:bg-white/5"
+              }`}
+            >
+              <BookOpen className="w-4 h-4" /> Cara Pakai
+            </Link>
             <Link
               href="/support"
               onClick={onClose}

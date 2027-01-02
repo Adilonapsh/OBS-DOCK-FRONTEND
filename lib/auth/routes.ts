@@ -45,6 +45,7 @@ export const PUBLIC_PATH_PREFIXES: readonly string[] = [
   '/auth',
   '/privacy',
   '/terms',
+  '/how-to-use',
 ];
 
 /** Halaman yang kalau sudah login harus dialihkan ke workspace. */

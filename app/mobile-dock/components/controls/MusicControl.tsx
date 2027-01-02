@@ -12,7 +12,7 @@ import { useEffect, useRef, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
 import {
   ChevronDown, ChevronUp, GripVertical, Loader2, Music, Pause, Play, Plus,
-  Settings, SkipBack, SkipForward, Trash2, Wifi, WifiOff,
+  Settings, SkipBack, SkipForward, Trash2, Volume2, VolumeX, Wifi, WifiOff,
 } from 'lucide-react';
 import { getSocketUrl } from '@/app/widgets/_shared/utils/socket';
 import { cleanText } from '@/app/widgets/_shared/utils/text';
@@ -36,6 +36,9 @@ type SongState = {
   isPlaying: boolean;
   position: number;
   duration: number;
+  /** Volume output player (0-100) + mute; diatur dari dock/mobile dock. */
+  volume?: number;
+  muted?: boolean;
   advancing?: boolean;
   updatedAt: number;
   settings?: { command?: string };
@@ -106,6 +109,9 @@ export default function MusicControl({ room, roomId, onSaveRoom }: MusicControlP
   const [dragOver, setDragOver] = useState<number | null>(null);
   const [localPos, setLocalPos] = useState(0);
   const [seekDrag, setSeekDrag] = useState<number | null>(null);
+  // Nilai slider volume saat di-drag (optimistic) agar tidak meloncat balik
+  // menunggu echo song-update dari server.
+  const [volDrag, setVolDrag] = useState<number | null>(null);
 
   const socketRef = useRef<Socket | null>(null);
   const searchQueryRef = useRef('');
@@ -261,6 +267,16 @@ export default function MusicControl({ room, roomId, onSaveRoom }: MusicControlP
   const duration = song?.duration || 0;
   const sliderPos = seekDrag ?? Math.min(effPos, Math.max(duration, 1));
   const cmd = song?.settings?.command || '!song';
+  // Volume output (0-100) + mute tersinkron via server `song-update`.
+  const serverVolume = typeof song?.volume === 'number' ? Math.max(0, Math.min(100, Math.round(song.volume))) : 100;
+  const volValue = volDrag ?? serverVolume;
+  const volSilent = volValue <= 0 || (volDrag === null && Boolean(song?.muted));
+  const sendVolume = (v: number) => {
+    const clamped = Math.max(0, Math.min(100, Math.round(v)));
+    setVolDrag(clamped);
+    control('volume', { volume: clamped });
+  };
+  const toggleMute = () => control(volSilent ? 'unmute' : 'mute');
 
   return (
     <div className="flex-1 min-h-0 overflow-y-auto mdock-scroll p-3 space-y-4">
@@ -375,6 +391,39 @@ export default function MusicControl({ room, roomId, onSaveRoom }: MusicControlP
               <span>{formatTime(duration)}</span>
             </div>
           </div>
+        </div>
+
+        {/* Volume output music player (khusus dock & mobile dock). */}
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={toggleMute}
+            className={`shrink-0 w-8 h-8 grid place-items-center rounded-full border cursor-pointer transition-colors ${
+              volSilent
+                ? 'bg-red-500/15 border-red-500/35 text-red-400'
+                : 'bg-[var(--bg-color)] border-[var(--border-color)] text-[var(--text-main)] hover:opacity-80'
+            }`}
+            title={volSilent ? 'Unmute musik' : 'Mute musik'}
+            aria-label={volSilent ? 'Unmute musik' : 'Mute musik'}
+            aria-pressed={volSilent}
+          >
+            {volSilent ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+          </button>
+          <input
+            type="range"
+            min={0}
+            max={100}
+            step={1}
+            value={volValue}
+            onChange={(e) => sendVolume(parseFloat(e.target.value))}
+            onPointerUp={() => setVolDrag(null)}
+            onKeyUp={() => setVolDrag(null)}
+            onBlur={() => setVolDrag(null)}
+            className="flex-1 h-1 appearance-none cursor-pointer accent-[var(--accent)] bg-[var(--border-color)] rounded-full"
+            title={`Volume musik ${volValue}%`}
+            aria-label="Volume musik"
+          />
+          <span className="w-8 text-right text-[9px] font-mono text-[var(--text-label)] tabular-nums">{volValue}%</span>
         </div>
 
         <div className="flex gap-2">

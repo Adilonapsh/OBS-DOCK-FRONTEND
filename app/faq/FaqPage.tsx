@@ -51,6 +51,12 @@ export default function FaqPage() {
               <ArrowLeft className="w-3.5 h-3.5" /> Beranda
             </Link>
             <Link
+              href="/how-to-use"
+              className="hidden md:inline-flex items-center h-9 px-3.5 rounded-full text-[12px] font-bold text-[#334155] hover:text-[#0f172a] hover:bg-[#f1f5f9] transition-colors"
+            >
+              Cara Pakai
+            </Link>
+            <Link
               href="/support"
               className="inline-flex items-center h-9 px-3.5 rounded-full border border-[#e2e8f0] bg-white text-[12px] font-bold text-[#334155] hover:border-[#cbd5e1] hover:text-[#0f172a] transition-colors"
             >

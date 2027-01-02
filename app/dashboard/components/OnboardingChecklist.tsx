@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowRight,
+  BookOpen,
   Check,
   CheckCircle2,
   ChevronUp,
@@ -33,18 +34,18 @@ const STEPS: Step[] = [
     id: 'obs',
     title: 'Hubungkan OBS Studio',
     description:
-      'Buka halaman Connections → OBS Studio. Aktifkan WebSocket di OBS (Tools → WebSocket Server Settings), lalu isi host, port, dan password di sana dan simpan.',
-    href: '/connections',
-    cta: 'Buka Connections',
+      'Buka menu Connection → OBS Studio. Aktifkan WebSocket di OBS (Tools → WebSocket Server Settings), lalu isi host, port, dan password di sana dan simpan.',
+    href: '/connection',
+    cta: 'Buka Connection',
     icon: Monitor,
   },
   {
     id: 'tiktok',
     title: 'Hubungkan akun TikTok',
     description:
-      'Buka halaman Connections → TikTok, isi username TikTok, lalu simpan. Chat, gift, like, dan jumlah penonton akan masuk saat live.',
-    href: '/connections',
-    cta: 'Buka Connections',
+      'Buka menu Connection → TikTok, isi username TikTok, lalu simpan. Chat, gift, like, dan jumlah penonton akan masuk saat live.',
+    href: '/connection',
+    cta: 'Buka Connection',
     icon: Music2,
   },
   {
@@ -60,9 +61,9 @@ const STEPS: Step[] = [
     id: 'streamerbot',
     title: 'Hubungkan Streamer.bot',
     description:
-      'Opsional. Diatur di halaman Connections → Streamer.bot. Diperlukan kalau kamu juga live di Twitch/YouTube/Kick atau memakai event & action Streamer.bot.',
-    href: '/connections',
-    cta: 'Buka Connections',
+      'Opsional. Diatur di menu Connection → Streamer.bot. Diperlukan kalau kamu juga live di Twitch/YouTube/Kick atau memakai event & action Streamer.bot.',
+    href: '/connection',
+    cta: 'Buka Connection',
     icon: Plug,
     optional: true,
   },
@@ -395,18 +396,26 @@ export default function OnboardingChecklist({ userId }: { userId?: string }) {
         })}
       </div>
 
-      <div className="relative px-5 py-3 border-t border-white/5 flex items-center justify-between gap-3">
+      <div className="relative px-5 py-3 border-t border-white/5 flex items-center justify-between gap-3 flex-wrap">
         <p className="text-[9px] font-bold text-gray-600">
           Panduan ini bisa dibuka lagi dari tombol <span className="text-gray-400">Panduan</span> di bawah dashboard.
         </p>
-        <button
-          type="button"
-          onClick={dismiss}
-          className="shrink-0 inline-flex items-center gap-1 text-[9px] font-black uppercase tracking-wider text-gray-500 hover:text-white transition-colors"
-        >
-          {allDone ? <X className="w-3 h-3" /> : <ChevronUp className="w-3 h-3" />}
-          {allDone ? 'Sembunyikan' : 'Ringkas'}
-        </button>
+        <div className="flex items-center gap-3 shrink-0">
+          <Link
+            href="/how-to-use"
+            className="inline-flex items-center gap-1 text-[9px] font-black uppercase tracking-wider text-[#7db9e8] hover:text-white transition-colors"
+          >
+            <BookOpen className="w-3 h-3" /> Panduan lengkap
+          </Link>
+          <button
+            type="button"
+            onClick={dismiss}
+            className="shrink-0 inline-flex items-center gap-1 text-[9px] font-black uppercase tracking-wider text-gray-500 hover:text-white transition-colors"
+          >
+            {allDone ? <X className="w-3 h-3" /> : <ChevronUp className="w-3 h-3" />}
+            {allDone ? 'Sembunyikan' : 'Ringkas'}
+          </button>
+        </div>
       </div>
     </section>
   );

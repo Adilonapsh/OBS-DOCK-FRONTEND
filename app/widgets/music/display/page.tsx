@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useRef, Suspense } from 'react';
+import { useEffect, useState, useRef, useCallback, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { io, Socket } from 'socket.io-client';
 import { getSocketUrl } from '../../_shared/utils/socket';
@@ -304,6 +304,9 @@ type SongUpdate = {
   isPlaying: boolean;
   position: number;
   duration: number;
+  // Volume output (0-100) + mute dari Dock / Mobile Dock.
+  volume?: number;
+  muted?: boolean;
   reporterId?: string | null;
   // Nomor urut perintah lompat posisi dari server. Display HANYA seek
   // saat angka ini berubah; laporan progres rutin (tiap detik) diabaikan
@@ -539,6 +542,23 @@ function MusicInner() {
   // update > 7 dtk, kunci dianggap basi dan display ini boleh mengambil alih.
   const reporterIdRef = useRef<string | null>(null);
   const lastReporterBeatRef = useRef(0);
+  // Volume output dari Dock / Mobile Dock (0..1) + mute terpisah. Dipakai
+  // semua tempat yang menyetel volume player (sync, keep-alive OBS, fade).
+  const volumeRef = useRef(1);
+  const userMutedRef = useRef(false);
+  const outputGain = useCallback(() => {
+    if (forceMuted || userMutedRef.current) return 0;
+    return Math.max(0, Math.min(1, volumeRef.current));
+  }, [forceMuted]);
+  const applyOutputGain = useCallback(() => {
+    const gain = outputGain();
+    try { if (audioRef.current) audioRef.current.volume = gain; } catch { /* abaikan */ }
+    try {
+      if (ytPlayerRef.current && ytReadyRef.current) {
+        ytPlayerRef.current.setVolume(Math.round(gain * 100));
+      }
+    } catch { /* abaikan */ }
+  }, [outputGain]);
 
   useEffect(() => loadGoogleFont(font, '400;700;900', 'music-font'), [font]);
 
@@ -589,6 +609,15 @@ function MusicInner() {
         lastReporterBeatRef.current = rid ? Date.now() : 0;
         setReporterId(rid);
       }
+      // Volume + mute dari dock/mobile dock: terapkan langsung ke player yang
+      // sedang aktif tanpa menunggu efek sync berikutnya.
+      const prevVol = volumeRef.current;
+      const prevMuted = userMutedRef.current;
+      if (typeof data.volume === 'number' && isFinite(data.volume)) {
+        volumeRef.current = Math.max(0, Math.min(100, Math.round(data.volume))) / 100;
+      }
+      userMutedRef.current = data.muted === true || volumeRef.current <= 0;
+      if (volumeRef.current !== prevVol || userMutedRef.current !== prevMuted) applyOutputGain();
       const q = Array.isArray(data.queue) ? data.queue : [];
       setQueue(q);
       const idx = Math.max(0, Math.min(typeof data.currentIndex === 'number' ? data.currentIndex : 0, Math.max(0, q.length - 1)));
@@ -642,7 +671,7 @@ function MusicInner() {
       socket.disconnect();
       socketRef.current = null;
     };
-  }, [privateKey, simulate]);
+  }, [privateKey, simulate, applyOutputGain]);
 
   // Display murni penampil: satu-satunya kontrol yang dikirim adalah 'next'
   // otomatis saat lagu selesai (disertai songId agar server bisa dedup bila
@@ -726,9 +755,12 @@ function MusicInner() {
     const steps = 10;
     const stepMs = Math.max(20, Math.floor(fadeOutMs / steps));
     let step = 0;
+    // Ramp dari volume output saat ini (bukan selalu 100%) agar tidak ada
+    // lonjakan volume saat fade-out dimulai.
+    const baseGain = outputGain();
     const tick = setInterval(() => {
       step += 1;
-      const v = Math.max(0, 1 - step / steps);
+      const v = Math.max(0, baseGain * (1 - step / steps));
       try {
         if (audioRef.current) audioRef.current.volume = v;
       } catch { /* abaikan */ }
@@ -748,12 +780,8 @@ function MusicInner() {
       clearInterval(tick);
       setDisplaySong(null);
       setFadingOut(false);
-      try {
-        if (audioRef.current) audioRef.current.volume = 1;
-      } catch { /* abaikan */ }
-      try {
-        if (ytPlayerRef.current && ytReadyRef.current) ytPlayerRef.current.setVolume(100);
-      } catch { /* abaikan */ }
+      // Kembalikan ke volume output yang sedang aktif (bisa < 100% / mute).
+      applyOutputGain();
     }, fadeOutMs + 100);
     return () => clearInterval(tick);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -836,7 +864,7 @@ function MusicInner() {
               }
             }
             if (!allowSound) { try { yt.mute(); } catch { /* abaikan */ } }
-            else { try { yt.unMute(); yt.setVolume(100); } catch { /* abaikan */ } }
+            else { try { yt.unMute(); yt.setVolume(Math.round(outputGain() * 100)); } catch { /* abaikan */ } }
             if (liveRef.current.isPlaying) yt.playVideo();
             else yt.pauseVideo();
           } catch { /* coba lagi tick berikut */ }
@@ -860,7 +888,7 @@ function MusicInner() {
         lastAudioUrlRef.current = curUrl;
         a.src = curUrl;
       }
-      a.volume = 1;
+      a.volume = outputGain();
       a.muted = forceMuted ? true : !(obsMode || unblockedRef.current);
       if (liveRef.current.isPlaying) {
         a.play().catch((err) => {
@@ -902,16 +930,17 @@ function MusicInner() {
       const song = queue[Math.min(currentIndex, Math.max(0, queue.length - 1))];
       if (!song) return;
       try {
+        const gain = outputGain();
         if (song.kind === 'audio') {
           const a = audioRef.current;
           if (!a) return;
           if (a.muted) a.muted = false;
-          if (a.volume < 0.99) a.volume = 1;
+          if (Math.abs(a.volume - gain) > 0.005) a.volume = gain;
           if (a.paused) a.play().catch(() => {});
         } else if (song.kind === 'youtube') {
           const yt = ytPlayerRef.current;
           if (!yt || !ytReadyRef.current) return;
-          try { yt.unMute(); yt.setVolume(100); } catch { /* player belum siap */ }
+          try { yt.unMute(); yt.setVolume(Math.round(gain * 100)); } catch { /* player belum siap */ }
           yt.playVideo();
         }
       } catch { /* player belum siap */ }
@@ -919,7 +948,7 @@ function MusicInner() {
     keepAlive();
     const id = setInterval(keepAlive, 1500);
     return () => clearInterval(id);
-  }, [obsMode, forceMuted, simulate, isPlaying, queue, currentIndex]);
+  }, [obsMode, forceMuted, simulate, isPlaying, queue, currentIndex, outputGain]);
 
   // --- Poll posisi media (UI) + deteksi audio macet/diblokir ---
   useEffect(() => {
@@ -944,10 +973,11 @@ function MusicInner() {
               const song = queue[Math.min(currentIndex, queue.length - 1)];
               if (song?.kind === 'youtube' && ytReadyRef.current && ytPlayerRef.current) {
                 ytPlayerRef.current.unMute();
-                ytPlayerRef.current.setVolume(100);
+                ytPlayerRef.current.setVolume(Math.round(outputGain() * 100));
                 ytPlayerRef.current.playVideo();
               } else if (song?.kind === 'audio' && audioRef.current) {
                 audioRef.current.muted = false;
+                audioRef.current.volume = outputGain();
                 audioRef.current.play().catch(() => {});
               }
             } catch { /* abaikan */ }
@@ -1011,7 +1041,7 @@ function MusicInner() {
       }
     }, 500);
     return () => clearInterval(id);
-  }, [simulate, queue, currentIndex]);
+  }, [simulate, queue, currentIndex, outputGain]);
 
   // --- Lapor progress ke server tiap 0,5 detik (hanya reporter) ---
   useEffect(() => {
@@ -1169,7 +1199,7 @@ function MusicInner() {
             a.src = curUrl;
           }
           a.muted = false;
-          a.volume = 1;
+          a.volume = outputGain();
           a.play().catch(() => { /* tetap diblokir - tombol muncul lagi */ });
         }
       } catch { /* abaikan */ }
@@ -1180,7 +1210,7 @@ function MusicInner() {
             ytPlayerRef.current.loadVideoById(curVideoId);
           }
           ytPlayerRef.current.unMute();
-          ytPlayerRef.current.setVolume(100);
+          ytPlayerRef.current.setVolume(Math.round(outputGain() * 100));
           ytPlayerRef.current.playVideo();
           ytDone = true;
         }

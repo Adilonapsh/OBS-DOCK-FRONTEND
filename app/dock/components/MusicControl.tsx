@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
-import { Play, Pause, SkipForward, SkipBack, Trash2, Plus, Music, GripVertical, ChevronUp, ChevronDown, Heart, ExternalLink, Loader2, Ban, Search, X, History, Link2 } from 'lucide-react';
+import { Play, Pause, SkipForward, SkipBack, Trash2, Plus, Music, GripVertical, ChevronUp, ChevronDown, Heart, ExternalLink, Loader2, Ban, Search, X, History, Link2, Volume2, VolumeX } from 'lucide-react';
 import { getSocketUrl } from '../../widgets/_shared/utils/socket';
 import { useLikedSongs } from '@/app/hooks/useLikedSongs';
 import { useSongBlacklist } from '@/app/hooks/useSongBlacklist';
@@ -29,6 +29,9 @@ export type SongState = {
   isPlaying: boolean;
   position: number;
   duration: number;
+  /** Volume output player (0-100) + mute; diatur dari dock/mobile dock. */
+  volume?: number;
+  muted?: boolean;
   /** true hanya saat player benar-benar memutar (bukan buffering/loading). */
   advancing?: boolean;
   updatedAt: number;
@@ -82,6 +85,9 @@ export default function MusicControl({
   const [historyOpen, setHistoryOpen] = useState(false);
   // Posisi drag slider (seek) - dikirim ke server saat dilepas agar tidak spam.
   const [seekDrag, setSeekDrag] = useState<number | null>(null);
+  // Nilai slider volume saat di-drag (optimistic) agar tidak meloncat balik
+  // menunggu echo song-update dari server.
+  const [volDrag, setVolDrag] = useState<number | null>(null);
   // Sort queue via drag handle / tombol up-down - dikirim ke server (song-control move).
   const [dragFrom, setDragFrom] = useState<number | null>(null);
   const [dragOver, setDragOver] = useState<number | null>(null);
@@ -423,6 +429,16 @@ export default function MusicControl({
   const dur = song?.duration || 0;
   // Nilai slider: saat di-drag tampilkan posisi drag, selain itu ikuti server.
   const sliderPos = seekDrag ?? Math.min(effPos, Math.max(dur, 0));
+  // Volume output (0-100) + mute tersinkron via server `song-update`.
+  const serverVolume = typeof song?.volume === 'number' ? Math.max(0, Math.min(100, Math.round(song.volume))) : 100;
+  const volValue = volDrag ?? serverVolume;
+  const volSilent = volValue <= 0 || (volDrag === null && Boolean(song?.muted));
+  const sendVolume = (v: number) => {
+    const clamped = Math.max(0, Math.min(100, Math.round(v)));
+    setVolDrag(clamped);
+    control('volume', { volume: clamped });
+  };
+  const toggleMute = () => control(volSilent ? 'unmute' : 'mute');
   const commitSeek = () => {
     if (seekDrag === null) return;
     control('seek', { seconds: seekDrag });
@@ -530,6 +546,38 @@ export default function MusicControl({
               <span>{fmtTime(dur)}</span>
             </div>
           </div>
+        </div>
+        {/* Volume output music player (khusus dock & mobile dock). */}
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={toggleMute}
+            className={`shrink-0 h-7 w-7 grid place-items-center rounded-full border transition-colors ${
+              volSilent
+                ? 'bg-rose-500/15 border-rose-500/35 text-rose-400'
+                : 'bg-white/5 border-white/10 text-gray-300 hover:text-white hover:bg-white/10'
+            }`}
+            title={volSilent ? 'Unmute musik' : 'Mute musik'}
+            aria-label={volSilent ? 'Unmute musik' : 'Mute musik'}
+            aria-pressed={volSilent}
+          >
+            {volSilent ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+          </button>
+          <input
+            type="range"
+            min={0}
+            max={100}
+            step={1}
+            value={volValue}
+            onChange={(e) => sendVolume(parseFloat(e.target.value))}
+            onPointerUp={() => setVolDrag(null)}
+            onKeyUp={() => setVolDrag(null)}
+            onBlur={() => setVolDrag(null)}
+            className="flex-1 h-1 appearance-none cursor-pointer accent-green-500 bg-white/10 rounded-full"
+            title={`Volume musik ${volValue}%`}
+            aria-label="Volume musik"
+          />
+          <span className="w-8 text-right text-[9px] font-mono text-gray-500 tabular-nums">{volValue}%</span>
         </div>
         {/* Satu input: URL langsung masuk queue, judul/artis dicari di YouTube */}
         <div className="space-y-1.5">
