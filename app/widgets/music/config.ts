@@ -27,6 +27,18 @@ export const MUSIC_QUEUE_POS = [
   { value: 'right', label: 'Kanan' },
 ] as const;
 
+export const MUSIC_QUEUE_ANIMS = [
+  { value: 'slide-from-bottom', label: 'Slide dari Bawah' },
+  { value: 'slide-from-top', label: 'Slide dari Atas' },
+  { value: 'slide-from-left', label: 'Slide dari Kiri' },
+  { value: 'slide-from-right', label: 'Slide dari Kanan' },
+  { value: 'fade', label: 'Fade' },
+  { value: 'zoom', label: 'Zoom' },
+  { value: 'bounce', label: 'Bounce' },
+  { value: 'flip', label: 'Flip 3D' },
+  { value: 'none', label: 'Tanpa Animasi' },
+] as const;
+
 export const SONG_ROLES = [
   { value: 'all', label: 'Semua User' },
   { value: 'broadcaster', label: 'Broadcaster / Owner' },
@@ -44,6 +56,14 @@ export const MUSIC_DEFAULTS = {
   accent: '#22c55e',
   showQueue: true,
   maxQueue: 5,
+  // Tampilkan seluruh antrean (dengan nomor urut) saat antrean berubah,
+  // lalu lipat kembali ke tampilan bergilir setelah N detik (0 = tetap terbuka).
+  queueShowAll: false as boolean,
+  queueCollapseSec: 10 as number,
+  // Setelah melipat, daftar penuh muncul lagi otomatis setelah N detik (0 = hanya saat antrean berubah).
+  queueReopenSec: 20 as number,
+  // Animasi saat panel antrean muncul / membuka daftar penuh / melipat kembali.
+  queueAnim: 'slide-from-bottom' as string,
   showProgress: true,
   command: '!song',
   nsfwFilter: true,
@@ -96,6 +116,10 @@ export function buildMusicUrl(base: string, s: MusicSettings): string {
   p.set('accent', s.accent);
   p.set('showQueue', s.showQueue ? '1' : '0');
   p.set('maxQueue', String(s.maxQueue));
+  p.set('queueShowAll', s.queueShowAll ? '1' : '0');
+  p.set('queueCollapseSec', String((s as unknown as { queueCollapseSec?: number }).queueCollapseSec ?? 10));
+  p.set('queueReopenSec', String((s as unknown as { queueReopenSec?: number }).queueReopenSec ?? 20));
+  p.set('queueAnim', (s as unknown as { queueAnim?: string }).queueAnim || 'slide-from-bottom');
   p.set('showProgress', s.showProgress ? '1' : '0');
   p.set('queuePos', (s as unknown as { queuePos: string }).queuePos || 'bottom');
   p.set('waveLayout', (s as unknown as { waveLayout?: string }).waveLayout || 'horizontal');

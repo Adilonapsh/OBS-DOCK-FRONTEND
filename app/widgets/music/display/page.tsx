@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useRef, useCallback, Suspense } from 'react';
+import { useEffect, useState, useRef, useCallback, Suspense, type CSSProperties } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { io, Socket } from 'socket.io-client';
 import { getSocketUrl } from '../../_shared/utils/socket';
@@ -8,7 +8,7 @@ import { getStringParam, getIntParam, getBoolParam } from '../../_shared/utils/u
 import { loadGoogleFont } from '../../_shared/utils/font';
 import { getPositionStyle } from '../../_shared/constants/positions';
 import { AutoScale } from '../../_shared/components/AutoScale';
-import { contrastText, isLightBg, readableOn, READABLE_SHADOW } from '../../_shared/utils/color';
+import { contrastText, hexToRgba, isLightBg, readableOn, shadeHex, READABLE_SHADOW } from '../../_shared/utils/color';
 import {
   ClassicTheme,
   MatteTheme,
@@ -164,40 +164,414 @@ async function getVibrantPalette(src: string | null, seed = ''): Promise<AccentP
   }
 }
 
-function QueueRotator({ queue, currentIndex, accent, showQueue, maxQueue, className, pixel }: {
+// Pilihan animasi panel antrean (?queueAnim=...) -> kelas CSS.
+const QUEUE_ANIM_CLASS: Record<string, string> = {
+  'slide-from-bottom': 'qanim qanim-slide-up',
+  'slide-from-top': 'qanim qanim-slide-down',
+  'slide-from-left': 'qanim qanim-slide-left',
+  'slide-from-right': 'qanim qanim-slide-right',
+  'fade': 'qanim qanim-fade',
+  'zoom': 'qanim qanim-zoom',
+  'bounce': 'qanim qanim-bounce',
+  'flip': 'qanim qanim-flip',
+};
+
+// ===== Gaya antrean per tema (biar panel queue ikut bahasa visual tema yang dipilih) =====
+type QueueSkin = {
+  cardClass: string;
+  cardStyle: CSSProperties;
+  useThumbBg: boolean;
+  headerStyle: CSSProperties;
+  rowClass: string;
+  rowStyle: (isCurrent: boolean, idx: number) => CSSProperties;
+  numStyle: (isCurrent: boolean, idx: number) => CSSProperties;
+  titleStyle: (isCurrent: boolean) => CSSProperties;
+  requesterStyle: (isCurrent: boolean) => CSSProperties;
+  badgeStyle: CSSProperties;
+  thumbClass: string;
+  thumbStyle: (isCurrent: boolean) => CSSProperties;
+  stripColors?: string[];
+  accentBar?: boolean;
+};
+
+function withAlpha(color: string, pct: number): string {
+  if (!color || color === 'transparent') return 'transparent';
+  if (color.startsWith('#')) return hexToRgba(color, pct);
+  if (color.startsWith('rgb(')) return color.replace('rgb(', 'rgba(').replace(')', `, ${Math.max(0, Math.min(100, pct)) / 100})`);
+  return color;
+}
+
+function buildQueueSkin({
+  theme,
+  accent,
+  bgColor,
+  textColor,
+  palette,
+  expanded,
+  pixel,
+}: {
+  theme: string;
+  accent: string;
+  bgColor: string;
+  textColor: string;
+  palette: AccentPalette;
+  expanded: boolean;
+  pixel?: boolean;
+}): QueueSkin {
+  const safeAccent = accent && accent !== 'transparent' ? accent : '#22c55e';
+  const safeBg = bgColor && bgColor !== 'transparent' ? bgColor : '#0a0a0a';
+  const safeText = textColor && textColor !== 'transparent' ? textColor : '#ffffff';
+  const headerBase: CSSProperties = { fontSize: 8, letterSpacing: '0.1em', fontWeight: 900, textTransform: 'uppercase' };
+  const pill = (bg: string, darkText = '#141414'): CSSProperties => ({
+    background: bg,
+    color: contrastText(bg, '#ffffff', darkText),
+    padding: '1px 6px',
+    borderRadius: 999,
+    lineHeight: 1.35,
+  });
+
+  switch (theme) {
+    case 'classic': {
+      return {
+        cardClass: 'relative w-full overflow-hidden rounded-2xl px-3 py-2 border border-white/10 backdrop-blur-xl',
+        cardStyle: { color: safeText },
+        useThumbBg: true,
+        headerStyle: { ...headerBase, color: withAlpha(safeText, 58), textShadow: READABLE_SHADOW },
+        rowClass: 'rounded-lg px-1.5 py-1',
+        rowStyle: (isCurrent) => ({ background: isCurrent ? 'rgba(255,255,255,0.12)' : 'transparent' }),
+        numStyle: (isCurrent) => ({ color: safeAccent, opacity: isCurrent ? 1 : 0.82, textShadow: READABLE_SHADOW }),
+        titleStyle: (isCurrent) => ({ color: safeText, opacity: isCurrent ? 1 : 0.92, textShadow: READABLE_SHADOW }),
+        requesterStyle: (isCurrent) => ({ color: withAlpha(safeText, 84), textShadow: READABLE_SHADOW, opacity: isCurrent ? 1 : 0.86 }),
+        badgeStyle: pill(safeAccent),
+        thumbClass: 'w-8 h-[18px] object-cover shrink-0',
+        thumbStyle: () => ({ borderRadius: 4 }),
+      };
+    }
+    case 'matte':
+    case 'card': {
+      const isCard = theme === 'card';
+      const numColor = readableOn('#ffffff', safeAccent, 4.5, safeAccent, '#111111');
+      return {
+        cardClass: 'relative w-full overflow-hidden rounded-2xl px-3 py-2 border border-zinc-200',
+        cardStyle: {
+          background: '#ffffff',
+          color: '#18181b',
+          boxShadow: isCard ? '0 25px 50px -12px rgba(0,0,0,0.45)' : '0 10px 25px -5px rgba(0,0,0,0.22)',
+        },
+        useThumbBg: false,
+        headerStyle: { ...headerBase, color: 'rgba(0,0,0,0.48)' },
+        rowClass: 'rounded-lg px-1.5 py-1',
+        rowStyle: (isCurrent) => ({ background: isCurrent ? 'rgba(0,0,0,0.06)' : 'transparent' }),
+        numStyle: (isCurrent) => ({ color: numColor, opacity: isCurrent ? 1 : 0.78 }),
+        titleStyle: (isCurrent) => ({ color: '#18181b', opacity: isCurrent ? 1 : 0.94 }),
+        requesterStyle: () => ({ color: '#6b7280' }),
+        badgeStyle: pill(safeAccent, '#111111'),
+        thumbClass: 'w-8 h-[18px] object-cover shrink-0',
+        thumbStyle: () => ({ borderRadius: 4 }),
+      };
+    }
+    case 'mattedark':
+      return {
+        cardClass: 'relative w-full overflow-hidden rounded-2xl px-3 py-2 border border-white/10',
+        cardStyle: { background: safeBg, color: '#ffffff' },
+        useThumbBg: false,
+        headerStyle: { ...headerBase, color: 'rgba(255,255,255,0.5)' },
+        rowClass: 'rounded-lg px-1.5 py-1',
+        rowStyle: (isCurrent) => ({ background: isCurrent ? 'rgba(255,255,255,0.10)' : 'transparent' }),
+        numStyle: (isCurrent) => ({ color: readableOn(safeBg, safeAccent, 3, '#ffffff', '#111111'), opacity: isCurrent ? 1 : 0.8 }),
+        titleStyle: (isCurrent) => ({ color: '#ffffff', opacity: isCurrent ? 1 : 0.9 }),
+        requesterStyle: () => ({ color: 'rgba(255,255,255,0.8)' }),
+        badgeStyle: pill(safeAccent),
+        thumbClass: 'w-8 h-[18px] object-cover shrink-0',
+        thumbStyle: () => ({ borderRadius: 4 }),
+      };
+    case 'compact':
+      return {
+        cardClass: `relative w-full overflow-hidden px-3 py-2 border border-white/10 shadow-lg ${expanded ? 'rounded-2xl' : 'rounded-full'}`,
+        cardStyle: { background: withAlpha(safeBg, 100), color: '#ffffff' },
+        useThumbBg: false,
+        headerStyle: { ...headerBase, color: 'rgba(255,255,255,0.5)' },
+        rowClass: 'rounded-full px-1.5 py-1',
+        rowStyle: (isCurrent) => ({ background: isCurrent ? 'rgba(255,255,255,0.10)' : 'transparent' }),
+        numStyle: (isCurrent) => ({ color: readableOn(safeBg, safeAccent, 3, '#ffffff', '#111111'), opacity: isCurrent ? 1 : 0.8 }),
+        titleStyle: (isCurrent) => ({ color: '#ffffff', opacity: isCurrent ? 1 : 0.9 }),
+        requesterStyle: () => ({ color: 'rgba(255,255,255,0.8)' }),
+        badgeStyle: pill(safeAccent),
+        thumbClass: 'w-[18px] h-[18px] object-cover shrink-0',
+        thumbStyle: () => ({ borderRadius: 999 }),
+      };
+    case 'compactinverted':
+      return {
+        cardClass: `relative w-full overflow-hidden px-3 py-2 border border-black/10 shadow-lg ${expanded ? 'rounded-2xl' : 'rounded-full'}`,
+        cardStyle: { background: '#ffffff', color: '#111111' },
+        useThumbBg: false,
+        headerStyle: { ...headerBase, color: 'rgba(0,0,0,0.45)' },
+        rowClass: 'rounded-full px-1.5 py-1',
+        rowStyle: (isCurrent) => ({ background: isCurrent ? 'rgba(0,0,0,0.06)' : 'transparent' }),
+        numStyle: (isCurrent) => ({ color: readableOn('#ffffff', safeAccent, 4.5, safeAccent, '#111111'), opacity: isCurrent ? 1 : 0.78 }),
+        titleStyle: (isCurrent) => ({ color: '#111111', opacity: isCurrent ? 1 : 0.94 }),
+        requesterStyle: () => ({ color: '#52525b' }),
+        badgeStyle: pill(safeAccent, '#111111'),
+        thumbClass: 'w-[18px] h-[18px] object-cover shrink-0',
+        thumbStyle: () => ({ borderRadius: 999 }),
+      };
+    case 'simple':
+      return {
+        cardClass: 'relative w-full overflow-visible px-0 py-1',
+        cardStyle: { background: 'transparent', color: '#ffffff' },
+        useThumbBg: false,
+        headerStyle: { ...headerBase, color: 'rgba(255,255,255,0.72)', textShadow: READABLE_SHADOW },
+        rowClass: 'py-0.5',
+        rowStyle: () => ({ background: 'transparent' }),
+        numStyle: (isCurrent) => ({ color: safeAccent, opacity: isCurrent ? 1 : 0.82, textShadow: READABLE_SHADOW }),
+        titleStyle: (isCurrent) => ({ color: '#ffffff', opacity: isCurrent ? 1 : 0.92, textShadow: READABLE_SHADOW }),
+        requesterStyle: () => ({ color: 'rgba(255,255,255,0.86)', textShadow: READABLE_SHADOW }),
+        badgeStyle: { color: withAlpha(safeAccent, 100), textShadow: READABLE_SHADOW, padding: 0, borderRadius: 0 },
+        thumbClass: 'w-8 h-[18px] object-cover shrink-0',
+        thumbStyle: () => ({ borderRadius: 4, boxShadow: '0 1px 6px rgba(0,0,0,0.55)' }),
+      };
+    case 'vinyl':
+      return {
+        cardClass: `relative w-full overflow-hidden px-3 py-2 border border-white/10 shadow-xl backdrop-blur ${expanded ? 'rounded-2xl' : 'rounded-full'}`,
+        cardStyle: { background: 'rgba(0,0,0,0.80)', color: '#ffffff' },
+        useThumbBg: false,
+        headerStyle: { ...headerBase, color: 'rgba(255,255,255,0.5)' },
+        rowClass: 'rounded-full px-1.5 py-1',
+        rowStyle: (isCurrent) => ({ background: isCurrent ? 'rgba(255,255,255,0.10)' : 'transparent' }),
+        numStyle: (isCurrent) => ({ color: readableOn('#000000', safeAccent, 3, safeAccent, '#ffffff'), opacity: isCurrent ? 1 : 0.8 }),
+        titleStyle: (isCurrent) => ({ color: '#ffffff', opacity: isCurrent ? 1 : 0.9 }),
+        requesterStyle: () => ({ color: 'rgba(255,255,255,0.82)' }),
+        badgeStyle: pill(safeAccent),
+        thumbClass: 'w-[18px] h-[18px] object-cover shrink-0',
+        thumbStyle: () => ({ borderRadius: 999, border: '2px solid rgba(255,255,255,0.2)' }),
+      };
+    case 'vinyl-disc':
+      return {
+        cardClass: `relative w-full overflow-hidden px-3 py-2 backdrop-blur shadow-xl ${expanded ? 'rounded-2xl' : 'rounded-full'}`,
+        cardStyle: {
+          background: 'rgba(18,18,22,0.80)',
+          color: '#ffffff',
+          border: `1px solid ${withAlpha(safeAccent, 55)}`,
+          boxShadow: `0 0 28px ${withAlpha(safeAccent, 42)}`,
+        },
+        useThumbBg: false,
+        headerStyle: { ...headerBase, color: 'rgba(255,255,255,0.55)' },
+        rowClass: 'rounded-full px-1.5 py-1',
+        rowStyle: (isCurrent) => ({ background: isCurrent ? 'rgba(255,255,255,0.10)' : 'transparent' }),
+        numStyle: (isCurrent) => ({ color: safeAccent, opacity: isCurrent ? 1 : 0.82 }),
+        titleStyle: (isCurrent) => ({ color: '#ffffff', opacity: isCurrent ? 1 : 0.9 }),
+        requesterStyle: () => ({ color: 'rgba(255,255,255,0.82)' }),
+        badgeStyle: pill(safeAccent),
+        thumbClass: 'w-[18px] h-[18px] object-cover shrink-0',
+        thumbStyle: () => ({ borderRadius: 999, border: `1.5px solid ${withAlpha(safeAccent, 75)}` }),
+      };
+    case 'color-palette':
+      return {
+        cardClass: 'relative w-full overflow-hidden rounded-2xl px-3 pt-4 pb-2 border border-white/10',
+        cardStyle: { background: '#0f0f0f', color: '#ffffff' },
+        useThumbBg: false,
+        headerStyle: { ...headerBase, color: 'rgba(255,255,255,0.55)' },
+        rowClass: 'rounded-lg px-1.5 py-1',
+        rowStyle: (isCurrent) => ({ background: isCurrent ? 'rgba(255,255,255,0.09)' : 'transparent' }),
+        numStyle: (isCurrent) => ({ color: readableOn('#0f0f0f', safeAccent, 3, safeAccent, '#ffffff'), opacity: isCurrent ? 1 : 0.82 }),
+        titleStyle: (isCurrent) => ({ color: '#ffffff', opacity: isCurrent ? 1 : 0.9 }),
+        requesterStyle: () => ({ color: 'rgba(255,255,255,0.82)' }),
+        badgeStyle: pill(safeAccent),
+        thumbClass: 'w-8 h-[18px] object-cover shrink-0',
+        thumbStyle: () => ({ borderRadius: 4 }),
+        stripColors: [palette.Vibrant, palette.Muted, palette.DarkVibrant, palette.DarkMuted, palette.LightVibrant],
+      };
+    case 'brutalist':
+      return {
+        cardClass: 'relative w-full overflow-hidden px-3 pt-4 pb-2',
+        cardStyle: { background: '#ffffff', border: '4px solid #000000', borderRadius: 0, boxShadow: '5px 5px 0 #000000', color: '#000000' },
+        useThumbBg: false,
+        accentBar: true,
+        headerStyle: { ...headerBase, color: '#000000', fontSize: 9, letterSpacing: '0.08em' },
+        rowClass: 'px-1.5 py-1',
+        rowStyle: (isCurrent) => ({ background: isCurrent ? '#000000' : 'transparent', border: '2px solid #000000' }),
+        numStyle: (isCurrent) => ({
+          background: safeAccent,
+          color: contrastText(safeAccent, '#ffffff', '#000000'),
+          border: '2px solid #000000',
+          padding: '1px 4px',
+          borderRadius: 0,
+          fontWeight: 900,
+        }),
+        titleStyle: (isCurrent) => ({ color: isCurrent ? '#ffffff' : '#000000' }),
+        requesterStyle: (isCurrent) => ({ color: isCurrent ? 'rgba(255,255,255,0.86)' : 'rgba(0,0,0,0.65)' }),
+        badgeStyle: { ...pill(safeAccent, '#000000'), borderRadius: 0, border: '2px solid #000000', padding: '1px 5px' },
+        thumbClass: 'w-8 h-[18px] object-cover shrink-0',
+        thumbStyle: (isCurrent) => ({ borderRadius: 0, border: `2px solid ${isCurrent ? '#ffffff' : '#000000'}` }),
+      };
+    case 'wave':
+      return {
+        cardClass: `relative w-full overflow-hidden shadow-xl ${expanded ? 'rounded-[28px]' : 'rounded-full'}`,
+        cardStyle: {
+          background: `radial-gradient(circle at 15% 140%, ${withAlpha(safeAccent, 55)}, transparent 60%), radial-gradient(circle at 85% -40%, ${withAlpha(safeAccent, 35)}, transparent 55%), #0c0c0c`,
+          border: `1px solid ${withAlpha(safeAccent, 45)}`,
+          color: '#ffffff',
+        },
+        useThumbBg: false,
+        headerStyle: { ...headerBase, color: 'rgba(255,255,255,0.55)' },
+        rowClass: 'rounded-full px-1.5 py-1',
+        rowStyle: (isCurrent) => ({ background: isCurrent ? 'rgba(255,255,255,0.10)' : 'transparent' }),
+        numStyle: (isCurrent) => ({ color: readableOn('#0c0c0c', safeAccent, 3, safeAccent, '#ffffff'), opacity: isCurrent ? 1 : 0.82 }),
+        titleStyle: (isCurrent) => ({ color: '#ffffff', opacity: isCurrent ? 1 : 0.9 }),
+        requesterStyle: () => ({ color: 'rgba(255,255,255,0.82)' }),
+        badgeStyle: pill(safeAccent),
+        thumbClass: 'w-[18px] h-[18px] object-cover shrink-0',
+        thumbStyle: () => ({ borderRadius: 999, border: '2px solid #0c0c0c' }),
+      };
+    case 'retro8bit':
+      return {
+        cardClass: 'relative w-full overflow-hidden px-3 py-2',
+        cardStyle: {
+          background: safeBg,
+          border: `2px solid ${safeAccent}`,
+          borderRadius: 0,
+          boxShadow: `4px 4px 0 ${shadeHex(safeBg, 0.5)}`,
+          color: '#ffffff',
+        },
+        useThumbBg: false,
+        headerStyle: { ...headerBase, color: 'rgba(255,255,255,0.55)', fontSize: 7, letterSpacing: '0.2em' },
+        rowClass: '',
+        rowStyle: (isCurrent) => ({
+          background: isCurrent ? 'rgba(255,255,255,0.12)' : 'transparent',
+          padding: '3px 4px',
+          borderRadius: 0,
+        }),
+        numStyle: (isCurrent) => ({ color: safeAccent, opacity: isCurrent ? 1 : 0.85 }),
+        titleStyle: (isCurrent) => ({ color: '#ffffff', opacity: isCurrent ? 1 : 0.9 }),
+        requesterStyle: () => ({ color: 'rgba(255,255,255,0.8)' }),
+        badgeStyle: { background: safeAccent, color: contrastText(safeAccent, '#ffffff', '#000000'), padding: '2px 5px', borderRadius: 0 },
+        thumbClass: 'w-8 h-[18px] object-cover shrink-0',
+        thumbStyle: () => ({ borderRadius: 0, border: `2px solid ${safeAccent}` }),
+      };
+    case 'standard':
+    default: {
+      const light = isLightBg(safeBg);
+      return {
+        cardClass: 'relative w-full overflow-hidden rounded-2xl px-3 py-2 border border-white/10 backdrop-blur-xl',
+        cardStyle: {
+          background: withAlpha(safeBg, 84),
+          color: safeText,
+          boxShadow: '0 10px 25px -8px rgba(0,0,0,0.35)',
+        },
+        useThumbBg: false,
+        headerStyle: { ...headerBase, color: withAlpha(safeText, 58) },
+        rowClass: 'rounded-lg px-1.5 py-1',
+        rowStyle: (isCurrent) => ({ background: isCurrent ? (light ? 'rgba(0,0,0,0.07)' : 'rgba(255,255,255,0.10)') : 'transparent' }),
+        numStyle: (isCurrent) => ({ color: readableOn(safeBg, safeAccent, 3, '#ffffff', '#111111'), opacity: isCurrent ? 1 : 0.8 }),
+        titleStyle: (isCurrent) => ({ color: safeText, opacity: isCurrent ? 1 : 0.92 }),
+        requesterStyle: () => ({ color: withAlpha(safeText, 82) }),
+        badgeStyle: pill(safeAccent),
+        thumbClass: 'w-8 h-[18px] object-cover shrink-0',
+        thumbStyle: () => ({ borderRadius: 4 }),
+      };
+    }
+  }
+}
+
+function QueueRotator({ queue, currentIndex, accent, showQueue, maxQueue, showAll, collapseSec, reopenSec, queueAnim, peekSeq, theme, bgColor, textColor, palette, className, pixel }: {
   queue: Song[];
   currentIndex: number;
   accent: string;
   showQueue: boolean;
   maxQueue: number;
+  showAll: boolean;
+  collapseSec: number;
+  reopenSec: number;
+  queueAnim: string;
+  peekSeq: number;
+  theme: string;
+  bgColor: string;
+  textColor: string;
+  palette: AccentPalette;
   className?: string;
   pixel?: boolean;
 }) {
+  const queueSig = queue.map((s) => s.id).join(',');
+  const safeCurrentIndex = queue.length ? Math.min(Math.max(0, currentIndex), queue.length - 1) : -1;
+  const currentSong = safeCurrentIndex >= 0 ? queue[safeCurrentIndex] : null;
+
   // Urutan putar: semua kecuali yang sedang main, mulai dari setelah current.
   const upcoming = (() => {
     if (queue.length <= 1) return [];
-    const after = queue.slice(currentIndex + 1);
-    const before = queue.slice(0, currentIndex);
+    const after = queue.slice(safeCurrentIndex + 1);
+    const before = queue.slice(0, safeCurrentIndex);
     // current sendiri dilewati; kalau currentIndex di tengah, before = lagu yang sudah lewat → taruh belakang
-    const ordered = [...after, ...before].filter((s) => s.id !== queue[Math.min(currentIndex, queue.length - 1)]?.id);
+    const ordered = [...after, ...before].filter((s) => s.id !== currentSong?.id);
     return ordered.slice(0, Math.max(1, maxQueue));
   })();
 
   const [rotIdx, setRotIdx] = useState(0);
   const [leaving, setLeaving] = useState(false);
+  // Mode "tampilkan semua antrean": terbuka saat antrean / lagu aktif berubah,
+  // lalu otomatis melipat kembali ke tampilan bergilir setelah collapseSec detik,
+  // dan muncul lagi setelah reopenSec detik (bila reopenSec > 0).
+  const [expanded, setExpanded] = useState(showAll);
   // Crossfade BG: simpan thumb sebelumnya sebagai overlay yang fade-out
   // di atas BG baru, jadi pergantian album terasa smooth.
   const [bgPrev, setBgPrev] = useState<string | null>(null);
   const prevThumbRef = useRef<string | null>(null);
+  // Mode intip: dipicu command chat `!queue`, buka daftar lengkap sementara
+  // meskipun opsi "Tampilkan Semua Antrean" mati.
+  const [peekOpen, setPeekOpen] = useState(false);
+  const lastPeekSeqRef = useRef(peekSeq);
+  const effectiveExpanded = expanded || peekOpen;
+  const skin = buildQueueSkin({ theme, accent, bgColor, textColor, palette, expanded: effectiveExpanded, pixel });
+
+  // Paksa buka lagi setiap antrean berubah / lagu aktif berganti.
+  useEffect(() => {
+    if (!showAll || queue.length === 0) return;
+    setExpanded(true);
+  }, [showAll, queueSig, safeCurrentIndex, queue.length]);
+
+  // Siklus buka -> lipat -> muncul lagi.
+  useEffect(() => {
+    if (!showAll || queue.length === 0) {
+      setExpanded(false);
+      return;
+    }
+    if (expanded) {
+      if (collapseSec <= 0) return;
+      const t = setTimeout(() => setExpanded(false), collapseSec * 1000);
+      return () => clearTimeout(t);
+    }
+    if (collapseSec <= 0 || reopenSec <= 0) return;
+    const t = setTimeout(() => setExpanded(true), reopenSec * 1000);
+    return () => clearTimeout(t);
+  }, [expanded, showAll, collapseSec, reopenSec, queueSig, safeCurrentIndex, queue.length, peekSeq]);
+
+  // Command `!queue`: buka daftar lengkap sementara lalu lipat lagi.
+  useEffect(() => {
+    if (peekSeq <= 0 || peekSeq === lastPeekSeqRef.current) return;
+    lastPeekSeqRef.current = peekSeq;
+    setPeekOpen(true);
+  }, [peekSeq]);
+
+  useEffect(() => {
+    if (!peekOpen) return;
+    // Kalau collapseSec 0 (daftar penuh diatur tetap terbuka), tetap tutup
+    // setelah 10 detik agar mode intip tidak menempel selamanya.
+    const holdMs = (collapseSec > 0 ? collapseSec : 10) * 1000;
+    const t = setTimeout(() => setPeekOpen(false), holdMs);
+    return () => clearTimeout(t);
+  }, [peekOpen, peekSeq, collapseSec]);
 
   // Reset bila queue berubah (lagu habis / reorder) agar tidak out-of-bounds.
   useEffect(() => {
     setRotIdx(0);
     setLeaving(false);
-  }, [queue.map((s) => s.id).join(','), currentIndex]);
+  }, [queueSig, safeCurrentIndex]);
 
   // Siklus: tampil (fade up) → tahan → fade down → next.
   useEffect(() => {
+    if (effectiveExpanded) {
+      setLeaving(false);
+      return;
+    }
     if (upcoming.length <= 1) return;
     const HOLD_MS = 2600;
     const OUT_MS = 450;
@@ -210,77 +584,146 @@ function QueueRotator({ queue, currentIndex, accent, showQueue, maxQueue, classN
       clearTimeout(hold);
       clearTimeout(next);
     };
-  }, [rotIdx, upcoming.length, queue.map((s) => s.id).join(','), currentIndex]);
+  }, [effectiveExpanded, rotIdx, upcoming.length, queueSig, safeCurrentIndex]);
 
+  const showExpandedList = ((showAll && expanded) || peekOpen) && queue.length > 0;
   const item = upcoming[Math.min(rotIdx, upcoming.length - 1)];
   // Nomor antrian asli (1-based) biar konsisten dengan dock.
   const origIdx = item ? queue.findIndex((s) => s.id === item.id) : -1;
-  const thumb = item ? ytThumb(item.videoId) : null;
+  const thumb = showExpandedList ? (currentSong ? ytThumb(currentSong.videoId) : null) : item ? ytThumb(item.videoId) : null;
 
   // BG crossfade: tiap thumb berubah, overlay BG lama di-fade-out di atas BG baru.
+  const bgThumb = skin.useThumbBg ? (thumb ?? null) : null;
   useEffect(() => {
-    const t = thumb ?? null;
     const p = prevThumbRef.current;
-    if (p === t) return;
-    prevThumbRef.current = t;
+    if (p === bgThumb) return;
+    prevThumbRef.current = bgThumb;
     if (p) {
       setBgPrev(p);
       const timer = setTimeout(() => setBgPrev(null), 650);
       return () => clearTimeout(timer);
     }
     setBgPrev(null);
-  }, [thumb]);
+  }, [bgThumb]);
 
-  if (!showQueue || upcoming.length === 0 || !item) return null;
+  if (!showQueue) return null;
+  if (!showExpandedList && (upcoming.length === 0 || !item)) return null;
 
-  const bgOf = (th: string | null) =>
-    th
-      ? { background: `linear-gradient(0deg, rgba(0,0,0,0.82), rgba(0,0,0,0.82)), url('${th}') center/cover` }
-      : { background: 'rgba(0,0,0,0.7)' };
+  const bgOf = (th: string | null): CSSProperties => {
+    if (!skin.useThumbBg) return {};
+    if (th) {
+      return { background: `linear-gradient(0deg, ${withAlpha(bgColor, 92)}, ${withAlpha(bgColor, 62)}), url('${th}') center/cover` };
+    }
+    return { background: withAlpha(bgColor, 90) };
+  };
+  const pixelFont = pixel ? "'Press Start 2P', monospace" : undefined;
+  // Kunci animasi: berubah saat panel muncul, membuka daftar penuh, atau melipat kembali.
+  // Elemen konten di-remount agar animasi pilihan user diputar ulang dengan mulus.
+  const animSig = showQueue && (showExpandedList || (upcoming.length > 0 && !!item)) ? (showExpandedList ? 'all' : 'rot') : '';
+  const animClass = QUEUE_ANIM_CLASS[queueAnim] || '';
 
   return (
     <div
-      className={`relative w-full overflow-hidden border-0 px-3 py-2 ${pixel ? '' : 'rounded-xl'} ${className || ''}`}
-      style={{
-        ...bgOf(thumb),
-        boxShadow: 'none',
-        filter: 'none',
-                // Tema Retro 8-Bit: kotak lurus + border pixel ala kotak NES (tanpa clip-path)
-                ...(pixel ? { boxShadow: `inset 0 0 0 2px ${accent}`, borderRadius: 0, fontFamily: "'Press Start 2P', monospace" } : {}),
-      }}
+      className={`${skin.cardClass} ${className || ''}`}
+      style={{ ...skin.cardStyle, ...bgOf(thumb) }}
     >
-      {bgPrev && bgPrev !== thumb && (
-        <div key={bgPrev} className="absolute inset-0 queue-bg-fadeout" style={{ ...bgOf(bgPrev), boxShadow: pixel ? `inset 0 0 0 2px ${accent}` : 'none' }} />
+      {skin.accentBar && (
+        <div aria-hidden className="absolute inset-x-0 top-0" style={{ height: 7, background: accent, borderBottom: '3px solid #000000' }} />
       )}
-      <div className="relative">
-      <div className={`font-black uppercase text-white/40 ${pixel ? '' : 'tracking-widest'}`} style={pixel ? { fontSize: 7, letterSpacing: '0.2em' } : { fontSize: 8, letterSpacing: '0.1em' }}>
-        Up Next ({queue.length - 1})
-      </div>
-      <div
-        key={item.id}
-        className={`flex items-center gap-2 min-w-0 mt-1 pointer-events-none select-none ${leaving ? 'queue-fade-down' : 'queue-fade-up'}`}
-      >
-        <span className="text-[10px] font-mono shrink-0 tabular-nums" style={{ color: accent }}>
-          {origIdx >= 0 ? String(origIdx + 1).padStart(2, '0') : '•'}
-        </span>
-        {thumb ? (
-          <img src={thumb} alt="" className="w-8 h-[18px] object-cover shrink-0" style={pixel ? { borderRadius: 0 } : { borderRadius: 4 }} loading="lazy" />
-        ) : null}
-        <span
-          className="truncate flex-1 text-white font-black"
-          style={{ fontSize: pixel ? 9 : 12, textShadow: READABLE_SHADOW, fontFamily: pixel ? "'Press Start 2P', monospace" : undefined }}
-        >
-          {item.title}
-        </span>
-        {item.requestedBy && (
-          <span
-            className="truncate shrink-0 max-w-[100px]"
-            style={{ fontSize: pixel ? 7 : 10, color: 'rgba(255,255,255,0.82)', textShadow: READABLE_SHADOW, fontFamily: pixel ? "'Press Start 2P', monospace" : undefined }}
+      {skin.stripColors && (
+        <div aria-hidden className="absolute inset-x-0 top-0 flex" style={{ height: 6 }}>
+          {skin.stripColors.map((c, i) => (
+            <div key={`${c}-${i}`} className="flex-1" style={{ background: c }} />
+          ))}
+        </div>
+      )}
+      {skin.useThumbBg && bgPrev && bgPrev !== thumb && (
+        <div key={bgPrev} className="absolute inset-0 queue-bg-fadeout" style={bgOf(bgPrev)} />
+      )}
+      <div key={animSig} className={`relative ${animClass}`}>
+      {showExpandedList ? (
+        <>
+          <div style={{ ...skin.headerStyle, ...(pixel ? { fontFamily: pixelFont, fontSize: 7, letterSpacing: '0.2em' } : {}) }}>
+            Antrean ({queue.length})
+          </div>
+          <div className="mt-1.5 space-y-1">
+            {queue.map((song, idx) => {
+              const isCurrent = idx === safeCurrentIndex;
+              const rowThumb = ytThumb(song.videoId);
+              return (
+                <div
+                  key={song.id}
+                  className={`flex items-center gap-2 min-w-0 pointer-events-none select-none ${skin.rowClass}`}
+                  style={skin.rowStyle(isCurrent, idx)}
+                >
+                  <span
+                    className={`font-mono shrink-0 tabular-nums ${isCurrent ? 'font-black' : ''}`}
+                    style={{ ...skin.numStyle(isCurrent, idx), fontSize: pixel ? 7 : 10, fontFamily: pixelFont }}
+                  >
+                    {String(idx + 1).padStart(2, '0')}
+                  </span>
+                  {rowThumb ? (
+                    <img src={rowThumb} alt="" className={skin.thumbClass} style={skin.thumbStyle(isCurrent)} loading="lazy" />
+                  ) : null}
+                  <span
+                    className={`truncate flex-1 ${isCurrent ? 'font-black' : 'font-bold'}`}
+                    style={{ ...skin.titleStyle(isCurrent), fontSize: pixel ? 8 : 11, fontFamily: pixelFont }}
+                  >
+                    {song.title}
+                  </span>
+                  {isCurrent && (
+                    <span
+                      className="shrink-0 font-black uppercase"
+                      style={{ ...skin.badgeStyle, fontSize: pixel ? 6 : 8, letterSpacing: '0.08em', fontFamily: pixelFont }}
+                    >
+                      ▶ Play
+                    </span>
+                  )}
+                  {song.requestedBy && (
+                    <span
+                      className="truncate shrink-0 max-w-[100px]"
+                      style={{ ...skin.requesterStyle(isCurrent), fontSize: pixel ? 7 : 10, fontFamily: pixelFont }}
+                    >
+                      {song.requestedBy}
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </>
+      ) : item ? (
+        <>
+          <div style={{ ...skin.headerStyle, ...(pixel ? { fontFamily: pixelFont, fontSize: 7, letterSpacing: '0.2em' } : {}) }}>
+            Up Next ({queue.length - 1})
+          </div>
+          <div
+            key={item.id}
+            className={`flex items-center gap-2 min-w-0 mt-1 pointer-events-none select-none ${leaving ? 'queue-fade-down' : 'queue-fade-up'}`}
           >
-            {item.requestedBy}
-          </span>
-        )}
-      </div>
+            <span className="font-mono shrink-0 tabular-nums" style={{ ...skin.numStyle(false, origIdx), fontSize: pixel ? 7 : 10, fontFamily: pixelFont }}>
+              {origIdx >= 0 ? String(origIdx + 1).padStart(2, '0') : '•'}
+            </span>
+            {thumb ? (
+              <img src={thumb} alt="" className={skin.thumbClass} style={skin.thumbStyle(false)} loading="lazy" />
+            ) : null}
+            <span
+              className="truncate flex-1 font-black"
+              style={{ ...skin.titleStyle(false), fontSize: pixel ? 9 : 12, fontFamily: pixelFont }}
+            >
+              {item.title}
+            </span>
+            {item.requestedBy && (
+              <span
+                className="truncate shrink-0 max-w-[100px]"
+                style={{ ...skin.requesterStyle(false), fontSize: pixel ? 7 : 10, fontFamily: pixelFont }}
+              >
+                {item.requestedBy}
+              </span>
+            )}
+          </div>
+        </>
+      ) : null}
       </div>
     </div>
   );
@@ -404,6 +847,11 @@ function MusicInner() {
   const accent = getStringParam(params, 'accent', '#22c55e');
   const showQueue = getBoolParam(params, 'showQueue', true);
   const maxQueue = Math.max(1, Math.min(10, getIntParam(params, 'maxQueue', 5)));
+  // Opsi daftar antrean penuh: terbuka saat antrean berubah lalu melipat otomatis.
+  const queueShowAll = getBoolParam(params, 'queueShowAll', false);
+  const queueCollapseSec = Math.max(0, Math.min(120, getIntParam(params, 'queueCollapseSec', 10)));
+  const queueReopenSec = Math.max(0, Math.min(300, getIntParam(params, 'queueReopenSec', 20)));
+  const queueAnim = getStringParam(params, 'queueAnim', 'slide-from-bottom');
   const showProgress = getBoolParam(params, 'showProgress', true);
   const queuePos: string = getStringParam(params, 'queuePos', 'bottom');
   const waveLayout = getStringParam(params, 'waveLayout', 'horizontal') === 'vertical' ? 'vertical' : 'horizontal';
@@ -450,6 +898,8 @@ function MusicInner() {
 
   const [queue, setQueue] = useState<Song[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
+  // Penanda permintaan tampilkan antrean dari chat (!queue).
+  const [queuePeekSeq, setQueuePeekSeq] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [position, setPosition] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -599,6 +1049,10 @@ function MusicInner() {
       socket.emit('song-get', auth);
     });
     socket.on('disconnect', () => setConnected(false));
+    socket.on('song-queue-reveal', (data: { room?: string } | undefined) => {
+      if (data && data.room && data.room !== room) return;
+      setQueuePeekSeq((n) => n + 1);
+    });
     socket.on('song-update', (data: SongUpdate & { room?: string }) => {
       // Backend broadcast global - hanya terima update milik room sendiri
       // agar queue tidak tertukar antar streamer / tidak kosong karena room lain.
@@ -1291,6 +1745,23 @@ function MusicInner() {
         .queue-fade-up { animation: queue-fade-up 0.5s ease forwards }
         .queue-fade-down { animation: queue-fade-down 0.45s ease forwards }
         .queue-bg-fadeout { animation: queue-bg-fadeout 0.6s ease forwards }
+        @keyframes qanim-slide-up { from{opacity:0;transform:translateY(18px)} to{opacity:1;transform:translateY(0)} }
+        @keyframes qanim-slide-down { from{opacity:0;transform:translateY(-18px)} to{opacity:1;transform:translateY(0)} }
+        @keyframes qanim-slide-left { from{opacity:0;transform:translateX(-24px)} to{opacity:1;transform:translateX(0)} }
+        @keyframes qanim-slide-right { from{opacity:0;transform:translateX(24px)} to{opacity:1;transform:translateX(0)} }
+        @keyframes qanim-fade { from{opacity:0} to{opacity:1} }
+        @keyframes qanim-zoom { from{opacity:0;transform:scale(0.86)} to{opacity:1;transform:scale(1)} }
+        @keyframes qanim-bounce { 0%{opacity:0;transform:translateY(22px) scale(0.96)} 55%{opacity:1;transform:translateY(-5px) scale(1.02)} 78%{transform:translateY(2px) scale(0.995)} 100%{opacity:1;transform:translateY(0) scale(1)} }
+        @keyframes qanim-flip { from{opacity:0;transform:perspective(700px) rotateX(-80deg)} to{opacity:1;transform:perspective(700px) rotateX(0deg)} }
+        .qanim { animation-duration: 0.5s; animation-timing-function: cubic-bezier(0.22,1,0.36,1); animation-fill-mode: both; }
+        .qanim-slide-up { animation-name: qanim-slide-up }
+        .qanim-slide-down { animation-name: qanim-slide-down }
+        .qanim-slide-left { animation-name: qanim-slide-left }
+        .qanim-slide-right { animation-name: qanim-slide-right }
+        .qanim-fade { animation-name: qanim-fade }
+        .qanim-zoom { animation-name: qanim-zoom }
+        .qanim-bounce { animation-name: qanim-bounce; animation-duration: 0.65s; animation-timing-function: cubic-bezier(0.34,1.56,0.64,1) }
+        .qanim-flip { animation-name: qanim-flip; transform-origin: 50% 0% }
         .anim-fade-in { animation: fade-in 0.5s ease forwards }
         .anim-fade-out { animation: fade-out 0.5s ease forwards }
         .anim-slide-in-from-top { animation: slide-in-from-top 0.5s ease forwards }
@@ -1350,7 +1821,7 @@ function MusicInner() {
           >
           <div className={qpRow ? 'flex flex-row items-start gap-2' : 'flex flex-col gap-2'}>
           {qpFirst && (
-            <QueueRotator queue={queue} currentIndex={currentIndex} accent={resolvedAccent} showQueue={showQueue && theme !== 'minimal'} maxQueue={maxQueue} className={qpNarrow} pixel={theme === 'retro8bit'} />
+            <QueueRotator queue={queue} currentIndex={currentIndex} accent={resolvedAccent} showQueue={showQueue && theme !== 'minimal'} maxQueue={maxQueue} showAll={queueShowAll} collapseSec={queueCollapseSec} reopenSec={queueReopenSec} queueAnim={queueAnim} peekSeq={queuePeekSeq} theme={theme} bgColor={resolvedBg} textColor={resolvedText} palette={palette} className={qpNarrow} pixel={theme === 'retro8bit'} />
           )}
           {theme === 'minimal' ? (
             <div className="max-w-[420px]">
@@ -1438,7 +1909,7 @@ function MusicInner() {
             </div>
           )}
           {qpLast && (
-            <QueueRotator queue={queue} currentIndex={currentIndex} accent={resolvedAccent} showQueue={showQueue && theme !== 'minimal'} maxQueue={maxQueue} className={qpNarrow} pixel={theme === 'retro8bit'} />
+            <QueueRotator queue={queue} currentIndex={currentIndex} accent={resolvedAccent} showQueue={showQueue && theme !== 'minimal'} maxQueue={maxQueue} showAll={queueShowAll} collapseSec={queueCollapseSec} reopenSec={queueReopenSec} queueAnim={queueAnim} peekSeq={queuePeekSeq} theme={theme} bgColor={resolvedBg} textColor={resolvedText} palette={palette} className={qpNarrow} pixel={theme === 'retro8bit'} />
           )}
           </div>
           </div>

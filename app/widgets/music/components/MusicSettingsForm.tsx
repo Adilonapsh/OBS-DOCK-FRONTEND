@@ -1,7 +1,7 @@
 'use client';
 
 import { Palette, Type, Clock, Monitor, Music, Shield, Gift, Crown } from 'lucide-react';
-import { MUSIC_THEMES, MUSIC_FONTS, MUSIC_QUEUE_POS, SONG_ROLES, type MusicSettings } from '../config';
+import { MUSIC_THEMES, MUSIC_FONTS, MUSIC_QUEUE_POS, MUSIC_QUEUE_ANIMS, SONG_ROLES, type MusicSettings } from '../config';
 import { PositionPicker } from '../../_shared/components/PositionPicker';
 import { VinylDiscSettingsSection } from '../../_shared/components/VinylDiscSettingsSection';
 import { useDonationMap, DONATION_PLATFORMS } from '../../../hooks/useDonationMap';
@@ -99,11 +99,34 @@ export function MusicSettingsForm({ state, update }: Props) {
             <label className="flex items-center justify-between p-2.5 bg-black/30 rounded-xl border border-white/5 cursor-pointer"><span className="text-[11px] font-bold text-white">Progress Bar</span><input type="checkbox" checked={state.showProgress} onChange={(e) => update('showProgress', e.target.checked)} className="w-4 h-4 accent-white" /></label>
           </div>
           <label className="block"><span className="text-[11px] font-bold text-gray-300">Max Queue ({state.maxQueue})</span><input type="range" min={1} max={10} step={1} value={state.maxQueue} onChange={(e) => update('maxQueue', parseInt(e.target.value) || 5)} className="mt-1 w-full accent-white cursor-pointer" /></label>
-          <label className="block"><span className="text-[11px] font-bold text-gray-300">Posisi Queue</span>
-            <select value={(state as unknown as { queuePos: string }).queuePos || 'bottom'} onChange={(e) => update('queuePos' as keyof MusicSettings, e.target.value)} className="mt-1 w-full h-9 bg-black/40 border border-white/10 rounded-xl px-3 text-sm text-white">
-              {MUSIC_QUEUE_POS.map((q) => <option key={q.value} value={q.value} className="bg-white text-zinc-900 dark:bg-zinc-900 dark:text-white">{q.label}</option>)}
-            </select>
-          </label>
+          <label className="flex items-center justify-between p-2.5 bg-black/30 rounded-xl border border-white/5 cursor-pointer"><span className="text-[11px] font-bold text-white">Tampilkan Semua Antrean</span><input type="checkbox" checked={state.queueShowAll === true} onChange={(e) => update('queueShowAll', e.target.checked)} className="w-4 h-4 accent-white" /></label>
+          {state.queueShowAll && (
+            <label className="block">
+              <span className="text-[11px] font-bold text-gray-300">Lipat otomatis setelah ({state.queueCollapseSec ?? 10} dtk)</span>
+              <input type="range" min={0} max={60} step={1} value={state.queueCollapseSec ?? 10} onChange={(e) => update('queueCollapseSec', parseInt(e.target.value) || 0)} className="mt-1 w-full accent-white cursor-pointer" />
+              <span className="block text-[10px] text-gray-500 mt-1 leading-relaxed">Saat antrean berubah atau lagu berganti, daftar lengkap tampil dengan nomor urut dan penanda lagu yang sedang diputar, lalu melipat lagi ke tampilan bergilir. Isi 0 agar daftar tetap terbuka.</span>
+            </label>
+          )}
+          {state.queueShowAll && (state.queueCollapseSec ?? 10) > 0 && (
+            <label className="block">
+              <span className="text-[11px] font-bold text-gray-300">Muncul lagi setelah ({state.queueReopenSec ?? 20} dtk)</span>
+              <input type="range" min={0} max={120} step={1} value={state.queueReopenSec ?? 20} onChange={(e) => update('queueReopenSec', parseInt(e.target.value) || 0)} className="mt-1 w-full accent-white cursor-pointer" />
+              <span className="block text-[10px] text-gray-500 mt-1 leading-relaxed">Setelah melipat, daftar penuh muncul lagi otomatis setelah waktu ini, lalu melipat lagi, dan seterusnya. Isi 0 agar hanya muncul saat antrean berubah atau lagu berganti.</span>
+            </label>
+          )}
+          <div className="grid grid-cols-2 gap-3">
+            <label className="block"><span className="text-[11px] font-bold text-gray-300">Posisi Queue</span>
+              <select value={(state as unknown as { queuePos: string }).queuePos || 'bottom'} onChange={(e) => update('queuePos' as keyof MusicSettings, e.target.value)} className="mt-1 w-full h-9 bg-black/40 border border-white/10 rounded-xl px-3 text-sm text-white">
+                {MUSIC_QUEUE_POS.map((q) => <option key={q.value} value={q.value} className="bg-white text-zinc-900 dark:bg-zinc-900 dark:text-white">{q.label}</option>)}
+              </select>
+            </label>
+            <label className="block"><span className="text-[11px] font-bold text-gray-300">Animasi Queue</span>
+              <select value={(state as unknown as { queueAnim?: string }).queueAnim || 'slide-from-bottom'} onChange={(e) => update('queueAnim' as keyof MusicSettings, e.target.value)} className="mt-1 w-full h-9 bg-black/40 border border-white/10 rounded-xl px-3 text-sm text-white">
+                {MUSIC_QUEUE_ANIMS.map((a) => <option key={a.value} value={a.value} className="bg-white text-zinc-900 dark:bg-zinc-900 dark:text-white">{a.label}</option>)}
+              </select>
+            </label>
+          </div>
+          <span className="block text-[10px] text-gray-500 leading-relaxed">Animasi dipakai saat panel antrean muncul, saat daftar lengkap terbuka, dan saat melipat kembali ke tampilan bergilir. Penonton juga bisa mengetik <b className="text-white">!queue</b> di chat untuk membuka daftar antrean sementara (lalu melipat lagi setelah durasi Lipat otomatis, atau 10 detik bila diset 0).</span>
           <div className="grid grid-cols-2 gap-3">
             <label className="flex items-center justify-between p-2.5 bg-black/30 rounded-xl border border-white/5 cursor-pointer"><span className="text-[11px] font-bold text-white">Auto Hide</span><input type="checkbox" checked={!!(state as unknown as { autoHide: boolean }).autoHide} onChange={(e) => update('autoHide' as keyof MusicSettings, e.target.checked)} className="w-4 h-4 accent-white" /></label>
             <label className="flex items-center justify-between p-2.5 bg-black/30 rounded-xl border border-white/5 cursor-pointer"><span className="text-[11px] font-bold text-white">Tampil saat Pause</span><input type="checkbox" checked={(state as unknown as { showWhilePaused: boolean }).showWhilePaused !== false} onChange={(e) => update('showWhilePaused' as keyof MusicSettings, e.target.checked)} className="w-4 h-4 accent-white" /></label>
@@ -253,7 +276,7 @@ export function MusicSettingsForm({ state, update }: Props) {
       <div className="space-y-3">
         <h2 className="text-white font-black uppercase text-[11px] tracking-widest flex items-center gap-2"><Music className="w-4 h-4 text-gray-400" /> Song Request</h2>
         <div className="bg-white/5 border border-white/10 rounded-2xl p-3">
-          <p className="text-[11px] text-gray-500 leading-relaxed">Tambah lagu via chat <span className="text-white font-mono font-bold">!song &lt;url&gt;</span> (YouTube atau MP3 langsung). Kontrol play/pause/next dari dock.</p>
+          <p className="text-[11px] text-gray-500 leading-relaxed">Tambah lagu via chat <span className="text-white font-mono font-bold">!song &lt;url&gt;</span> (YouTube atau MP3 langsung). Kontrol play/pause/next dari dock. Penonton bisa mengetik <span className="text-white font-mono font-bold">!queue</span> untuk melihat seluruh antrean sebentar.</p>
         </div>
       </div>
     </>
