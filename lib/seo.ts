@@ -1,4 +1,7 @@
 import type { Metadata } from "next";
+import { WIDGET_CATALOG } from "@/lib/auth/widgets";
+
+const WIDGET_COUNT = WIDGET_CATALOG.length;
 
 // Ganti lewat NEXT_PUBLIC_SITE_URL di production (dipakai canonical + Open Graph).
 export const SITE_URL =
@@ -7,10 +10,10 @@ export const SITE_URL =
 export const SITE_NAME = "Keluno";
 
 export const SITE_TITLE =
-  "Keluno - Kontrol OBS & 14+ Widget Stream dari Browser";
+  `Keluno - Kontrol OBS & ${WIDGET_COUNT} Widget Stream dari Browser`;
 
 export const SITE_DESCRIPTION =
-  "Kontrol OBS Studio Mode, ganti scene, atur audio, dan pasang 14+ widget interaktif (chat, poll, goals, overlay gift, media player + lirik, timer, ticker, QR) langsung dari browser. Terhubung via Browser Source & WebSocket privat. Gratis, setup 60 detik.";
+  `Kontrol OBS Studio Mode, ganti scene, atur audio, dan pasang ${WIDGET_COUNT} widget interaktif (chat, poll, goals, overlay gift, media player + lirik, timer, ticker, QR) langsung dari browser. Terhubung via Browser Source & WebSocket privat. Gratis, setup 60 detik.`;
 
 export const SITE_LOCALE = "id_ID";
 

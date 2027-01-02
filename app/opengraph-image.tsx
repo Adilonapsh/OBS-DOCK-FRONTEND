@@ -1,4 +1,5 @@
 import { ImageResponse } from "next/og";
+import { WIDGET_CATALOG } from "@/lib/auth/widgets";
 import { SITE_TITLE } from "@/lib/seo";
 
 export const alt = SITE_TITLE;
@@ -8,7 +9,7 @@ export const contentType = "image/png";
 const CHIPS = [
   "Scene switcher",
   "Chat & poll overlay",
-  "14+ widget",
+  `${WIDGET_CATALOG.length} widget`,
   "WebSocket privat",
 ];
 
@@ -149,8 +150,8 @@ export default function OpengraphImage() {
               maxWidth: 880,
             }}
           >
-            14+ overlay real-time, scene switcher, dan audio lewat WebSocket
-            privat. Gratis, setup 60 detik.
+            {WIDGET_CATALOG.length} overlay real-time, scene switcher, dan audio
+            lewat WebSocket privat. Gratis, setup 60 detik.
           </div>
         </div>
 

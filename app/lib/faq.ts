@@ -1,3 +1,5 @@
+import { WIDGET_CATALOG } from '@/lib/auth/widgets';
+
 export interface FaqItem {
   q: string;
   a: string;
@@ -6,7 +8,7 @@ export interface FaqItem {
 export const FAQ_ITEMS: FaqItem[] = [
   {
     q: 'Apa itu Keluno?',
-    a: 'Keluno adalah platform kontrol dan widget all-in-one untuk streamer. Kamu bisa mengontrol OBS Studio Mode / Scene Switcher langsung dari browser atau HP, serta menambahkan 14+ widget interaktif dan overlay real-time.',
+    a: `Keluno adalah platform kontrol dan widget all-in-one untuk streamer. Kamu bisa mengontrol OBS Studio Mode / Scene Switcher langsung dari browser atau HP, serta menambahkan ${WIDGET_CATALOG.length} widget interaktif dan overlay real-time.`,
   },
   {
     q: 'Bagaimana cara menghubungkan widget ke OBS?',

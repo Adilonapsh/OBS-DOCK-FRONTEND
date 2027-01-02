@@ -4,6 +4,7 @@ import { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { createClient } from '@/utils/supabase/client';
+import { WIDGET_CATALOG } from '@/lib/auth/widgets';
 import { QRCodeSVG } from 'qrcode.react';
 import { useTheme } from './components/ThemeProvider';
 import { FAQ_ITEMS } from './lib/faq';
@@ -38,6 +39,8 @@ import {
   Sun,
   Moon
 } from 'lucide-react';
+
+const WIDGET_COUNT = WIDGET_CATALOG.length;
 
 const PLATFORMS = [
   { id: 'twitch', name: 'Twitch', icon: '/assets/logo/twitch.png' },
@@ -424,7 +427,7 @@ export default function LandingPage() {
           {/* Center content */}
           <div className="relative z-10 flex flex-col items-center justify-center text-center px-4 max-w-6xl mx-auto w-full">
             <div className="inline-flex items-center gap-2 bg-white backdrop-blur border border-[#e2e8f0] px-3.5 py-1.5 rounded-full text-[12.5px] font-bold text-[#334155] shadow-[0_1px_4px_rgba(0,0,0,0.04)] mb-5"><span className="w-[7px] h-[7px] rounded-full bg-[#10b981] shadow-[0_0_0_3px_rgba(16,185,129,0.2)]" />OBS Studio v28+ & WebSocket Privat Siap Pakai</div>
-            <h1 className="font-extrabold text-[clamp(36px,5vw,68px)] max-[640px]:text-[clamp(30px,8vw,42px)] leading-[1.05] tracking-[-0.05em] text-[#0a0e1a] mb-4 max-w-[860px] text-balance">Kontrol OBS & 14+ Widget Stream<br /><span className="text-[#005ea6]">Langsung dari Browser</span></h1>
+            <h1 className="font-extrabold text-[clamp(36px,5vw,68px)] max-[640px]:text-[clamp(30px,8vw,42px)] leading-[1.05] tracking-[-0.05em] text-[#0a0e1a] mb-4 max-w-[860px] text-balance">Kontrol OBS & {WIDGET_COUNT} Widget Stream<br /><span className="text-[#005ea6]">Langsung dari Browser</span></h1>
             <p className="text-[clamp(14.5px,1.2vw,16.5px)] leading-[1.55] text-[#475569] max-w-[660px] mb-6 text-pretty">Ganti scene Studio Mode, kontrol audio, pasang overlay chat & event donasi real-time, serta jalankan widget interaktif tanpa software rumit. Terhubung otomatis via Browser Source dan WebSocket room privat.</p>
             <div className="flex items-center justify-center gap-3 mb-3.5 flex-wrap">
               <Link href={isLoggedIn ? '/dashboard' : '/register'} className="inline-flex items-center gap-2 bg-[#005ea6] hover:bg-[#004a8c] hover:-translate-y-px text-[#ffffff] px-6 py-[11px] rounded-full text-[14px] font-bold shadow-[0_4px_14px_rgba(0,94,166,0.28)] transition-all whitespace-nowrap"><span>{isLoggedIn ? 'Buka Dashboard' : 'Mulai Sekarang - Gratis'}</span> <ArrowRight size={16} /></Link>
@@ -704,7 +707,7 @@ export default function LandingPage() {
               ))}
             </div>
             <div className="bg-[#fefce8] border border-[#fef08a] rounded-[20px] px-8 py-6 flex items-center justify-between gap-5 shadow-[0_4px_12px_rgba(15,23,42,0.05)] flex-wrap">
-              <div className="flex items-center gap-5"><div className="w-[52px] h-[52px] rounded-[14px] bg-white border border-[#fef08a] flex items-center justify-center"><Gift size={24} color="#ca8a04" strokeWidth={2.2} /></div><div><h3 className="font-extrabold text-xl text-[#713f12] mb-1">Mulai Gratis Sekarang</h3><p className="text-sm text-[#854d0e]">Gunakan 14+ widget, dock control, dan overlay interaktif langsung tanpa perlu kartu kredit.</p></div></div>
+              <div className="flex items-center gap-5"><div className="w-[52px] h-[52px] rounded-[14px] bg-white border border-[#fef08a] flex items-center justify-center"><Gift size={24} color="#ca8a04" strokeWidth={2.2} /></div><div><h3 className="font-extrabold text-xl text-[#713f12] mb-1">Mulai Gratis Sekarang</h3><p className="text-sm text-[#854d0e]">Gunakan {WIDGET_COUNT} widget, dock control, dan overlay interaktif langsung tanpa perlu kartu kredit.</p></div></div>
               <Link href={isLoggedIn ? "/dashboard" : "/login"} className="inline-flex items-center gap-2 bg-[#005ea6] hover:bg-[#004a8c] text-[#ffffff] px-6 py-3 rounded-full text-sm font-bold transition-colors whitespace-nowrap">Coba Keluno Gratis <ArrowRight size={15} /></Link>
             </div>
           </div>
@@ -759,7 +762,7 @@ export default function LandingPage() {
         <section id="cta" className="bg-[#f8fafc] py-[120px] pb-[140px] text-center border-t border-[#e2e8f0]">
           <div className="max-w-[1280px] mx-auto px-8 max-[640px]:px-4 flex flex-col items-center gap-4">
             <h2 className="font-extrabold text-[clamp(2.5rem,6vw,4.5rem)] text-[#0a0e1a] leading-[1.1] tracking-[-0.04em]">Upgrade stream kamu<br />ke level berikutnya</h2>
-            <p className="text-[15px] text-[#64748b] max-w-[420px] leading-[1.65]">Kontrol OBS Studio Mode, pasang 14+ widget interaktif, dan berikan pengalaman visual terbaik untuk penontonmu hari ini.</p>
+            <p className="text-[15px] text-[#64748b] max-w-[420px] leading-[1.65]">Kontrol OBS Studio Mode, pasang {WIDGET_COUNT} widget interaktif, dan berikan pengalaman visual terbaik untuk penontonmu hari ini.</p>
             <div className="flex items-center gap-4 mt-3 flex-wrap justify-center"><Link href={isLoggedIn ? "/dashboard" : "/login"} className="inline-flex items-center gap-2 bg-[#005ea6] hover:bg-[#004a8c] hover:-translate-y-px text-[#ffffff] rounded-full px-7 py-3.5 text-[15px] font-bold transition-all">{isLoggedIn ? "Buka Dashboard" : "Mulai Gratis Sekarang"} <ArrowRight size={16} /></Link><a href="#inside" className="inline-flex items-center gap-2 text-[#0a0e1a] font-semibold text-[15px] px-5 py-3.5 rounded-full hover:bg-[#f1f5f9] transition-colors">Pelajari Fitur</a></div>
             <p className="text-xs text-[#64748b] mt-1">Digunakan oleh 500+ streamer aktif di berbagai platform streaming.</p>
           </div>
@@ -772,7 +775,7 @@ export default function LandingPage() {
           <hr className="border-0 border-t border-[#1e293b] m-0" />
           <div className="grid grid-cols-4 max-[768px]:grid-cols-2 gap-10 py-12">
             <div><h4 className="text-sm font-bold text-[#ffffff] mb-4 tracking-[-0.01em]">Keluno</h4><ul className="flex flex-col gap-2.5"><li><Link href="/" className="text-[13.5px] text-[#64748b] hover:text-[#e2e8f0] transition-colors">Home</Link></li><li><Link href={isLoggedIn ? "/dashboard" : "/login"} className="text-[13.5px] text-[#64748b] hover:text-[#e2e8f0]">Dashboard</Link></li><li><a href="#inside" className="text-[13.5px] text-[#64748b] hover:text-[#e2e8f0]">Fitur & Tools</a></li><li><Link href="/faq" className="text-[13.5px] text-[#64748b] hover:text-[#e2e8f0]">FAQ</Link></li><li><a href="#spotlight" className="text-[13.5px] text-[#64748b] hover:text-[#e2e8f0]">Komunitas</a></li></ul></div>
-            <div><h4 className="text-sm font-bold text-[#ffffff] mb-4">Fitur Unggulan</h4><ul className="flex flex-col gap-2.5"><li><a href="#inside" className="text-[13.5px] text-[#64748b] hover:text-[#e2e8f0]">Keluno Control</a></li><li><a href="#inside" className="text-[13.5px] text-[#64748b] hover:text-[#e2e8f0]">14+ Interactive Widgets</a></li><li><a href="#inside" className="text-[13.5px] text-[#64748b] hover:text-[#e2e8f0]">Real-time Stream Overlays</a></li><li><a href="#inside" className="text-[13.5px] text-[#64748b] hover:text-[#e2e8f0]">Media Player with Synced Lyrics</a></li><li><a href="#inside" className="text-[13.5px] text-[#64748b] hover:text-[#e2e8f0]">Mobile Dock Controller</a></li><li><a href="#inside" className="text-[13.5px] text-[#64748b] hover:text-[#e2e8f0]">Private Key Isolation</a></li></ul></div>
+            <div><h4 className="text-sm font-bold text-[#ffffff] mb-4">Fitur Unggulan</h4><ul className="flex flex-col gap-2.5"><li><a href="#inside" className="text-[13.5px] text-[#64748b] hover:text-[#e2e8f0]">Keluno Control</a></li><li><a href="#inside" className="text-[13.5px] text-[#64748b] hover:text-[#e2e8f0]">{WIDGET_COUNT} Interactive Widgets</a></li><li><a href="#inside" className="text-[13.5px] text-[#64748b] hover:text-[#e2e8f0]">Real-time Stream Overlays</a></li><li><a href="#inside" className="text-[13.5px] text-[#64748b] hover:text-[#e2e8f0]">Media Player with Synced Lyrics</a></li><li><a href="#inside" className="text-[13.5px] text-[#64748b] hover:text-[#e2e8f0]">Mobile Dock Controller</a></li><li><a href="#inside" className="text-[13.5px] text-[#64748b] hover:text-[#e2e8f0]">Private Key Isolation</a></li></ul></div>
             <div><h4 className="text-sm font-bold text-[#ffffff] mb-4">Widgets & Tools</h4><ul className="flex flex-col gap-2.5"><li><a href="#inside" className="text-[13.5px] text-[#64748b] hover:text-[#e2e8f0]">Live Chat Widget</a></li><li><a href="#inside" className="text-[13.5px] text-[#64748b] hover:text-[#e2e8f0]">Viewer Poll & Vote</a></li><li><a href="#inside" className="text-[13.5px] text-[#64748b] hover:text-[#e2e8f0]">Sub & Follow Goals</a></li><li><a href="#inside" className="text-[13.5px] text-[#64748b] hover:text-[#e2e8f0]">Stream Countdown Timer</a></li><li><a href="#inside" className="text-[13.5px] text-[#64748b] hover:text-[#e2e8f0]">Social Media Rotator</a></li><li><a href="#inside" className="text-[13.5px] text-[#64748b] hover:text-[#e2e8f0]">Real-time View Counter</a></li></ul></div>
             <div><h4 className="text-sm font-bold text-[#ffffff] mb-4">Platform & Bantuan</h4><ul className="flex flex-col gap-2.5"><li><a href="#inside" className="text-[13.5px] text-[#64748b] hover:text-[#e2e8f0]">OBS Studio (v28+)</a></li><li><a href="#inside" className="text-[13.5px] text-[#64748b] hover:text-[#e2e8f0]">Streamlabs Desktop</a></li><li><a href="#inside" className="text-[13.5px] text-[#64748b] hover:text-[#e2e8f0]">Twitch & YouTube Live</a></li><li><a href="#inside" className="text-[13.5px] text-[#64748b] hover:text-[#e2e8f0]">TikTok LIVE Studio</a></li><li><Link href="/how-to-use" className="text-[13.5px] text-[#64748b] hover:text-[#e2e8f0]">Cara Pakai &amp; Panduan OBS</Link></li><li><Link href="/support" className="text-[13.5px] text-[#64748b] hover:text-[#e2e8f0]">Support & Bug Report</Link></li></ul></div>
           </div>
